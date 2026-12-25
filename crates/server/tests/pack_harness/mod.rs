@@ -28,6 +28,8 @@ use shared::{
     NewWorldSettings, PROTOCOL_HASH,
 };
 
+pub mod network;
+
 /// What a wait gives up after: a hang, never a loaded machine, is that slow
 /// (`docs/how-to/run-the-tests.md`, "A loaded machine").
 pub const WAIT_TIMEOUT: Duration = Duration::from_secs(60);
@@ -49,6 +51,24 @@ pub fn untimed_limits() -> ModLimits {
         generate_ms: u64::MAX,
         ..ModLimits::default()
     }
+}
+
+/// Writes the content files of the game into `folder`, with each `(from, to)` of `edits`
+/// replaced in the one file that holds it once.
+pub fn write_content_files(folder: &Path, edits: &[(&str, &str)]) {
+    std::fs::create_dir_all(folder).unwrap();
+    let game = shared::paths::source_assets().join("content/rustcraft");
+    let mut replaced = vec![0; edits.len()];
+    for entry in std::fs::read_dir(game).unwrap() {
+        let path = entry.unwrap().path();
+        let mut text = std::fs::read_to_string(&path).unwrap();
+        for ((from, to), replaced) in edits.iter().zip(&mut replaced) {
+            *replaced += text.matches(from).count();
+            text = text.replace(from, to);
+        }
+        std::fs::write(folder.join(path.file_name().unwrap()), text).unwrap();
+    }
+    assert!(replaced.iter().all(|&count| count == 1), "{replaced:?}");
 }
 
 /// The folder of the content files of the source tree.

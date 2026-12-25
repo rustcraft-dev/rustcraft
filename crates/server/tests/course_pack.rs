@@ -8,121 +8,18 @@
 //! gate at the first checkpoint, where the last one is out. Its mods are built by
 //! `just build-mods course`.
 
-use std::path::{Path, PathBuf};
-use std::sync::Arc;
-use std::thread;
-use std::time::{Duration, Instant};
+use std::path::Path;
 
 use bevy::math::{IVec3, Vec3};
-use server::hub::RealmLink;
-use server::mods::{testing, ModEvent, ModLimits, Mods, NetworkHandle, NetworkInstance};
-use server::{PendingTransfers, ServerWorldMap, WorldGenerator};
-use shared::content::{install, Content};
+use server::mods::{testing, Mods};
+use server::{PendingTransfers, ServerWorldMap};
 use shared::players::game_mode::GameMode;
-use shared::players::{Player, PLAYER_HEIGHT};
-use shared::world::{Biomes, BlockId, ChunkMap, WorldGenSettings, WorldPreset, WorldRules};
+use shared::players::PLAYER_HEIGHT;
+use shared::world::{BlockId, WorldRules};
 
-/// What a wait gives up after: a hang, never a loaded machine, is that slow
-/// (`docs/how-to/run-the-tests.md`, "A loaded machine").
-const WAIT_TIMEOUT: Duration = Duration::from_secs(60);
+use crate::pack_harness::network::*;
+
 const SEED: u32 = 7;
-
-/// The folder of the pack, its mods built.
-fn course_pack() -> PathBuf {
-    let dir = shared::paths::source_games().join("course");
-    server::mods::testing::assert_built(&dir);
-    dir
-}
-
-/// A folder of packs holding the game's content, installed in the process.
-fn content() -> tempfile::TempDir {
-    let tmp = tempfile::tempdir().unwrap();
-    let base = tmp.path().join("rustcraft");
-    std::fs::create_dir_all(&base).unwrap();
-    let game = shared::paths::source_assets().join("content/rustcraft");
-    for entry in std::fs::read_dir(game).unwrap() {
-        let path = entry.unwrap().path();
-        std::fs::copy(&path, base.join(path.file_name().unwrap())).unwrap();
-    }
-    let (loaded, ..) = Content::load_packs(&base, None).unwrap();
-    install(loaded);
-    tmp
-}
-
-fn void() -> WorldGenSettings {
-    WorldGenSettings {
-        preset: WorldPreset::Void,
-        villages: false,
-        dungeons: false,
-        ..Default::default()
-    }
-}
-
-/// The hub of the test: every phase taken, the results credited, a lobby for everyone, every
-/// ghost kept and none to load.
-fn hub() -> testing::FakeHub {
-    testing::FakeHub::start(|route| match route {
-        _ if route.starts_with("PUT /v1/network/ghosts/") => {
-            (200, r#"{"best":true,"record":true}"#.into())
-        }
-        "PUT /v1/network/phase" => (204, String::new()),
-        "POST /v1/network/results" => (200, r#"{"credited":[]}"#.into()),
-        "POST /v1/network/lobby" => {
-            let token = rustcraft_protocol::netcode::encode_token(&[4, 5, 6]);
-            (
-                200,
-                format!(r#"{{"host":"203.0.113.7","port":25000,"connect_token":"{token}"}}"#),
-            )
-        }
-        _ => (404, r#"{"error":"not_found","message":"No."}"#.into()),
-    })
-}
-
-fn account(player: u64) -> uuid::Uuid {
-    uuid::Uuid::from_u128(0xc000 + u128::from(player))
-}
-
-/// The feet of `player`.
-fn feet(world_map: &ServerWorldMap, player: u64) -> Vec3 {
-    world_map.players[&player].position - Vec3::Y * PLAYER_HEIGHT / 2.0
-}
-
-fn block_at(world_map: &ServerWorldMap, pos: IVec3) -> Option<BlockId> {
-    world_map.chunks.get_block(pos).map(|block| block.id)
-}
-
-/// The bodies of the requests of `route` the hub got.
-fn bodies(hub: &testing::FakeHub, route: &str) -> Vec<String> {
-    hub.requests(route)
-        .iter()
-        .map(|request| {
-            let body = request
-                .split_once("\r\n\r\n")
-                .or_else(|| request.split_once("\n\n"))
-                .map_or("", |(_, body)| body);
-            body.to_string()
-        })
-        .collect()
-}
-
-/// Hands the answers of the hub to the mods until `done`.
-fn wait_hub(
-    mods: &mut Mods,
-    world_map: &mut ServerWorldMap,
-    transfers: &mut PendingTransfers,
-    what: &str,
-    done: impl Fn(&PendingTransfers) -> bool,
-) {
-    let start = Instant::now();
-    loop {
-        mods.network_answers(world_map, transfers);
-        if done(transfers) {
-            return;
-        }
-        assert!(start.elapsed() < WAIT_TIMEOUT, "never {what}");
-        thread::sleep(Duration::from_millis(10));
-    }
-}
 
 /// The feet of a player in the box at the spawn, where the players wait and those out watch
 /// (`common::WAITING_SPAWN`).
@@ -146,11 +43,6 @@ struct Clock {
     elapsed: u64,
 }
 
-/// Puts the feet of `player` at `feet`, as if it walked there.
-fn put(world_map: &mut ServerWorldMap, player: u64, feet: Vec3) {
-    world_map.players.get_mut(&player).unwrap().position = feet + Vec3::Y * PLAYER_HEIGHT / 2.0;
-}
-
 /// A server of The Maze reporting to `hub`, with `players` come into the box at the spawn, its
 /// round started on the course after the countdown of 20 s and the intro of 5, and the chunks
 /// of the box and of the course: the row of its checkpoints along z, and the server's tick.
@@ -159,56 +51,12 @@ fn start(
     hub: &testing::FakeHub,
     players: &[(u64, &str)],
 ) -> (Mods, ServerWorldMap, i32, u64) {
-    let link = RealmLink::new(&hub.url, uuid::Uuid::nil(), "s3cret".into());
-    let handle = NetworkHandle::new(
-        link,
-        NetworkInstance::Game("course".into()),
-        Duration::from_millis(20),
-    );
-    let mut mods = Mods::start_on_network(
-        Some(content),
-        &[("course".to_string(), course_pack())],
-        Some(handle),
-        // the budgets of a real server, wide: a test runs slower on a busy machine
-        ModLimits {
-            tick_ms: 2000,
-            load_ms: 20_000,
-            generate_ms: 2000,
-            ..Default::default()
-        },
-        SEED,
-        &void(),
-    )
-    .unwrap();
-    assert!(
-        mods.take_notices().is_empty(),
-        "the pack loads without a word"
-    );
-    let mut world_map = ServerWorldMap {
-        chunks: ChunkMap::default(),
-        ..Default::default()
-    };
+    let mut mods = start_mods(content, hub, "course", SEED);
+    let mut world_map = ServerWorldMap::default();
 
     // The players come, spawned over the origin as a void world puts them, and wait in the box
     // there: a client enters the game once the chunks around its spawn came
-    mods.events(&mut world_map);
-    for &(id, name) in players {
-        let player = Player::new(
-            id,
-            name.into(),
-            Vec3::new(0.5, 66.0, 0.5),
-            Default::default(),
-        );
-        world_map.players.insert(id, player);
-        world_map.accounts.insert(id, account(id));
-        world_map.mod_events.push(ModEvent::Joined(id));
-    }
-    mods.events(&mut world_map);
-    // players only: the option Bots fills a round by default
-    if let Some(&(first, _)) = players.first() {
-        mods.run_command("seats off", first, &mut world_map);
-    }
-    assert!(mods.take_notices().is_empty(), "the pack still runs");
+    come(&mut mods, &mut world_map, players);
     for &(id, _) in players {
         assert_eq!(world_map.players[&id].game_mode, GameMode::Adventure);
         assert_eq!(feet(&world_map, id), BOX, "in the box");
@@ -231,27 +79,11 @@ fn start(
     );
 
     // The chunks of the box, and of the course from its start to its finish
-    let generator = WorldGenerator::with(SEED, &void(), Biomes::atlas());
-    let bottom = generator.underground().bottom();
-    let worldgen = mods
-        .worldgen(generator.terrain().clone(), SEED, bottom, Vec::new())
-        .expect("the worldgen of the pack");
-    let generator = Arc::new(generator.with_mods(worldgen));
-    let mut chunks: Vec<IVec3> = (-1..=0)
-        .flat_map(|x| (-1..=0).map(move |z| IVec3::new(x, 4, z)))
-        .collect();
-    for x in -1..=11 {
-        for z in (z0 - 16).div_euclid(16)..=(z0 + 16).div_euclid(16) {
-            chunks.push(IVec3::new(x, 4, z));
-        }
-    }
-    for at in chunks {
-        if !world_map.chunks.is_chunk_loaded(at) {
-            world_map
-                .chunks
-                .insert_chunk(at, generator.generate_chunk(at));
-        }
-    }
+    let generator = generator(&mut mods, SEED);
+    let chunks = &mut world_map.chunks;
+    lay_chunks(chunks, &generator, [-1, 4, -1], [0, 4, 0]);
+    let (from, to) = ((z0 - 16).div_euclid(16), (z0 + 16).div_euclid(16));
+    lay_chunks(chunks, &generator, [-1, 4, from], [11, 4, to]);
     (mods, world_map, z0, now)
 }
 
@@ -363,15 +195,15 @@ fn a_round_of_the_maze_from_the_start_to_the_finish() {
 
     // Ann falls off the course before any checkpoint: back to the start
     play(&mut clock, 20, &mut mods, &mut world_map);
-    put(&mut world_map, 1, Vec3::new(20.5, 40.0, z0 as f32 + 0.5));
+    stand(&mut world_map, 1, Vec3::new(20.5, 40.0, z0 as f32 + 0.5));
     play(&mut clock, 1, &mut mods, &mut world_map);
     assert_eq!(feet(&world_map, 1), points[0], "back on the start");
 
     // Ann reaches the first checkpoint, then falls: back to it, not to the start
-    put(&mut world_map, 1, points[1]);
+    stand(&mut world_map, 1, points[1]);
     play(&mut clock, 1, &mut mods, &mut world_map);
     assert_eq!(world_map.mod_spawns.get(&1), Some(&points[1]));
-    put(&mut world_map, 1, Vec3::new(55.5, 30.0, z0 as f32 + 1.5));
+    stand(&mut world_map, 1, Vec3::new(55.5, 30.0, z0 as f32 + 1.5));
     play(&mut clock, 1, &mut mods, &mut world_map);
     assert_eq!(
         feet(&world_map, 1),
@@ -379,14 +211,14 @@ fn a_round_of_the_maze_from_the_start_to_the_finish() {
         "back on the first checkpoint"
     );
     // Bob reaches it too, and stays there
-    put(&mut world_map, 2, points[1]);
+    stand(&mut world_map, 2, points[1]);
     play(&mut clock, 1, &mut mods, &mut world_map);
     assert_eq!(world_map.mod_spawns.get(&2), Some(&points[1]));
 
     // Ann goes on from checkpoint to checkpoint, a second each, to the finish
     for (index, feet_at) in points.iter().enumerate().skip(2) {
         play(&mut clock, 20, &mut mods, &mut world_map);
-        put(&mut world_map, 1, *feet_at);
+        stand(&mut world_map, 1, *feet_at);
         play(&mut clock, 1, &mut mods, &mut world_map);
         assert_eq!(
             world_map.mod_spawns.get(&1),
@@ -439,7 +271,7 @@ fn a_round_of_the_maze_from_the_start_to_the_finish() {
         assert_eq!(hub.requests(&asked).len(), 1, "{asked}");
     }
     // finished, she stays free on the finish, and a fall takes her back there
-    put(&mut world_map, 1, Vec3::new(160.5, 50.0, z0 as f32 + 0.5));
+    stand(&mut world_map, 1, Vec3::new(160.5, 50.0, z0 as f32 + 0.5));
     play(&mut clock, 1, &mut mods, &mut world_map);
     assert_eq!(feet(&world_map, 1), points[4], "back on the finish");
     assert_eq!(world_map.players[&1].game_mode, GameMode::Adventure);
@@ -450,35 +282,16 @@ fn a_round_of_the_maze_from_the_start_to_the_finish() {
 
     // The time is up after 5 minutes: the round ends, its results sent once
     tick(&mut clock, 6000 / 200, 200, &mut mods, &mut world_map);
-    wait_hub(
-        &mut mods,
-        &mut world_map,
-        &mut transfers,
-        "sent the results",
-        |_| !hub.requests("POST /v1/network/results").is_empty(),
-    );
-    let [results] = &bodies(&hub, "POST /v1/network/results")[..] else {
-        panic!("the results once");
-    };
-    let results: serde_json::Value = serde_json::from_str(results).unwrap();
-    let standings: Vec<(String, u64, bool, Option<u64>)> = results["results"]
-        .as_array()
-        .expect("a list of results")
+    let results = wait_results(&mut mods, &mut world_map, &hub);
+    let standings: Vec<_> = results
         .iter()
-        .map(|result| {
-            (
-                result["account"].as_str().unwrap().to_string(),
-                result["placement"].as_u64().unwrap(),
-                result["won"].as_bool().unwrap(),
-                result["time_ms"].as_u64(),
-            )
-        })
+        .map(|result| (result.account, result.placement, result.won, result.time_ms))
         .collect();
     assert_eq!(
         standings,
         [
-            (account(1).to_string(), 1, true, Some(finish_ms)),
-            (account(2).to_string(), 2, false, None),
+            (account(1), 1, true, Some(finish_ms)),
+            (account(2), 2, false, None),
         ],
         "the finisher first, with her time"
     );
@@ -535,61 +348,41 @@ fn a_race_of_three_shuts_the_last_one_out_at_the_first_gate() {
     };
     // Ann passes the first gate: one of its two places left, Cid still runs
     tick(20, &mut mods, &mut world_map);
-    put(&mut world_map, 1, points[1]);
+    stand(&mut world_map, 1, points[1]);
     tick(1, &mut mods, &mut world_map);
     assert_eq!(world_map.mod_spawns.get(&1), Some(&points[1]));
 
     // Bob takes the last place: the gate shuts, Cid is out and watches from the box
     tick(20, &mut mods, &mut world_map);
-    put(&mut world_map, 2, points[1]);
+    stand(&mut world_map, 2, points[1]);
     tick(1, &mut mods, &mut world_map);
     assert!(mods.take_notices().is_empty(), "the pack still runs");
     assert_eq!(feet(&world_map, 3), BOX, "in the box");
     // too late for him to come through
-    put(&mut world_map, 3, points[1]);
+    stand(&mut world_map, 3, points[1]);
     tick(1, &mut mods, &mut world_map);
     assert_ne!(world_map.mod_spawns.get(&3), Some(&points[1]));
 
     // the two left go on to the finish: the round ends, Cid last
     for feet_at in &points[2..] {
         tick(20, &mut mods, &mut world_map);
-        put(&mut world_map, 1, *feet_at);
-        put(&mut world_map, 2, *feet_at);
+        stand(&mut world_map, 1, *feet_at);
+        stand(&mut world_map, 2, *feet_at);
         tick(1, &mut mods, &mut world_map);
     }
-    let mut transfers = PendingTransfers::with_tokens();
     tick(20, &mut mods, &mut world_map);
-    wait_hub(
-        &mut mods,
-        &mut world_map,
-        &mut transfers,
-        "sent the results",
-        |_| !hub.requests("POST /v1/network/results").is_empty(),
-    );
-    let [results] = &bodies(&hub, "POST /v1/network/results")[..] else {
-        panic!("the results once");
-    };
-    let results: serde_json::Value = serde_json::from_str(results).unwrap();
-    let mut standings: Vec<(String, u64, bool, bool)> = results["results"]
-        .as_array()
-        .expect("a list of results")
+    let results = wait_results(&mut mods, &mut world_map, &hub);
+    let mut standings: Vec<_> = results
         .iter()
-        .map(|result| {
-            (
-                result["account"].as_str().unwrap().to_string(),
-                result["placement"].as_u64().unwrap(),
-                result["won"].as_bool().unwrap(),
-                result["time_ms"].as_u64().is_some(),
-            )
-        })
+        .map(|r| (r.account, r.placement, r.won, r.time_ms.is_some()))
         .collect();
-    standings.sort_by(|a, b| (a.1, &a.0).cmp(&(b.1, &b.0)));
+    standings.sort_by_key(|a| (a.1, a.0));
     assert_eq!(
         standings,
         [
-            (account(1).to_string(), 1, true, true),
-            (account(2).to_string(), 1, true, true),
-            (account(3).to_string(), 3, false, false),
+            (account(1), 1, true, true),
+            (account(2), 1, true, true),
+            (account(3), 3, false, false),
         ],
         "both finishers on the same tick share the first place; Cid last, with no time"
     );

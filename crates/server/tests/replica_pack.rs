@@ -5,27 +5,18 @@
 //! client would, given to the mod as the simulation does. Its mods are built by
 //! `just build-mods replica`.
 
-use std::path::{Path, PathBuf};
-use std::sync::Arc;
-use std::thread;
-use std::time::{Duration, Instant};
+use std::path::Path;
 
 use bevy::math::{IVec3, Vec3};
-use server::hub::RealmLink;
-use server::mods::{testing, ModEvent, ModLimits, Mods, NetworkHandle, NetworkInstance};
-use server::{PendingTransfers, ServerWorldMap, WorldGenerator};
-use shared::content::{install, Content};
+use server::mods::{testing, ModEvent, Mods};
+use server::{PendingTransfers, ServerWorldMap};
 use shared::players::blocks::UsedItem;
 use shared::players::game_mode::GameMode;
-use shared::players::{Player, PLAYER_HEIGHT};
-use shared::world::{
-    Biomes, BlockData, BlockDirection, BlockId, ChunkMap, ItemId, WorldGenSettings, WorldPreset,
-    WorldRules,
-};
+use shared::players::PLAYER_HEIGHT;
+use shared::world::{BlockData, BlockDirection, BlockId, ItemId, WorldRules};
 
-/// What a wait gives up after: a hang, never a loaded machine, is that slow
-/// (`docs/how-to/run-the-tests.md`, "A loaded machine").
-const WAIT_TIMEOUT: Duration = Duration::from_secs(60);
+use crate::pack_harness::network::*;
+
 const SEED: u32 = 7;
 
 /// The cell over the north-west corner of the pad (sunk a block, so level with the floor) the copy
@@ -35,75 +26,9 @@ const BUILD: IVec3 = IVec3::new(-8, 64, 18);
 const MODEL: IVec3 = IVec3::new(-8, 64, 9);
 const NEXT_PLOT: IVec3 = IVec3::new(12, 0, 0);
 
-/// The folder of the pack, its mods built.
-fn replica_pack() -> PathBuf {
-    let dir = shared::paths::source_games().join("replica");
-    server::mods::testing::assert_built(&dir);
-    dir
-}
-
-/// A folder of packs holding the game's content, installed in the process.
-fn content() -> tempfile::TempDir {
-    let tmp = tempfile::tempdir().unwrap();
-    let base = tmp.path().join("rustcraft");
-    std::fs::create_dir_all(&base).unwrap();
-    let game = shared::paths::source_assets().join("content/rustcraft");
-    for entry in std::fs::read_dir(game).unwrap() {
-        let path = entry.unwrap().path();
-        std::fs::copy(&path, base.join(path.file_name().unwrap())).unwrap();
-    }
-    let (loaded, ..) = Content::load_packs(&base, None).unwrap();
-    install(loaded);
-    tmp
-}
-
-fn void() -> WorldGenSettings {
-    WorldGenSettings {
-        preset: WorldPreset::Void,
-        villages: false,
-        dungeons: false,
-        ..Default::default()
-    }
-}
-
-/// The hub of the test: every phase taken, the results credited, a lobby for everyone.
-fn hub() -> testing::FakeHub {
-    testing::FakeHub::start(|route| match route {
-        "PUT /v1/network/phase" => (204, String::new()),
-        "POST /v1/network/results" => (200, r#"{"credited":[]}"#.into()),
-        "POST /v1/network/lobby" => {
-            let token = rustcraft_protocol::netcode::encode_token(&[4, 5, 6]);
-            (
-                200,
-                format!(r#"{{"host":"203.0.113.7","port":25000,"connect_token":"{token}"}}"#),
-            )
-        }
-        _ => (404, r#"{"error":"not_found","message":"No."}"#.into()),
-    })
-}
-
-fn account(player: u64) -> uuid::Uuid {
-    uuid::Uuid::from_u128(0x7e00 + u128::from(player))
-}
-
-/// The feet of `player`.
-fn feet(world_map: &ServerWorldMap, player: u64) -> Vec3 {
-    world_map.players[&player].position - Vec3::Y * PLAYER_HEIGHT / 2.0
-}
-
-fn block_at(world_map: &ServerWorldMap, pos: IVec3) -> Option<BlockId> {
-    world_map.chunks.get_block(pos).map(|block| block.id)
-}
-
 /// How many of `item` the inventory of `player` holds.
 fn count(world_map: &ServerWorldMap, player: u64, item: ItemId) -> u32 {
-    world_map.players[&player]
-        .inventory
-        .inner
-        .values()
-        .filter(|stack| stack.item_id == item)
-        .map(|stack| stack.nb)
-        .sum()
+    world_map.players[&player].inventory.total_of(item)
 }
 
 /// The blocks of the model shown on the first plot, by their offset from its corner.
@@ -145,20 +70,6 @@ fn item_of(block: BlockId) -> ItemId {
     ItemId::from_name(block.name().unwrap()).unwrap()
 }
 
-/// The bodies of the requests of `route` the hub got.
-fn bodies(hub: &testing::FakeHub, route: &str) -> Vec<String> {
-    hub.requests(route)
-        .iter()
-        .map(|request| {
-            let body = request
-                .split_once("\r\n\r\n")
-                .or_else(|| request.split_once("\n\n"))
-                .map_or("", |(_, body)| body);
-            body.to_string()
-        })
-        .collect()
-}
-
 /// Whether the results of the game show: `/again` is taken then. Taken, it is taken back at
 /// once, so that the player chose nothing.
 fn ended(mods: &mut Mods, world_map: &mut ServerWorldMap) -> bool {
@@ -167,25 +78,6 @@ fn ended(mods: &mut Mods, world_map: &mut ServerWorldMap) -> bool {
         mods.run_command("again", 1, world_map);
     }
     taken
-}
-
-/// Hands the answers of the hub to the mods until `done`.
-fn wait_hub(
-    mods: &mut Mods,
-    world_map: &mut ServerWorldMap,
-    transfers: &mut PendingTransfers,
-    what: &str,
-    done: impl Fn(&PendingTransfers) -> bool,
-) {
-    let start = Instant::now();
-    loop {
-        mods.network_answers(world_map, transfers);
-        if done(transfers) {
-            return;
-        }
-        assert!(start.elapsed() < WAIT_TIMEOUT, "never {what}");
-        thread::sleep(Duration::from_millis(10));
-    }
 }
 
 /// Runs the tick `now` of the server. The replay of a round that starts is skipped at once, every
@@ -209,52 +101,9 @@ fn one_tick(now: u64, mods: &mut Mods, world_map: &mut ServerWorldMap) -> usize 
 /// A server of Replica reporting to `hub`, the content in `content`, with the chunks of the box
 /// and of the first two plots.
 fn replica_server(content: &Path, hub: &testing::FakeHub) -> (Mods, ServerWorldMap) {
-    let link = RealmLink::new(&hub.url, uuid::Uuid::nil(), "s3cret".into());
-    let handle = NetworkHandle::new(
-        link,
-        NetworkInstance::Game("replica".into()),
-        Duration::from_millis(20),
-    );
-    let mut mods = Mods::start_on_network(
-        Some(content),
-        &[("replica".to_string(), replica_pack())],
-        Some(handle),
-        // the budgets of a real server, wide: a test runs slower on a busy machine
-        ModLimits {
-            tick_ms: 2000,
-            load_ms: 20_000,
-            generate_ms: 2000,
-            ..Default::default()
-        },
-        SEED,
-        &void(),
-    )
-    .unwrap();
-    assert!(
-        mods.take_notices().is_empty(),
-        "the pack loads without a word"
-    );
-
-    let generator = WorldGenerator::with(SEED, &void(), Biomes::atlas());
-    let bottom = generator.underground().bottom();
-    let worldgen = mods
-        .worldgen(generator.terrain().clone(), SEED, bottom, Vec::new())
-        .expect("the worldgen of the pack");
-    let generator = Arc::new(generator.with_mods(worldgen));
-    let mut world_map = ServerWorldMap {
-        chunks: ChunkMap::default(),
-        ..Default::default()
-    };
-    for x in -1..=0 {
-        for y in 3..=4 {
-            for z in -1..=1 {
-                let at = IVec3::new(x, y, z);
-                world_map
-                    .chunks
-                    .insert_chunk(at, generator.generate_chunk(at));
-            }
-        }
-    }
+    let mut mods = start_mods(content, hub, "replica", SEED);
+    let generator = generator(&mut mods, SEED);
+    let world_map = world_of(&generator, [-1, 3, -1], [0, 4, 1]);
     (mods, world_map)
 }
 
@@ -286,22 +135,7 @@ fn a_game_of_replica_from_the_waiting_to_the_lobby() {
     }
 
     // Two players come, spawned over the origin as a void world puts them
-    mods.events(&mut world_map);
-    for (id, name) in [(1, "ann"), (2, "bob")] {
-        let player = Player::new(
-            id,
-            name.into(),
-            Vec3::new(0.5, 66.0, 0.5),
-            Default::default(),
-        );
-        world_map.players.insert(id, player);
-        world_map.accounts.insert(id, account(id));
-        world_map.mod_events.push(ModEvent::Joined(id));
-    }
-    mods.events(&mut world_map);
-    // players only: the option Bots fills a round by default
-    mods.run_command("seats off", 1, &mut world_map);
-    assert!(mods.take_notices().is_empty(), "the pack still runs");
+    come(&mut mods, &mut world_map, &[(1, "ann"), (2, "bob")]);
     for id in 1..=2 {
         assert_eq!(world_map.players[&id].game_mode, GameMode::Adventure);
         assert_eq!(
@@ -460,23 +294,7 @@ fn a_game_of_replica_from_the_waiting_to_the_lobby() {
     }
     assert!(mods.take_notices().is_empty(), "the pack still runs");
     assert_eq!(replays.get(), 5, "each round plays again once");
-    let [results] = &bodies(&hub, "POST /v1/network/results")[..] else {
-        panic!("the results once");
-    };
-    let results: serde_json::Value = serde_json::from_str(results).unwrap();
-    let standings: Vec<(String, u64, bool, i64)> = results["results"]
-        .as_array()
-        .expect("a list of results")
-        .iter()
-        .map(|result| {
-            (
-                result["account"].as_str().unwrap().to_string(),
-                result["placement"].as_u64().unwrap(),
-                result["won"].as_bool().unwrap(),
-                result["score"].as_i64().unwrap(),
-            )
-        })
-        .collect();
+    let standings: Vec<_> = results_of(&hub).iter().map(standing).collect();
     // Ann: a perfect copy with all its time left (15 s and 1.5 s a block), 2 points a second;
     // Bob: half the blocks right, none extra
     let secs = 15 + blocks as i64 * 3 / 2;
@@ -484,8 +302,8 @@ fn a_game_of_replica_from_the_waiting_to_the_lobby() {
     assert_eq!(
         standings,
         [
-            (account(1).to_string(), 1, true, 100 + 2 * secs),
-            (account(2).to_string(), 2, false, bob),
+            (account(1), 1, true, 100 + 2 * secs),
+            (account(2), 2, false, bob),
         ]
     );
 
@@ -520,19 +338,7 @@ fn alone_replica_starts_on_start_and_wins_nothing() {
     let content = content();
     let hub = hub();
     let (mut mods, mut world_map) = replica_server(content.path(), &hub);
-    mods.events(&mut world_map);
-    let player = Player::new(
-        1,
-        "ann".into(),
-        Vec3::new(0.5, 66.0, 0.5),
-        Default::default(),
-    );
-    world_map.players.insert(1, player);
-    world_map.accounts.insert(1, account(1));
-    world_map.mod_events.push(ModEvent::Joined(1));
-    mods.events(&mut world_map);
-    // players only: the option Bots fills a round by default
-    mods.run_command("seats off", 1, &mut world_map);
+    come(&mut mods, &mut world_map, &[(1, "ann")]);
     let answer = mods.run_command("start", 1, &mut world_map);
     assert_eq!(answer.as_deref(), Some(""), "Ann was told");
     let mut now = 0;
@@ -549,22 +355,10 @@ fn alone_replica_starts_on_start_and_wins_nothing() {
         "on her plot once the intro is over"
     );
     // Ann builds nothing: after the five rounds, her results go to the hub, no win
-    let mut transfers = PendingTransfers::with_tokens();
     tick(5 * (5 + 75 + 5) * 20, &mut mods, &mut world_map);
-    let start = Instant::now();
-    while hub.requests("POST /v1/network/results").is_empty() {
-        mods.network_answers(&mut world_map, &mut transfers);
-        assert!(start.elapsed() < WAIT_TIMEOUT, "the game ends");
-        thread::sleep(Duration::from_millis(10));
-    }
-    let [results] = &bodies(&hub, "POST /v1/network/results")[..] else {
-        panic!("the results once");
-    };
-    let results: serde_json::Value = serde_json::from_str(results).unwrap();
-    let result = &results["results"][0];
-    assert_eq!(result["placement"], 1);
-    assert_eq!(result["won"], false, "practice");
-    assert!(mods.take_notices().is_empty(), "the pack still runs");
+    let results = wait_results(&mut mods, &mut world_map, &hub);
+    let result = &results[0];
+    assert_eq!((result.placement, result.won), (1, false), "practice");
 }
 
 /// Alone, Play again: the results end at once, every plot is cleared (the last model, and what
@@ -575,19 +369,7 @@ fn alone_replica_plays_again_on_cleared_plots_and_both_games_are_reported() {
     let content = content();
     let hub = hub();
     let (mut mods, mut world_map) = replica_server(content.path(), &hub);
-    mods.events(&mut world_map);
-    let player = Player::new(
-        1,
-        "ann".into(),
-        Vec3::new(0.5, 66.0, 0.5),
-        Default::default(),
-    );
-    world_map.players.insert(1, player);
-    world_map.accounts.insert(1, account(1));
-    world_map.mod_events.push(ModEvent::Joined(1));
-    mods.events(&mut world_map);
-    // players only: the option Bots fills a round by default
-    mods.run_command("seats off", 1, &mut world_map);
+    come(&mut mods, &mut world_map, &[(1, "ann")]);
     let mut now = 0;
     let mut tick = |ticks: u64, mods: &mut Mods, world_map: &mut ServerWorldMap| {
         for _ in 0..ticks {
@@ -676,19 +458,7 @@ fn replica_takes_back_a_player_fallen_into_a_hollow_build() {
     let content = content();
     let hub = hub();
     let (mut mods, mut world_map) = replica_server(content.path(), &hub);
-    mods.events(&mut world_map);
-    let player = Player::new(
-        1,
-        "ann".into(),
-        Vec3::new(0.5, 66.0, 0.5),
-        Default::default(),
-    );
-    world_map.players.insert(1, player);
-    world_map.accounts.insert(1, account(1));
-    world_map.mod_events.push(ModEvent::Joined(1));
-    mods.events(&mut world_map);
-    // players only: the option Bots fills a round by default
-    mods.run_command("seats off", 1, &mut world_map);
+    come(&mut mods, &mut world_map, &[(1, "ann")]);
     assert_eq!(
         mods.run_command("start", 1, &mut world_map).as_deref(),
         Some("")

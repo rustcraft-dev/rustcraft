@@ -5,87 +5,23 @@
 //! round from the waiting room to the end of the results, the player doing nothing: the bots
 //! play, and win. The mods are built by `just build-mods <pack>`.
 
-use std::path::{Path, PathBuf};
-use std::sync::Arc;
-use std::time::Duration;
+use std::path::Path;
 
 use bevy::app::App;
 use bevy::math::{IVec3, Vec3};
-use server::hub::RealmLink;
-use server::mods::{testing, ModEvent, ModLimits, Mods, NetworkHandle, NetworkInstance};
-use server::{ServerWorldMap, WorldGenerator};
-use shared::content::{install, Content};
+use server::mods::{testing, ModEvent, Mods};
+use server::ServerWorldMap;
 use shared::messages::{ChatConversation, NetworkAction, PlayerFrameInput};
 use shared::players::game_mode::GameMode;
 use shared::players::{Player, PLAYER_HEIGHT};
 use shared::world::sky_wells::zones_of;
-use shared::world::{
-    Biomes, BlockData, BlockDirection, BlockId, ChunkMap, ItemId, WorldGenSettings, WorldPreset,
-};
+use shared::world::{BlockData, BlockDirection, BlockId, ItemId};
+
+use crate::pack_harness::network::*;
 
 const SEED: u32 = 7;
 /// The id and the account of the player of the tests.
 const ANN: u64 = 1;
-
-/// The folder of the pack `pack`, its mods built.
-fn pack_dir(pack: &str) -> PathBuf {
-    let dir = shared::paths::source_games().join(pack);
-    server::mods::testing::assert_built(dir)
-}
-
-/// A folder of packs holding the game's content, installed in the process.
-fn content() -> tempfile::TempDir {
-    let tmp = tempfile::tempdir().unwrap();
-    let base = tmp.path().join("rustcraft");
-    std::fs::create_dir_all(&base).unwrap();
-    let game = shared::paths::source_assets().join("content/rustcraft");
-    for entry in std::fs::read_dir(game).unwrap() {
-        let path = entry.unwrap().path();
-        std::fs::copy(&path, base.join(path.file_name().unwrap())).unwrap();
-    }
-    let (loaded, ..) = Content::load_packs(&base, None).unwrap();
-    install(loaded);
-    tmp
-}
-
-fn void() -> WorldGenSettings {
-    WorldGenSettings {
-        preset: WorldPreset::Void,
-        villages: false,
-        dungeons: false,
-        ..Default::default()
-    }
-}
-
-/// The hub of the test: every phase taken, the results credited, a lobby for everyone.
-fn hub() -> testing::FakeHub {
-    testing::FakeHub::start(|route| match route {
-        "PUT /v1/network/phase" => (204, String::new()),
-        "POST /v1/network/results" => (200, r#"{"credited":[]}"#.into()),
-        "POST /v1/network/lobby" => {
-            let token = rustcraft_protocol::netcode::encode_token(&[4, 5, 6]);
-            (
-                200,
-                format!(r#"{{"host":"203.0.113.7","port":25000,"connect_token":"{token}"}}"#),
-            )
-        }
-        _ => (404, r#"{"error":"not_found","message":"No."}"#.into()),
-    })
-}
-
-/// The bodies of the requests of `route` the hub got.
-fn bodies(hub: &testing::FakeHub, route: &str) -> Vec<String> {
-    hub.requests(route)
-        .iter()
-        .map(|request| {
-            let body = request
-                .split_once("\r\n\r\n")
-                .or_else(|| request.split_once("\n\n"))
-                .map_or("", |(_, body)| body);
-            body.to_string()
-        })
-        .collect()
-}
 
 /// A server of the game `pack`, reporting to `hub`, whose world holds the chunks `from..=to`
 /// (in chunks) as its worldgen lays them, and its player Ann arrived at `spawn`.
@@ -96,52 +32,19 @@ fn game_server(
     (from, to): (IVec3, IVec3),
     spawn: Vec3,
 ) -> App {
-    let link = RealmLink::new(&hub.url, uuid::Uuid::nil(), "s3cret".into());
-    let handle = NetworkHandle::new(
-        link,
-        NetworkInstance::Game(pack.into()),
-        Duration::from_millis(20),
-    );
+    let handle = network_handle(hub, pack);
     // the bots of the network are habitants: this server asks for them, its hub knows nothing
     handle.set_habitants_default(true);
-    let mut mods = Mods::start_on_network(
-        Some(content),
-        &[(pack.to_string(), pack_dir(pack))],
-        Some(handle),
-        ModLimits {
-            tick_ms: 2000,
-            load_ms: 20_000,
-            generate_ms: 2000,
-            ..Default::default()
-        },
-        SEED,
-        &void(),
-    )
-    .unwrap();
-    let generator = WorldGenerator::with(SEED, &void(), Biomes::atlas());
-    let bottom = generator.underground().bottom();
-    let worldgen = mods.worldgen(generator.terrain().clone(), SEED, bottom, Vec::new());
-    let generator = Arc::new(match worldgen {
-        Some(worldgen) => generator.with_mods(worldgen),
-        None => generator,
-    });
+    let dir = pack_dir(pack);
+    let mut mods = start_mods_in(content, handle, pack, dir, wide_limits(), SEED);
+    let generator = generator(&mut mods, SEED);
     let mut world_map = ServerWorldMap {
-        chunks: ChunkMap::default(),
         ephemeral: true,
         ..Default::default()
     };
     // the zones the pack declared, as the server sets them at load
     world_map.chunks.set_zones(zones_of(&mods.sky_wells()));
-    for x in from.x..=to.x {
-        for y in from.y..=to.y {
-            for z in from.z..=to.z {
-                let at = IVec3::new(x, y, z);
-                world_map
-                    .chunks
-                    .insert_chunk(at, generator.generate_chunk(at));
-            }
-        }
-    }
+    lay_chunks(&mut world_map.chunks, &generator, from, to);
     let mut player = Player::new(
         ANN,
         "ann".into(),
@@ -760,15 +663,7 @@ fn a_bot_of_breach_throws_a_fireball_at_a_foe_out_on_the_corridor() {
     fill_and_start(&mut app, "min", 1);
     let bot = bots(&app)[0];
     let fireball = ItemId::from_name("fireball").unwrap();
-    let held = |app: &App| -> u32 {
-        map(app).players[&bot]
-            .inventory
-            .inner
-            .values()
-            .filter(|stack| stack.item_id == fireball)
-            .map(|stack| stack.nb)
-            .sum()
-    };
+    let held = |app: &App| -> u32 { map(app).players[&bot].inventory.total_of(fireball) };
     until(&mut app, 20 * 20, "the bot armed", |app| held(app) > 0);
     let stock = held(&app);
     // Ann on a platform of wool on the bot's half of the corridor, beyond its sword's reach
@@ -808,11 +703,7 @@ fn a_bot_of_the_pass_shoots_at_a_foe_on_a_bridge_and_cuts_it() {
     fill_and_start(&mut app, "min", 1);
     let bot = bots(&app)[0];
     let arrow = ItemId::from_name("arrow").unwrap();
-    let arrows = |app: &App| -> u32 {
-        let slots = &map(app).players[&bot].inventory.inner;
-        let held = slots.values().filter(|stack| stack.item_id == arrow);
-        held.map(|stack| stack.nb).sum()
-    };
+    let arrows = |app: &App| map(app).players[&bot].inventory.total_of(arrow);
     until(&mut app, 20 * 20, "the bot armed", |app| arrows(app) > 0);
     let stock = arrows(&app);
     // a bridge of Ann's from the middle to the bot's base, and her on it, whatever hits her
@@ -1365,12 +1256,7 @@ fn a_bot_of_bed_wars_leaves_its_teammate_her_blocks_her_way_and_her_share() {
     // and waits at the forge, the bot about: part of what falls there is hers
     walk(&mut app, stops[0]);
     let iron = ItemId::from_name("iron_ingot").unwrap();
-    let had = |app: &App| -> u32 {
-        let held = map(app).players[&ANN].inventory.inner.values();
-        held.filter(|stack| stack.item_id == iron)
-            .map(|s| s.nb)
-            .sum()
-    };
+    let had = |app: &App| map(app).players[&ANN].inventory.total_of(iron);
     let before = had(&app);
     for _ in 0..30 * 20 {
         ticks(&mut app, 1);
@@ -1495,11 +1381,8 @@ fn a_farmer_of_skyblock_sows_reaps_and_sells() {
         BlockId::RipePotatoes,
     ];
     let purse = |app: &App, bot: u64| {
-        let count = |name: &str| -> u32 {
-            let id = ItemId::from_name(name).unwrap();
-            let stacks = map(app).players[&bot].inventory.inner.values();
-            stacks.filter(|s| s.item_id == id).map(|s| s.nb).sum()
-        };
+        let inventory = &map(app).players[&bot].inventory;
+        let count = |name: &str| inventory.total_of(ItemId::from_name(name).unwrap());
         let grown = ["rye", "carrot", "potato"].map(count).iter().sum::<u32>();
         (grown, count("sky_coin"))
     };

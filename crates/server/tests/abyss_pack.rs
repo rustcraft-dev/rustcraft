@@ -527,14 +527,7 @@ fn the_falls_are_water_at_rest() {
         let mut map = ChunkMap::default();
         let chunk = |at: IVec3| at.div_euclid(IVec3::splat(16));
         let (c0, c1) = (chunk(lo) - IVec3::ONE, chunk(hi) + IVec3::ONE);
-        for x in c0.x..=c1.x {
-            for y in c0.y..=c1.y {
-                for z in c0.z..=c1.z {
-                    let pos = IVec3::new(x, y, z);
-                    map.insert_chunk(pos, generator.generate_chunk(pos));
-                }
-            }
-        }
+        server::testing::lay_chunks(&mut map, &generator, c0, c1);
         let (mut falling, mut unrest) = (0, Vec::new());
         for x in lo.x..=hi.x {
             for y in lo.y..=hi.y {
@@ -1391,15 +1384,7 @@ fn a_wyvern_fed_three_lantern_fruits_is_tamed_and_ridden() {
     world_map
         .mobs
         .insert(wyvern, ServerMob::new(kind, at + Vec3::Z * 3.0));
-    let fruits = |world_map: &ServerWorldMap| {
-        let inventory = &world_map.players[&1].inventory;
-        inventory
-            .inner
-            .values()
-            .filter(|stack| stack.item_id == fruit)
-            .map(|stack| stack.nb)
-            .sum::<u32>()
-    };
+    let fruits = |world_map: &ServerWorldMap| world_map.players[&1].inventory.total_of(fruit);
     let owner = |world_map: &ServerWorldMap| world_map.mobs[&wyvern].owner.clone();
 
     // no fruit in hand: nothing
@@ -1608,13 +1593,7 @@ fn creature_ids(world_map: &ServerWorldMap, name: &str) -> Vec<u128> {
 /// How many of `item` the player `id` carries.
 fn carried(world_map: &ServerWorldMap, id: u64, item: &str) -> u32 {
     let item = content().item_named(item).expect(item);
-    world_map.players[&id]
-        .inventory
-        .inner
-        .values()
-        .filter(|stack| stack.item_id == item)
-        .map(|stack| stack.nb)
-        .sum()
+    world_map.players[&id].inventory.total_of(item)
 }
 
 /// The cells of `block` within `reach` of `at`.

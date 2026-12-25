@@ -15,7 +15,7 @@ use shared::players::{
     game_mode::DeathCause, game_mode::GameMode, hands::HandUses, wings::WingKind, Held, Inventory,
     MovementState,
 };
-use shared::world::{Container, Furnace, WorldSeed};
+use shared::world::{ChunkMap, Container, Furnace, WorldSeed};
 use shared::{GameFolderPaths, GameServerConfig, WORLD_TICK_RATIO};
 
 use crate::init::{LobbyPlayer, RealtimeTick, ServerLobby, ServerTime};
@@ -157,14 +157,23 @@ pub fn load_chunks(app: &mut App, from: IVec3, to: IVec3) {
         .0
         .clone();
     let mut world_map = app.world_mut().resource_mut::<ServerWorldMap>();
+    lay_chunks(&mut world_map.chunks, &generator, from, to);
+}
+
+/// Lays the chunks `from..=to` (in chunks) not loaded yet in `chunks`, as `generator` does.
+pub fn lay_chunks(
+    chunks: &mut ChunkMap,
+    generator: &WorldGenerator,
+    from: impl Into<IVec3>,
+    to: impl Into<IVec3>,
+) {
+    let (from, to) = (from.into(), to.into());
     for x in from.x..=to.x {
         for y in from.y..=to.y {
             for z in from.z..=to.z {
                 let at = IVec3::new(x, y, z);
-                if !world_map.chunks.is_chunk_loaded(at) {
-                    world_map
-                        .chunks
-                        .insert_chunk(at, generator.generate_chunk(at));
+                if !chunks.is_chunk_loaded(at) {
+                    chunks.insert_chunk(at, generator.generate_chunk(at));
                 }
             }
         }

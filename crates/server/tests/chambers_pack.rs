@@ -13,29 +13,22 @@
 //!
 //! Its mods are built by `just build-mods chambers`.
 
-use std::path::{Path, PathBuf};
-use std::sync::Arc;
-use std::thread;
-use std::time::{Duration, Instant};
-
 use bevy::math::{IVec3, Vec3};
 use bevy::prelude::Transform;
-use server::hub::RealmLink;
-use server::mods::{testing, ModEvent, ModLimits, Mods, NetworkHandle, NetworkInstance};
-use server::{PendingTransfers, ServerWorldMap, WorldGenerator};
-use shared::content::{install, Content};
+use server::mods::Mods;
+use server::{PendingTransfers, ServerWorldMap};
 use shared::messages::{NetworkAction, PlayerFrameInput};
 use shared::players::blocks::CallerType;
 use shared::players::game_mode::GameMode;
 use shared::players::simulation::simulate_player_actions;
 use shared::players::{Player, PLAYER_HEIGHT};
 use shared::world::{
-    Biomes, BlockId, ChunkMap, FaceDirection, FaceDirectionExt, ItemId, ItemStack, Portal,
-    PortalColor, WorldGenSettings, WorldPreset, WorldRules,
+    BlockId, ChunkMap, FaceDirection, FaceDirectionExt, ItemId, ItemStack, Portal, PortalColor,
+    WorldRules,
 };
 
-/// What a wait gives up after: a hang, never a loaded machine, is that slow (`docs/how-to/run-the-tests.md`).
-const WAIT_TIMEOUT: Duration = Duration::from_secs(60);
+use crate::pack_harness::network::*;
+
 const SEED: u32 = 7;
 
 /// The cell (0, 0, 0) of each chamber in the first lane: the first past its entry wall, at the
@@ -71,164 +64,18 @@ fn airlock(lane: usize, chamber: usize) -> Vec3 {
     local + Vec3::X * LANE_STRIDE * lane as f32
 }
 
-/// The folder of the pack, its mods built.
-fn chambers_pack() -> PathBuf {
-    let dir = shared::paths::source_games().join("chambers");
-    testing::assert_built(&dir);
-    dir
-}
-
-/// A folder of packs holding the game's content, installed in the process.
-fn content() -> tempfile::TempDir {
-    let tmp = tempfile::tempdir().unwrap();
-    let base = tmp.path().join("rustcraft");
-    std::fs::create_dir_all(&base).unwrap();
-    let game = shared::paths::source_assets().join("content/rustcraft");
-    for entry in std::fs::read_dir(game).unwrap() {
-        let path = entry.unwrap().path();
-        std::fs::copy(&path, base.join(path.file_name().unwrap())).unwrap();
-    }
-    let (loaded, ..) = Content::load_packs(&base, None).unwrap();
-    install(loaded);
-    tmp
-}
-
-fn void() -> WorldGenSettings {
-    WorldGenSettings {
-        preset: WorldPreset::Void,
-        villages: false,
-        dungeons: false,
-        ..Default::default()
-    }
-}
-
-/// The hub of the test: every phase taken, the results credited, a lobby for everyone, every
-/// ghost kept and none to load.
-fn hub() -> testing::FakeHub {
-    testing::FakeHub::start(|route| match route {
-        _ if route.starts_with("PUT /v1/network/ghosts/") => {
-            (200, r#"{"best":true,"record":true}"#.into())
-        }
-        "PUT /v1/network/phase" => (204, String::new()),
-        "POST /v1/network/results" => (200, r#"{"credited":[]}"#.into()),
-        "POST /v1/network/lobby" => {
-            let token = rustcraft_protocol::netcode::encode_token(&[4, 5, 6]);
-            (
-                200,
-                format!(r#"{{"host":"203.0.113.7","port":25000,"connect_token":"{token}"}}"#),
-            )
-        }
-        _ => (404, r#"{"error":"not_found","message":"No."}"#.into()),
-    })
-}
-
-fn account(player: u64) -> uuid::Uuid {
-    uuid::Uuid::from_u128(0xd000 + u128::from(player))
-}
-
-/// The feet of `player`.
-fn feet(world_map: &ServerWorldMap, player: u64) -> Vec3 {
-    world_map.players[&player].position - Vec3::Y * PLAYER_HEIGHT / 2.0
-}
-
-/// Puts the feet of `player` at `feet`, as if it walked there.
-fn put(world_map: &mut ServerWorldMap, player: u64, feet: Vec3) {
-    world_map.players.get_mut(&player).unwrap().position = feet + Vec3::Y * PLAYER_HEIGHT / 2.0;
-}
-
 fn block_at(chunks: &ChunkMap, pos: Vec3) -> Option<BlockId> {
     chunks
         .get_block(pos.floor().as_ivec3())
         .map(|block| block.id)
 }
 
-/// The bodies of the requests of `route` the hub got.
-fn bodies(hub: &testing::FakeHub, route: &str) -> Vec<String> {
-    hub.requests(route)
-        .iter()
-        .map(|request| {
-            let body = request
-                .split_once("\r\n\r\n")
-                .or_else(|| request.split_once("\n\n"))
-                .map_or("", |(_, body)| body);
-            body.to_string()
-        })
-        .collect()
-}
-
-/// Hands the answers of the hub to the mods until `done`.
-fn wait_hub(
-    mods: &mut Mods,
-    world_map: &mut ServerWorldMap,
-    transfers: &mut PendingTransfers,
-    what: &str,
-    done: impl Fn(&PendingTransfers) -> bool,
-) {
-    let start = Instant::now();
-    loop {
-        mods.network_answers(world_map, transfers);
-        if done(transfers) {
-            return;
-        }
-        assert!(start.elapsed() < WAIT_TIMEOUT, "never {what}");
-        thread::sleep(Duration::from_millis(10));
-    }
-}
-
-/// The mods of the pack started on a network server reporting to `hub`.
-fn mods(content: &Path, hub: &testing::FakeHub) -> Mods {
-    let link = RealmLink::new(&hub.url, uuid::Uuid::nil(), "s3cret".into());
-    let handle = NetworkHandle::new(
-        link,
-        NetworkInstance::Game("chambers".into()),
-        Duration::from_millis(20),
-    );
-    let mut mods = Mods::start_on_network(
-        Some(content),
-        &[("chambers".to_string(), chambers_pack())],
-        Some(handle),
-        // the budgets of a real server, wide: a test runs slower on a busy machine
-        ModLimits {
-            tick_ms: 2000,
-            load_ms: 20_000,
-            generate_ms: 2000,
-            ..Default::default()
-        },
-        SEED,
-        &void(),
-    )
-    .unwrap();
-    assert!(
-        mods.take_notices().is_empty(),
-        "the pack loads without a word"
-    );
-    mods
-}
-
 /// The chunks of the box and of the first `lanes` lanes, as the worldgen of the pack makes them.
 fn lay(mods: &mut Mods, chunks: &mut ChunkMap, lanes: usize) {
-    let generator = WorldGenerator::with(SEED, &void(), Biomes::atlas());
-    let bottom = generator.underground().bottom();
-    let worldgen = mods
-        .worldgen(generator.terrain().clone(), SEED, bottom, Vec::new())
-        .expect("the worldgen of the pack");
-    let generator = Arc::new(generator.with_mods(worldgen));
-    let mut at: Vec<IVec3> = (-1..=0)
-        .flat_map(|x| (-1..=0).map(move |z| IVec3::new(x, 4, z)))
-        .collect();
+    let generator = generator(mods, SEED);
+    lay_chunks(chunks, &generator, [-1, 4, -1], [0, 4, 0]);
     let last_x = (16 + LANE_STRIDE as i32 * lanes as i32).div_euclid(16);
-    for x in 0..=last_x {
-        for y in 2..=6 {
-            for z in 0..=13 {
-                at.push(IVec3::new(x, y, z));
-            }
-        }
-    }
-    for chunk in at {
-        if !chunks.is_chunk_loaded(chunk) {
-            chunks.insert_chunk(chunk, generator.generate_chunk(chunk));
-        }
-    }
+    lay_chunks(chunks, &generator, [0, 2, 0], [last_x, 6, 13]);
 }
 
 /// A runner of the moves, in the chunks of the pack: a player with the portal gun in hand, in
@@ -334,7 +181,7 @@ const ORANGE: PortalColor = PortalColor::Orange;
 fn every_chamber_is_crossed_with_portals_shot_and_flown_through() {
     let content = content();
     let hub = hub();
-    let mut mods = mods(content.path(), &hub);
+    let mut mods = start_mods(content.path(), &hub, "chambers", SEED);
     let mut chunks = ChunkMap::default();
     lay(&mut mods, &mut chunks, 1);
 
@@ -483,24 +330,7 @@ fn every_chamber_is_crossed_with_portals_shot_and_flown_through() {
 /// its round started after the countdown of 20 s and the intro of 5, the chunks of their lanes
 /// made: its tick.
 fn start(mods: &mut Mods, world_map: &mut ServerWorldMap, players: &[(u64, &str)]) -> u64 {
-    mods.events(world_map);
-    for &(id, name) in players {
-        let player = Player::new(
-            id,
-            name.into(),
-            Vec3::new(0.5, 66.0, 0.5),
-            Default::default(),
-        );
-        world_map.players.insert(id, player);
-        world_map.accounts.insert(id, account(id));
-        world_map.mod_events.push(ModEvent::Joined(id));
-    }
-    mods.events(world_map);
-    // players only: the option Bots fills a round by default
-    if let Some(&(first, _)) = players.first() {
-        mods.run_command("seats off", first, world_map);
-    }
-    assert!(mods.take_notices().is_empty(), "the pack still runs");
+    come(mods, world_map, players);
     for &(id, _) in players {
         assert_eq!(feet(world_map, id), BOX, "in the box");
     }
@@ -534,11 +364,8 @@ fn portal(owner: u64, color: PortalColor) -> Portal {
 fn a_round_alone_counts_and_clears_the_portals_and_keeps_the_run_as_a_ghost() {
     let content = content();
     let hub = hub();
-    let mut mods = mods(content.path(), &hub);
-    let mut world_map = ServerWorldMap {
-        chunks: ChunkMap::default(),
-        ..Default::default()
-    };
+    let mut mods = start_mods(content.path(), &hub, "chambers", SEED);
+    let mut world_map = ServerWorldMap::default();
     let mut now = start(&mut mods, &mut world_map, &[(1, "ann")]);
     let mut tick = |ticks: u64, mods: &mut Mods, world_map: &mut ServerWorldMap| {
         for _ in 0..ticks {
@@ -583,7 +410,7 @@ fn a_round_alone_counts_and_clears_the_portals_and_keeps_the_run_as_a_ghost() {
     tick(1, &mut mods, &mut world_map);
 
     // The airlock of the second chamber: its checkpoint, which clears her portals
-    put(&mut world_map, 1, airlock(0, 1));
+    stand(&mut world_map, 1, airlock(0, 1));
     tick(1, &mut mods, &mut world_map);
     assert_eq!(world_map.mod_spawns.get(&1), Some(&airlock(0, 1)));
     assert!(world_map.chunks.portals().get(1, BLUE).is_none());
@@ -592,14 +419,14 @@ fn a_round_alone_counts_and_clears_the_portals_and_keeps_the_run_as_a_ghost() {
     // A portal more, then a fall into the void: back to the airlock, the portal gone
     world_map.chunks.portals_mut().insert(portal(1, ORANGE));
     tick(1, &mut mods, &mut world_map);
-    put(&mut world_map, 1, at(1, Vec3::new(5.5, -21.0, 15.5)));
+    stand(&mut world_map, 1, at(1, Vec3::new(5.5, -21.0, 15.5)));
     tick(1, &mut mods, &mut world_map);
     assert_eq!(feet(&world_map, 1), airlock(0, 1), "back from the fall");
     assert!(world_map.chunks.portals().get(1, ORANGE).is_none());
 
     // At the bottom of the chute with no portal: taken back after a while, not at once
     let bottom = at(1, Vec3::new(5.0, -16.0, 11.5));
-    put(&mut world_map, 1, bottom);
+    stand(&mut world_map, 1, bottom);
     tick(10, &mut mods, &mut world_map);
     assert_eq!(feet(&world_map, 1), bottom, "a fall through takes a tick");
     tick(40, &mut mods, &mut world_map);
@@ -609,7 +436,7 @@ fn a_round_alone_counts_and_clears_the_portals_and_keeps_the_run_as_a_ghost() {
     // Through the airlocks to the finish: the run, from the start, goes to the hub as a ghost
     for chamber in 2..=5 {
         tick(20, &mut mods, &mut world_map);
-        put(&mut world_map, 1, airlock(0, chamber));
+        stand(&mut world_map, 1, airlock(0, chamber));
         tick(1, &mut mods, &mut world_map);
         assert_eq!(world_map.mod_spawns.get(&1), Some(&airlock(0, chamber)));
     }
@@ -624,24 +451,13 @@ fn a_round_alone_counts_and_clears_the_portals_and_keeps_the_run_as_a_ghost() {
     );
     // alone, the finish ends the round: her time first, and the portals she placed
     tick(20, &mut mods, &mut world_map);
-    wait_hub(
-        &mut mods,
-        &mut world_map,
-        &mut transfers,
-        "sent the results",
-        |_| !hub.requests("POST /v1/network/results").is_empty(),
-    );
-    let [results] = &bodies(&hub, "POST /v1/network/results")[..] else {
-        panic!("the results once");
-    };
-    let results: serde_json::Value = serde_json::from_str(results).unwrap();
-    let [ann] = &results["results"].as_array().unwrap()[..] else {
+    let results = wait_results(&mut mods, &mut world_map, &hub);
+    let [ann] = &results[..] else {
         panic!("one result");
     };
-    assert_eq!(ann["placement"], 1);
-    assert_eq!(ann["won"], true);
-    assert!(ann["time_ms"].as_u64().is_some());
-    assert_eq!(ann["stats"], serde_json::json!({"portals": 4}));
+    assert_eq!((ann.placement, ann.won), (1, true));
+    assert!(ann.time_ms.is_some());
+    assert_eq!(ann.stats, [("portals".to_string(), 4)].into());
     assert!(world_map.chunks.portals().get(1, BLUE).is_none());
 }
 
@@ -649,11 +465,8 @@ fn a_round_alone_counts_and_clears_the_portals_and_keeps_the_run_as_a_ghost() {
 fn a_race_of_three_runs_in_three_lanes_and_shuts_the_last_one_out() {
     let content = content();
     let hub = hub();
-    let mut mods = mods(content.path(), &hub);
-    let mut world_map = ServerWorldMap {
-        chunks: ChunkMap::default(),
-        ..Default::default()
-    };
+    let mut mods = start_mods(content.path(), &hub, "chambers", SEED);
+    let mut world_map = ServerWorldMap::default();
     let players = [(1, "ann"), (2, "bob"), (3, "cid")];
     let mut now = start(&mut mods, &mut world_map, &players);
     let mut tick = |ticks: u64, mods: &mut Mods, world_map: &mut ServerWorldMap| {
@@ -684,17 +497,17 @@ fn a_race_of_three_runs_in_three_lanes_and_shuts_the_last_one_out() {
 
     // Ann passes the first airlock of her lane, and falls: back to it, in her lane
     tick(20, &mut mods, &mut world_map);
-    put(&mut world_map, 1, airlock(lane_of[0], 1));
+    stand(&mut world_map, 1, airlock(lane_of[0], 1));
     tick(1, &mut mods, &mut world_map);
     let fall = airlock(lane_of[0], 1) + Vec3::new(0.0, -25.0, 15.0);
-    put(&mut world_map, 1, fall);
+    stand(&mut world_map, 1, fall);
     tick(1, &mut mods, &mut world_map);
     assert_eq!(feet(&world_map, 1), airlock(lane_of[0], 1));
 
     // Cid opens a portal; Bob takes the last place of the gate: Cid is out, his portal gone
     world_map.chunks.portals_mut().insert(portal(3, BLUE));
     tick(1, &mut mods, &mut world_map);
-    put(&mut world_map, 2, airlock(lane_of[1], 1));
+    stand(&mut world_map, 2, airlock(lane_of[1], 1));
     tick(2, &mut mods, &mut world_map);
     assert!(mods.take_notices().is_empty(), "the pack still runs");
     assert_eq!(feet(&world_map, 3), BOX, "out, watching from the box");
@@ -703,42 +516,23 @@ fn a_race_of_three_runs_in_three_lanes_and_shuts_the_last_one_out() {
     // The two left go on to the finish of their lanes: the round ends, Cid last
     for chamber in 2..=5 {
         tick(20, &mut mods, &mut world_map);
-        put(&mut world_map, 1, airlock(lane_of[0], chamber));
-        put(&mut world_map, 2, airlock(lane_of[1], chamber));
+        stand(&mut world_map, 1, airlock(lane_of[0], chamber));
+        stand(&mut world_map, 2, airlock(lane_of[1], chamber));
         tick(1, &mut mods, &mut world_map);
     }
-    let mut transfers = PendingTransfers::with_tokens();
     tick(20, &mut mods, &mut world_map);
-    wait_hub(
-        &mut mods,
-        &mut world_map,
-        &mut transfers,
-        "sent the results",
-        |_| !hub.requests("POST /v1/network/results").is_empty(),
-    );
-    let [results] = &bodies(&hub, "POST /v1/network/results")[..] else {
-        panic!("the results once");
-    };
-    let results: serde_json::Value = serde_json::from_str(results).unwrap();
-    let mut standings: Vec<(String, u64, bool)> = results["results"]
-        .as_array()
-        .unwrap()
+    let results = wait_results(&mut mods, &mut world_map, &hub);
+    let mut standings: Vec<_> = results
         .iter()
-        .map(|result| {
-            (
-                result["account"].as_str().unwrap().to_string(),
-                result["placement"].as_u64().unwrap(),
-                result["time_ms"].as_u64().is_some(),
-            )
-        })
+        .map(|result| (result.account, result.placement, result.time_ms.is_some()))
         .collect();
     standings.sort();
     assert_eq!(
         standings,
         [
-            (account(1).to_string(), 1, true),
-            (account(2).to_string(), 1, true),
-            (account(3).to_string(), 3, false),
+            (account(1), 1, true),
+            (account(2), 1, true),
+            (account(3), 3, false),
         ]
     );
     assert!(

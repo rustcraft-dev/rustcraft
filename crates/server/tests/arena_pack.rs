@@ -5,140 +5,21 @@
 //! put them, and take their hits as the simulation would have dealt them. Its mods are built by
 //! `just build-mods arena`.
 
-use std::path::{Path, PathBuf};
-use std::sync::Arc;
-use std::thread;
-use std::time::{Duration, Instant};
+use std::path::Path;
 
 use bevy::math::{IVec3, Vec3};
 use bevy::prelude::Transform;
-use server::hub::RealmLink;
-use server::mods::{testing, ModEvent, ModLimits, Mods, NetworkHandle, NetworkInstance};
-use server::{PendingTransfers, ServerWorldMap, WorldGenerator};
-use shared::content::{install, Content};
+use server::mods::{testing, Mods};
+use server::{PendingTransfers, ServerWorldMap};
 use shared::players::blocks::UsedItem;
 use shared::players::effects::EffectKind;
 use shared::players::game_mode::{DamageSource, GameMode};
 use shared::players::shield::Hit;
-use shared::players::{Player, PLAYER_HEIGHT};
-use shared::world::{Biomes, BlockId, ChunkMap, ItemId, WorldGenSettings, WorldPreset, WorldRules};
+use shared::world::{BlockId, ItemId, WorldRules};
 
-/// What a wait gives up after: a hang, never a loaded machine, is that slow
-/// (`docs/how-to/run-the-tests.md`, "A loaded machine").
-const WAIT_TIMEOUT: Duration = Duration::from_secs(60);
+use crate::pack_harness::network::*;
+
 const SEED: u32 = 7;
-
-/// The folder of the pack, its mods built.
-fn cage_pack() -> PathBuf {
-    let dir = shared::paths::source_games().join("arena");
-    server::mods::testing::assert_built(&dir);
-    dir
-}
-
-/// A folder of packs holding the game's content, installed in the process.
-fn content() -> tempfile::TempDir {
-    let tmp = tempfile::tempdir().unwrap();
-    let base = tmp.path().join("rustcraft");
-    std::fs::create_dir_all(&base).unwrap();
-    let game = shared::paths::source_assets().join("content/rustcraft");
-    for entry in std::fs::read_dir(game).unwrap() {
-        let path = entry.unwrap().path();
-        std::fs::copy(&path, base.join(path.file_name().unwrap())).unwrap();
-    }
-    let (loaded, ..) = Content::load_packs(&base, None).unwrap();
-    install(loaded);
-    tmp
-}
-
-fn void() -> WorldGenSettings {
-    WorldGenSettings {
-        preset: WorldPreset::Void,
-        villages: false,
-        dungeons: false,
-        ..Default::default()
-    }
-}
-
-/// The hub of the test: every phase taken, the results credited, a lobby for everyone.
-fn hub() -> testing::FakeHub {
-    testing::FakeHub::start(|route| match route {
-        "PUT /v1/network/phase" => (204, String::new()),
-        "POST /v1/network/results" => (200, r#"{"credited":[]}"#.into()),
-        "POST /v1/network/lobby" => {
-            let token = rustcraft_protocol::netcode::encode_token(&[4, 5, 6]);
-            (
-                200,
-                format!(r#"{{"host":"203.0.113.7","port":25000,"connect_token":"{token}"}}"#),
-            )
-        }
-        _ => (404, r#"{"error":"not_found","message":"No."}"#.into()),
-    })
-}
-
-fn account(player: u64) -> uuid::Uuid {
-    uuid::Uuid::from_u128(0xca00 + u128::from(player))
-}
-
-/// The feet of `player`.
-fn feet(world_map: &ServerWorldMap, player: u64) -> Vec3 {
-    world_map.players[&player].position - Vec3::Y * PLAYER_HEIGHT / 2.0
-}
-
-fn block_at(world_map: &ServerWorldMap, pos: IVec3) -> Option<BlockId> {
-    world_map.chunks.get_block(pos).map(|block| block.id)
-}
-
-/// The bodies of the requests of `route` the hub got.
-fn bodies(hub: &testing::FakeHub, route: &str) -> Vec<String> {
-    hub.requests(route)
-        .iter()
-        .map(|request| {
-            let body = request
-                .split_once("\r\n\r\n")
-                .or_else(|| request.split_once("\n\n"))
-                .map_or("", |(_, body)| body);
-            body.to_string()
-        })
-        .collect()
-}
-
-/// The stats of each result the hub got, in the order of the results.
-fn stats(hub: &testing::FakeHub) -> Vec<serde_json::Value> {
-    let [results] = &bodies(hub, "POST /v1/network/results")[..] else {
-        panic!("the results once");
-    };
-    let results: serde_json::Value = serde_json::from_str(results).unwrap();
-    results["results"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|result| result["stats"].clone())
-        .collect()
-}
-
-/// Hands the answers of the hub to the mods until `done`.
-fn wait_hub(
-    mods: &mut Mods,
-    world_map: &mut ServerWorldMap,
-    transfers: &mut PendingTransfers,
-    what: &str,
-    done: impl Fn(&PendingTransfers) -> bool,
-) {
-    let start = Instant::now();
-    loop {
-        mods.network_answers(world_map, transfers);
-        if done(transfers) {
-            return;
-        }
-        assert!(start.elapsed() < WAIT_TIMEOUT, "never {what}");
-        thread::sleep(Duration::from_millis(10));
-    }
-}
-
-/// Puts the feet of `player` at `feet`, as its client would have moved it.
-fn stand(world_map: &mut ServerWorldMap, player: u64, feet: Vec3) {
-    world_map.players.get_mut(&player).unwrap().position = feet + Vec3::Y * PLAYER_HEIGHT / 2.0;
-}
 
 /// Where the gallery's floor has the players wait, and those out watch (`common::WAITING_SPAWN`).
 const GALLERY: Vec3 = Vec3::new(0.5, 73.0, 16.5);
@@ -162,70 +43,15 @@ struct Game {
 
 impl Game {
     fn start(content: &Path, hub: &testing::FakeHub, players: &[(u64, &str)]) -> Self {
-        let link = RealmLink::new(&hub.url, uuid::Uuid::nil(), "s3cret".into());
-        let handle = NetworkHandle::new(
-            link,
-            NetworkInstance::Game("arena".into()),
-            Duration::from_millis(20),
+        let mut mods = start_mods(content, hub, "arena", SEED);
+        let generator = generator(&mut mods, SEED);
+        let mut world_map = world_of(&generator, [-1, 3, -1], [0, 4, 1]);
+        come_at(
+            &mut mods,
+            &mut world_map,
+            players,
+            Vec3::new(0.5, 74.0, 16.5),
         );
-        let mut mods = Mods::start_on_network(
-            Some(content),
-            &[("arena".to_string(), cage_pack())],
-            Some(handle),
-            // the budgets of a real server, wide: a test runs slower on a busy machine
-            ModLimits {
-                tick_ms: 2000,
-                load_ms: 20_000,
-                generate_ms: 2000,
-                ..Default::default()
-            },
-            SEED,
-            &void(),
-        )
-        .unwrap();
-        assert!(
-            mods.take_notices().is_empty(),
-            "the pack loads without a word"
-        );
-        let generator = WorldGenerator::with(SEED, &void(), Biomes::atlas());
-        let bottom = generator.underground().bottom();
-        let worldgen = mods
-            .worldgen(generator.terrain().clone(), SEED, bottom, Vec::new())
-            .expect("the worldgen of the pack");
-        let generator = Arc::new(generator.with_mods(worldgen));
-        let mut world_map = ServerWorldMap {
-            chunks: ChunkMap::default(),
-            ..Default::default()
-        };
-        for x in -1..=0 {
-            for y in 3..=4 {
-                for z in -1..=1 {
-                    let at = IVec3::new(x, y, z);
-                    world_map
-                        .chunks
-                        .insert_chunk(at, generator.generate_chunk(at));
-                }
-            }
-        }
-        mods.events(&mut world_map);
-        for &(id, name) in players {
-            let player = Player::new(
-                id,
-                name.into(),
-                Vec3::new(0.5, 74.0, 16.5),
-                Default::default(),
-            );
-            world_map.players.insert(id, player);
-            world_map.accounts.insert(id, account(id));
-            world_map.mod_events.push(ModEvent::Joined(id));
-        }
-        mods.events(&mut world_map);
-        // players only: the option Bots fills a round by default
-        if let Some(&(first, _)) = players.first() {
-            mods.run_command("seats off", first, &mut world_map);
-        }
-        let notices = mods.take_notices();
-        assert!(notices.is_empty(), "the pack still runs: {notices:?}");
         Game {
             mods,
             world_map,
@@ -236,11 +62,7 @@ impl Game {
 
     fn tick(&mut self, ticks: u64) {
         for _ in 0..ticks {
-            self.now += 1;
-            self.mods.set_now(self.now);
-            self.mods.tick(self.now, &mut self.world_map);
-            self.mods.events(&mut self.world_map);
-            self.mods.end_tick();
+            mods_tick(&mut self.mods, &mut self.world_map, &mut self.now);
             self.skip_the_replay();
         }
     }
@@ -302,13 +124,7 @@ impl Game {
 
     /// How many of `item` `player` has.
     fn count(&self, player: u64, item: ItemId) -> u32 {
-        self.world_map.players[&player]
-            .inventory
-            .inner
-            .values()
-            .filter(|stack| stack.item_id == item)
-            .map(|stack| stack.nb)
-            .sum()
+        self.world_map.players[&player].inventory.total_of(item)
     }
 
     /// `striker` hits `player` for `amount`, as a blow of the simulation would have: the next
@@ -359,33 +175,11 @@ impl Game {
     }
 
     /// The results the hub got, once.
-    fn results(&mut self, hub: &testing::FakeHub, within: u64) -> Vec<(String, u64, bool, i64)> {
+    fn results(&mut self, hub: &testing::FakeHub, within: u64) -> Vec<Standing> {
         self.tick(within);
-        let mut transfers = PendingTransfers::with_tokens();
-        let start = Instant::now();
-        while hub.requests("POST /v1/network/results").is_empty() {
-            self.mods
-                .network_answers(&mut self.world_map, &mut transfers);
-            assert!(start.elapsed() < WAIT_TIMEOUT, "the game ends");
-            thread::sleep(Duration::from_millis(10));
-        }
-        assert!(self.mods.take_notices().is_empty(), "the pack still runs");
-        let [results] = &bodies(hub, "POST /v1/network/results")[..] else {
-            panic!("the results once");
-        };
-        let results: serde_json::Value = serde_json::from_str(results).unwrap();
-        results["results"]
-            .as_array()
-            .expect("a list of results")
+        wait_results(&mut self.mods, &mut self.world_map, hub)
             .iter()
-            .map(|result| {
-                (
-                    result["account"].as_str().unwrap().to_string(),
-                    result["placement"].as_u64().unwrap(),
-                    result["won"].as_bool().unwrap(),
-                    result["score"].as_i64().unwrap(),
-                )
-            })
+            .map(standing)
             .collect()
     }
 }
@@ -545,10 +339,7 @@ fn a_duel_in_the_cage_where_each_hit_throws_farther_and_the_centre_takes_a_round
     let standings = game.results(&hub, 4 * 20 + 2);
     assert_eq!(
         standings,
-        [
-            (account(1).to_string(), 1, true, 4),
-            (account(2).to_string(), 2, false, 0),
-        ]
+        [(account(1), 1, true, 4), (account(2), 2, false, 0)]
     );
     assert_eq!(game.replays, 4, "each round played again, once");
     // the players put out and the rounds won, kept by the hub with the results
@@ -621,7 +412,7 @@ fn three_players_fight_each_for_themselves_to_three_rounds() {
         }
     }
     let standings = game.results(&hub, 1);
-    assert_eq!(standings[0], (account(1).to_string(), 1, true, 3));
+    assert_eq!(standings[0], (account(1), 1, true, 3));
     for standing in &standings[1..] {
         assert_eq!((standing.1, standing.2, standing.3), (2, false, 0));
     }
@@ -673,10 +464,7 @@ fn a_duel_under_crossing_blades_is_fought_to_the_death_in_the_best_of_three() {
     let standings = game.results(&hub, 91 * 20);
     assert_eq!(
         standings,
-        [
-            (account(1).to_string(), 1, true, 2),
-            (account(2).to_string(), 2, false, 0),
-        ]
+        [(account(1), 1, true, 2), (account(2), 2, false, 0)]
     );
     assert_eq!(
         stats(&hub),

@@ -6,17 +6,12 @@
 //! would come.
 //! Its mods are built by `just build-mods vertigo`.
 
-use std::path::{Path, PathBuf};
-use std::sync::Arc;
-use std::thread;
-use std::time::{Duration, Instant};
+use std::path::Path;
 
 use bevy::math::{IVec3, Vec3};
 use bevy::prelude::Transform;
-use server::hub::RealmLink;
-use server::mods::{testing, ModEvent, ModLimits, Mods, NetworkHandle, NetworkInstance};
-use server::{PendingTransfers, ServerWorldMap, WorldGenerator};
-use shared::content::{install, Content};
+use server::mods::{testing, Mods};
+use server::ServerWorldMap;
 use shared::gravity::Gravity;
 use shared::messages::{LangText, NetworkAction, PlayerFrameInput, RoundVerdict};
 use shared::players::blocks::UsedItem;
@@ -24,10 +19,10 @@ use shared::players::game_mode::GameMode;
 use shared::players::movement::simulate_player_movement;
 use shared::players::{Player, PLAYER_HEIGHT};
 use shared::world::crystals::{select_gravity, Crystal};
-use shared::world::{Biomes, BlockId, ChunkMap, ItemId, WorldGenSettings, WorldPreset, WorldRules};
+use shared::world::{BlockId, ChunkMap, ItemId, WorldRules};
 
-/// What a wait gives up after: a hang, never a loaded machine, is that slow (`docs/how-to/run-the-tests.md`).
-const WAIT_TIMEOUT: Duration = Duration::from_secs(60);
+use crate::pack_harness::{named, network::*};
+
 const SEED: u32 = 11;
 
 /// The cube, as the pack lays it (`common`): its cells `-13..=13` on x and z, from the floor's
@@ -48,75 +43,6 @@ const CATCH_RADIUS: f32 = 1.5;
 const ON_THE_SHARD: f32 = 0.2;
 /// The pulser each player holds (`common::PULSE_ITEM`).
 const FEATHER: &str = "leap_feather";
-
-/// The folder of the pack, its mods built.
-fn vertigo_pack() -> PathBuf {
-    let dir = shared::paths::source_games().join("vertigo");
-    server::mods::testing::assert_built(&dir);
-    dir
-}
-
-/// A folder of packs holding the game's content, installed in the process.
-fn content() -> tempfile::TempDir {
-    let tmp = tempfile::tempdir().unwrap();
-    let base = tmp.path().join("rustcraft");
-    std::fs::create_dir_all(&base).unwrap();
-    let game = shared::paths::source_assets().join("content/rustcraft");
-    for entry in std::fs::read_dir(game).unwrap() {
-        let path = entry.unwrap().path();
-        std::fs::copy(&path, base.join(path.file_name().unwrap())).unwrap();
-    }
-    let (loaded, ..) = Content::load_packs(&base, None).unwrap();
-    install(loaded);
-    tmp
-}
-
-fn void() -> WorldGenSettings {
-    WorldGenSettings {
-        preset: WorldPreset::Void,
-        villages: false,
-        dungeons: false,
-        ..Default::default()
-    }
-}
-
-/// The hub of the test: every phase taken, the results credited, a lobby for everyone.
-fn hub() -> testing::FakeHub {
-    testing::FakeHub::start(|route| match route {
-        "PUT /v1/network/phase" => (204, String::new()),
-        "POST /v1/network/results" => (200, r#"{"credited":[]}"#.into()),
-        "POST /v1/network/lobby" => {
-            let token = rustcraft_protocol::netcode::encode_token(&[4, 5, 6]);
-            (
-                200,
-                format!(r#"{{"host":"203.0.113.7","port":25000,"connect_token":"{token}"}}"#),
-            )
-        }
-        _ => (404, r#"{"error":"not_found","message":"No."}"#.into()),
-    })
-}
-
-fn account(player: u64) -> uuid::Uuid {
-    uuid::Uuid::from_u128(0xf700 + u128::from(player))
-}
-
-/// The bodies of the requests of `route` the hub got.
-fn bodies(hub: &testing::FakeHub, route: &str) -> Vec<String> {
-    hub.requests(route)
-        .iter()
-        .map(|request| {
-            let body = request
-                .split_once("\r\n\r\n")
-                .or_else(|| request.split_once("\n\n"))
-                .map_or("", |(_, body)| body);
-            body.to_string()
-        })
-        .collect()
-}
-
-fn named(name: &str) -> BlockId {
-    BlockId::from_name(name).unwrap_or_else(|| panic!("no block {name}"))
-}
 
 /// The blocks a shard lights its face with: a spark, a gold shard, an ember shard.
 fn shard_tiles() -> [BlockId; 3] {
@@ -149,63 +75,10 @@ struct Game {
 
 impl Game {
     fn start(content: &Path, hub: &testing::FakeHub, players: &[(u64, &str)]) -> Self {
-        let link = RealmLink::new(&hub.url, uuid::Uuid::nil(), "s3cret".into());
-        let handle = NetworkHandle::new(
-            link,
-            NetworkInstance::Game("vertigo".into()),
-            Duration::from_millis(20),
-        );
-        let mut mods = Mods::start_on_network(
-            Some(content),
-            &[("vertigo".to_string(), vertigo_pack())],
-            Some(handle),
-            // the budgets of a real server, wide: a test runs slower on a busy machine
-            ModLimits {
-                tick_ms: 2000,
-                load_ms: 20_000,
-                generate_ms: 2000,
-                ..Default::default()
-            },
-            SEED,
-            &void(),
-        )
-        .unwrap();
-        assert!(
-            mods.take_notices().is_empty(),
-            "the pack loads without a word"
-        );
-        let generator = WorldGenerator::with(SEED, &void(), Biomes::atlas());
-        let bottom = generator.underground().bottom();
-        let worldgen = mods
-            .worldgen(generator.terrain().clone(), SEED, bottom, Vec::new())
-            .expect("the worldgen of the pack");
-        let generator = Arc::new(generator.with_mods(worldgen));
-        let mut world_map = ServerWorldMap {
-            chunks: ChunkMap::default(),
-            ..Default::default()
-        };
-        for x in -2..=1 {
-            for y in 3..=6 {
-                for z in -2..=1 {
-                    let at = IVec3::new(x, y, z);
-                    world_map
-                        .chunks
-                        .insert_chunk(at, generator.generate_chunk(at));
-                }
-            }
-        }
-        mods.events(&mut world_map);
-        for &(id, name) in players {
-            let player = Player::new(id, name.into(), WAITING, Default::default());
-            world_map.players.insert(id, player);
-            world_map.accounts.insert(id, account(id));
-            world_map.mod_events.push(ModEvent::Joined(id));
-        }
-        mods.events(&mut world_map);
-        if let Some(&(first, _)) = players.first() {
-            mods.run_command("seats off", first, &mut world_map);
-        }
-        assert!(mods.take_notices().is_empty(), "the pack still runs");
+        let mut mods = start_mods(content, hub, "vertigo", SEED);
+        let generator = generator(&mut mods, SEED);
+        let mut world_map = world_of(&generator, [-2, 3, -2], [1, 6, 1]);
+        come_at(&mut mods, &mut world_map, players, WAITING);
         Game {
             mods,
             world_map,
@@ -215,11 +88,7 @@ impl Game {
 
     fn tick(&mut self, ticks: u64) {
         for _ in 0..ticks {
-            self.now += 1;
-            self.mods.set_now(self.now);
-            self.mods.tick(self.now, &mut self.world_map);
-            self.mods.events(&mut self.world_map);
-            self.mods.end_tick();
+            mods_tick(&mut self.mods, &mut self.world_map, &mut self.now);
         }
     }
 
@@ -298,13 +167,7 @@ impl Game {
     /// How many of `item` `player` has.
     fn count(&self, player: u64, item: &str) -> u32 {
         let item = ItemId::from_name(item).unwrap();
-        self.world_map.players[&player]
-            .inventory
-            .inner
-            .values()
-            .filter(|stack| stack.item_id == item)
-            .map(|stack| stack.nb)
-            .sum()
+        self.world_map.players[&player].inventory.total_of(item)
     }
 
     /// `player` looks along `look` and right clicks with its leap feather.
@@ -356,37 +219,14 @@ impl Game {
     }
 
     /// The results the hub got, once: account, place, won, score.
-    fn results(&mut self, hub: &testing::FakeHub, within: u64) -> Vec<(String, u64, bool, i64)> {
+    fn results(&mut self, hub: &testing::FakeHub, within: u64) -> Vec<Standing> {
         self.tick(within);
-        let mut transfers = PendingTransfers::with_tokens();
-        let start = Instant::now();
-        while hub.requests("POST /v1/network/results").is_empty() {
-            self.mods
-                .network_answers(&mut self.world_map, &mut transfers);
-            assert!(start.elapsed() < WAIT_TIMEOUT, "the round ends");
-            thread::sleep(Duration::from_millis(10));
-        }
-        assert!(self.mods.take_notices().is_empty(), "the pack still runs");
-        let [results] = &bodies(hub, "POST /v1/network/results")[..] else {
-            panic!("the results once");
-        };
-        let results: serde_json::Value = serde_json::from_str(results).unwrap();
-        results["results"]
-            .as_array()
-            .expect("a list of results")
+        wait_results(&mut self.mods, &mut self.world_map, hub)
             .iter()
-            .map(|result| {
-                (
-                    result["account"].as_str().unwrap().to_string(),
-                    result["placement"].as_u64().unwrap(),
-                    result["won"].as_bool().unwrap(),
-                    result["score"].as_i64().unwrap(),
-                )
-            })
+            .map(standing)
             .collect()
     }
 
-    /// The stats of each result the hub got, by account.
     /// The verdict the last results showed `player`, if any since the last call.
     fn verdict(&mut self, player: u64) -> Option<RoundVerdict> {
         self.mods
@@ -395,24 +235,6 @@ impl Game {
             .rev()
             .find(|(who, _)| *who == player)
             .map(|(_, verdict)| verdict)
-    }
-
-    fn stats(&self, hub: &testing::FakeHub) -> Vec<(String, serde_json::Value)> {
-        let [results] = &bodies(hub, "POST /v1/network/results")[..] else {
-            panic!("the results once");
-        };
-        let results: serde_json::Value = serde_json::from_str(results).unwrap();
-        results["results"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|r| {
-                (
-                    r["account"].as_str().unwrap().to_string(),
-                    r["stats"].clone(),
-                )
-            })
-            .collect()
     }
 }
 
@@ -737,14 +559,12 @@ fn a_hunt_alone_chains_shards_across_the_faces_for_a_medal_and_plays_again() {
     let [(who, place, won, score)] = &standings[..] else {
         panic!("one result: {standings:?}");
     };
-    assert_eq!(who, &account(1).to_string());
+    assert_eq!(who, &account(1));
     assert_eq!(*place, 1);
     assert!(*won, "a medal for {score} points");
-    let [(_, stats)] = &game.stats(&hub)[..] else {
-        panic!("one result");
-    };
+    let stats = &results_of(&hub)[0].stats;
     assert_eq!(stats["shards"], caught);
-    assert!(stats["best_combo"].as_i64().unwrap() > 1, "{stats}");
+    assert!(stats["best_combo"] > 1, "{stats:?}");
     // her medal shown, a first score is a record kept with her, and alone a medal is a victory
     let told = |said: &[(u64, LangText)], key: &str| {
         said.iter()
@@ -857,31 +677,17 @@ fn two_hunters_share_the_cube_and_the_quick_chain_beats_the_slow_one() {
     );
 
     let standings = game.results(&hub, 2 * 60 * 20);
-    let of = |id: u64| {
-        standings
-            .iter()
-            .find(|s| s.0 == account(id).to_string())
-            .cloned()
-            .unwrap()
-    };
-    let (ann, bob) = (of(1), of(2));
+    let results = results_of(&hub);
+    let (ann, bob) = (of(&results, 1), of(&results, 2));
     assert!(
-        ann.3 > bob.3,
+        ann.score > bob.score,
         "the chain beats the slow hunt: {standings:?}"
     );
-    assert_eq!((ann.1, ann.2), (1, true), "Ann first, and wins");
-    assert_eq!((bob.1, bob.2), (2, false));
-    let stats = game.stats(&hub);
-    let stats_of = |id: u64| {
-        stats
-            .iter()
-            .find(|(a, _)| *a == account(id).to_string())
-            .map(|(_, s)| s.clone())
-            .unwrap()
-    };
-    assert_eq!(stats_of(1)["shards"], 4);
-    assert_eq!(stats_of(2)["shards"], 4);
-    assert!(stats_of(1)["best_combo"].as_i64() > stats_of(2)["best_combo"].as_i64());
+    assert_eq!((ann.placement, ann.won), (1, true), "Ann first, and wins");
+    assert_eq!((bob.placement, bob.won), (2, false));
+    assert_eq!(ann.stats["shards"], 4);
+    assert_eq!(bob.stats["shards"], 4);
+    assert!(ann.stats["best_combo"] > bob.stats["best_combo"]);
     assert!(game.mods.take_notices().is_empty(), "the pack still runs");
 }
 

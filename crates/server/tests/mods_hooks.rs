@@ -263,14 +263,7 @@ impl TestClient {
         self.wait_for_player("the inventory", |m| match m {
             update if update.last_ack_time >= time_ms => {
                 let inventory = update.inventory.as_ref()?;
-                Some(
-                    inventory
-                        .inner
-                        .values()
-                        .filter(|stack| stack.item_id == ItemId::Stone)
-                        .map(|stack| stack.nb)
-                        .sum(),
-                )
+                Some(inventory.total_of(ItemId::Stone))
             }
             _ => None,
         })

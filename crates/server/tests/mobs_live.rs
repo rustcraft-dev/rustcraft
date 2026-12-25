@@ -5,7 +5,6 @@
 
 use std::collections::HashMap;
 use std::net::{IpAddr, Ipv4Addr, UdpSocket};
-use std::path::Path;
 use std::thread;
 use std::time::{Duration, Instant, SystemTime};
 
@@ -23,6 +22,8 @@ use shared::{
     game_message_to_payload, get_shared_renet_config, payload_to_game_message,
     ChannelResolvableExt, ContentSource, GameFolderPaths, GameServerConfig, PROTOCOL_HASH,
 };
+
+use crate::pack_harness::write_content_files;
 
 /// What a wait gives up after: a hang, never a loaded machine, is that slow
 /// (`docs/how-to/run-the-tests.md`, "A loaded machine").
@@ -200,24 +201,6 @@ impl TestClient {
             content: line.to_string(),
         }));
     }
-}
-
-/// Writes the content files of the game into `folder`, with each `(from, to)` of `edits`
-/// replaced in the one file that holds it once.
-fn write_content_files(folder: &Path, edits: &[(&str, &str)]) {
-    std::fs::create_dir_all(folder).unwrap();
-    let game = shared::paths::source_assets().join("content/rustcraft");
-    let mut replaced = vec![0; edits.len()];
-    for entry in std::fs::read_dir(game).unwrap() {
-        let path = entry.unwrap().path();
-        let mut text = std::fs::read_to_string(&path).unwrap();
-        for ((from, to), replaced) in edits.iter().zip(&mut replaced) {
-            *replaced += text.matches(from).count();
-            text = text.replace(from, to);
-        }
-        std::fs::write(folder.join(path.file_name().unwrap()), text).unwrap();
-    }
-    assert!(replaced.iter().all(|&count| count == 1), "{replaced:?}");
 }
 
 /// Starts a solo server of the world `herd` in `paths`, which reads its content files.

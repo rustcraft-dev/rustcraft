@@ -5,23 +5,15 @@
 //! is built by `just build-mods bossroom`.
 
 use std::path::{Path, PathBuf};
-use std::thread;
-use std::time::{Duration, Instant};
 
 use bevy::math::{IVec3, Vec3};
-use server::hub::RealmLink;
-use server::mods::{testing, ModEvent, ModLimits, Mods, NetworkHandle, NetworkInstance};
-use server::SavedMap;
-use server::{PendingTransfers, ServerWorldMap, WorldGenerator};
-use shared::content::{install, Content};
-use shared::players::{Player, PLAYER_HEIGHT};
-use shared::world::{
-    Biomes, BlockData, BlockId, ChunkMap, ItemId, MobKind, ServerMob, WorldGenSettings, WorldPreset,
-};
+use server::mods::{testing, Mods};
+use server::{SavedMap, ServerWorldMap};
+use shared::players::PLAYER_HEIGHT;
+use shared::world::{BlockData, BlockId, ItemId, MobKind, ServerMob};
 
-/// What a wait gives up after: a hang, never a loaded machine, is that slow
-/// (`docs/how-to/run-the-tests.md`, "A loaded machine").
-const WAIT_TIMEOUT: Duration = Duration::from_secs(60);
+use crate::pack_harness::network::*;
+
 const SEED: u32 = 3;
 
 /// The lowest corner of the room in the world, as the pack lays it.
@@ -30,38 +22,6 @@ const AT: IVec3 = IVec3::new(-6, 63, -6);
 fn bossroom_pack() -> PathBuf {
     let gameplay = testing::fixture("bossroom", "gameplay.wasm");
     gameplay.parent().unwrap().to_path_buf()
-}
-
-/// A folder of packs holding the game's content, installed in the process.
-fn content() -> tempfile::TempDir {
-    let tmp = tempfile::tempdir().unwrap();
-    let base = tmp.path().join("rustcraft");
-    std::fs::create_dir_all(&base).unwrap();
-    let game = shared::paths::source_assets().join("content/rustcraft");
-    for entry in std::fs::read_dir(game).unwrap() {
-        let path = entry.unwrap().path();
-        std::fs::copy(&path, base.join(path.file_name().unwrap())).unwrap();
-    }
-    let (loaded, ..) = Content::load_packs(&base, None).unwrap();
-    install(loaded);
-    tmp
-}
-
-fn void() -> WorldGenSettings {
-    WorldGenSettings {
-        preset: WorldPreset::Void,
-        villages: false,
-        dungeons: false,
-        ..Default::default()
-    }
-}
-
-fn hub() -> testing::FakeHub {
-    testing::FakeHub::start(|route| match route {
-        "PUT /v1/network/phase" => (204, String::new()),
-        "POST /v1/network/results" => (200, r#"{"credited":[]}"#.into()),
-        _ => (404, r#"{"error":"not_found","message":"No."}"#.into()),
-    })
 }
 
 /// The room as its file holds it, read apart from the mod.
@@ -78,59 +38,15 @@ struct Game {
 
 impl Game {
     fn start(content: &Path, hub: &testing::FakeHub, players: &[(u64, &str)]) -> Self {
-        let link = RealmLink::new(&hub.url, uuid::Uuid::nil(), "s3cret".into());
-        let handle = NetworkHandle::new(
-            link,
-            NetworkInstance::Game("bossroom".into()),
-            Duration::from_millis(20),
-        );
-        let mut mods = Mods::start_on_network(
-            Some(content),
-            &[("bossroom".to_string(), bossroom_pack())],
-            Some(handle),
-            ModLimits {
-                tick_ms: 2000,
-                load_ms: 20_000,
-                generate_ms: 2000,
-                ..Default::default()
-            },
-            SEED,
-            &void(),
-        )
-        .unwrap();
-        assert!(
-            mods.take_notices().is_empty(),
-            "the pack loads without a word"
-        );
-        let generator = WorldGenerator::with(SEED, &void(), Biomes::atlas());
-        let mut world_map = ServerWorldMap {
-            chunks: ChunkMap::default(),
-            ..Default::default()
-        };
-        for x in -1..=0 {
-            for y in 3..=4 {
-                for z in -1..=0 {
-                    let at = IVec3::new(x, y, z);
-                    world_map
-                        .chunks
-                        .insert_chunk(at, generator.generate_chunk(at));
-                }
-            }
-        }
+        let handle = network_handle(hub, "bossroom");
+        let dir = bossroom_pack();
+        let mut mods = start_mods_in(content, handle, "bossroom", dir, wide_limits(), SEED);
+        let generator = generator(&mut mods, SEED);
+        let mut world_map = world_of(&generator, [-1, 3, -1], [0, 4, 0]);
         // the first call of the mod lays the room it placed when it started
         mods.events(&mut world_map);
         for &(id, name) in players {
-            let player = Player::new(
-                id,
-                name.into(),
-                Vec3::new(0.5, 80.0, 0.5),
-                Default::default(),
-            );
-            world_map.players.insert(id, player);
-            world_map
-                .accounts
-                .insert(id, uuid::Uuid::from_u128(0xb055 + u128::from(id)));
-            world_map.mod_events.push(ModEvent::Joined(id));
+            arrive(&mut world_map, id, name, Vec3::new(0.5, 80.0, 0.5));
         }
         mods.events(&mut world_map);
         assert!(mods.take_notices().is_empty(), "the pack still runs");
@@ -179,33 +95,10 @@ impl Game {
     }
 
     /// The results the hub got, once: (placement, won) of each player.
-    fn results(&mut self, hub: &testing::FakeHub) -> Vec<(u64, bool)> {
+    fn results(&mut self, hub: &testing::FakeHub) -> Vec<(u32, bool)> {
         self.tick(2);
-        let mut transfers = PendingTransfers::with_tokens();
-        let start = Instant::now();
-        while hub.requests("POST /v1/network/results").is_empty() {
-            self.mods
-                .network_answers(&mut self.world_map, &mut transfers);
-            assert!(start.elapsed() < WAIT_TIMEOUT, "the game ends");
-            thread::sleep(Duration::from_millis(10));
-        }
-        let request = &hub.requests("POST /v1/network/results")[0];
-        let body = request
-            .split_once("\r\n\r\n")
-            .map_or("", |(_, body)| body)
-            .to_string();
-        let results: serde_json::Value = serde_json::from_str(&body).unwrap();
-        results["results"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|result| {
-                (
-                    result["placement"].as_u64().unwrap(),
-                    result["won"].as_bool().unwrap(),
-                )
-            })
-            .collect()
+        let results = wait_results(&mut self.mods, &mut self.world_map, hub);
+        results.iter().map(|r| (r.placement, r.won)).collect()
     }
 }
 

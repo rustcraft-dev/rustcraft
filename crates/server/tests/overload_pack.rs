@@ -6,25 +6,19 @@
 //! `just build-mods overload`.
 
 use std::collections::HashMap;
-use std::path::{Path, PathBuf};
-use std::sync::Arc;
-use std::thread;
-use std::time::{Duration, Instant};
+use std::path::Path;
 
 use bevy::math::{IVec3, Vec3};
-use server::hub::RealmLink;
-use server::mods::{testing, ModEvent, ModLimits, Mods, NetworkHandle, NetworkInstance};
-use server::{PendingTransfers, ServerWorldMap, WorldGenerator};
-use shared::content::{install, Content};
+use server::mods::{testing, Mods};
+use server::{PendingTransfers, ServerWorldMap};
 use shared::messages::LangText;
 use shared::players::accessories::{passive_slots, ACTIVE_SLOT, BACK_SLOT};
 use shared::players::constants::{GUST_CHARGES, GUST_RECHARGE_MS, ROCKET_FUEL_MS};
 use shared::players::game_mode::GameMode;
-use shared::players::{Player, PLAYER_HEIGHT};
-use shared::world::{Biomes, BlockId, ChunkMap, ItemId, WorldGenSettings, WorldPreset, WorldRules};
+use shared::world::{BlockId, ItemId, WorldRules};
 
-/// What a wait gives up after: a hang, never a loaded machine, is that slow (`docs/how-to/run-the-tests.md`).
-const WAIT_TIMEOUT: Duration = Duration::from_secs(60);
+use crate::pack_harness::{named as block, network::*};
+
 const SEED: u32 = 11;
 const TICKS_PER_SECOND: u64 = 20;
 /// The clock of a player at the start, and what a cyan crystal gives back (`common`).
@@ -37,89 +31,6 @@ const BOX: Vec3 = Vec3::new(0.5, 101.0, 40.5);
 /// (and falls nowhere: no gravity runs in these tests).
 const AWAY: [Vec3; 2] = [Vec3::new(21.5, 90.0, 21.5), Vec3::new(-21.5, 90.0, 21.5)];
 
-/// The folder of the pack, its mods built.
-fn overload_pack() -> PathBuf {
-    let dir = shared::paths::source_games().join("overload");
-    server::mods::testing::assert_built(&dir);
-    dir
-}
-
-/// A folder of packs holding the game's content, installed in the process.
-fn content() -> tempfile::TempDir {
-    let tmp = tempfile::tempdir().unwrap();
-    let base = tmp.path().join("rustcraft");
-    std::fs::create_dir_all(&base).unwrap();
-    let game = shared::paths::source_assets().join("content/rustcraft");
-    for entry in std::fs::read_dir(game).unwrap() {
-        let path = entry.unwrap().path();
-        std::fs::copy(&path, base.join(path.file_name().unwrap())).unwrap();
-    }
-    let (loaded, ..) = Content::load_packs(&base, None).unwrap();
-    install(loaded);
-    tmp
-}
-
-fn void() -> WorldGenSettings {
-    WorldGenSettings {
-        preset: WorldPreset::Void,
-        villages: false,
-        dungeons: false,
-        ..Default::default()
-    }
-}
-
-/// The hub of the test: every phase taken, the results credited, a lobby for everyone.
-fn hub() -> testing::FakeHub {
-    testing::FakeHub::start(|route| match route {
-        "PUT /v1/network/phase" => (204, String::new()),
-        "POST /v1/network/results" => (200, r#"{"credited":[]}"#.into()),
-        "POST /v1/network/lobby" => {
-            let token = rustcraft_protocol::netcode::encode_token(&[4, 5, 6]);
-            (
-                200,
-                format!(r#"{{"host":"203.0.113.7","port":25000,"connect_token":"{token}"}}"#),
-            )
-        }
-        _ => (404, r#"{"error":"not_found","message":"No."}"#.into()),
-    })
-}
-
-fn account(player: u64) -> uuid::Uuid {
-    uuid::Uuid::from_u128(0x0e00 + u128::from(player))
-}
-
-fn item(name: &str) -> ItemId {
-    ItemId::from_name(name).unwrap_or_else(|| panic!("the content defines {name}"))
-}
-
-fn block(name: &str) -> BlockId {
-    BlockId::from_name(name).unwrap_or_else(|| panic!("the content defines {name}"))
-}
-
-/// The feet of `player`.
-fn feet(world_map: &ServerWorldMap, player: u64) -> Vec3 {
-    world_map.players[&player].position - Vec3::Y * PLAYER_HEIGHT / 2.0
-}
-
-/// Puts the feet of `player` at `feet`, as its client would have moved it.
-fn stand(world_map: &mut ServerWorldMap, player: u64, feet: Vec3) {
-    world_map.players.get_mut(&player).unwrap().position = feet + Vec3::Y * PLAYER_HEIGHT / 2.0;
-}
-
-/// The bodies of the requests of `route` the hub got.
-fn bodies(hub: &testing::FakeHub, route: &str) -> Vec<String> {
-    hub.requests(route)
-        .iter()
-        .map(|request| {
-            let body = request
-                .split_once("\r\n\r\n")
-                .or_else(|| request.split_once("\n\n"))
-                .map_or("", |(_, body)| body);
-            body.to_string()
-        })
-        .collect()
-}
-
 /// A server of Overload reporting to `hub`, with the chunks of its arena, and `players` come.
 struct Game {
     mods: Mods,
@@ -129,65 +40,11 @@ struct Game {
 
 impl Game {
     fn start(content: &Path, hub: &testing::FakeHub, players: &[(u64, &str)]) -> Self {
-        let link = RealmLink::new(&hub.url, uuid::Uuid::nil(), "s3cret".into());
-        let handle = NetworkHandle::new(
-            link,
-            NetworkInstance::Game("overload".into()),
-            Duration::from_millis(20),
-        );
-        let mut mods = Mods::start_on_network(
-            Some(content),
-            &[("overload".to_string(), overload_pack())],
-            Some(handle),
-            // the budgets of a real server, wide: a test runs slower on a busy machine
-            ModLimits {
-                tick_ms: 2000,
-                load_ms: 20_000,
-                generate_ms: 2000,
-                ..Default::default()
-            },
-            SEED,
-            &void(),
-        )
-        .unwrap();
-        assert!(
-            mods.take_notices().is_empty(),
-            "the pack loads without a word"
-        );
-        let generator = WorldGenerator::with(SEED, &void(), Biomes::atlas());
-        let bottom = generator.underground().bottom();
-        let worldgen = mods
-            .worldgen(generator.terrain().clone(), SEED, bottom, Vec::new())
-            .expect("the worldgen of the pack");
-        let generator = Arc::new(generator.with_mods(worldgen));
-        let mut world_map = ServerWorldMap {
-            chunks: ChunkMap::default(),
-            ..Default::default()
-        };
+        let mut mods = start_mods(content, hub, "overload", SEED);
+        let generator = generator(&mut mods, SEED);
         // the arena from x and z -24 to 23, the box north of it up to z 48, y 48 to 108
-        for x in -2..=1 {
-            for y in 3..=6 {
-                for z in -2..=3 {
-                    let at = IVec3::new(x, y, z);
-                    world_map
-                        .chunks
-                        .insert_chunk(at, generator.generate_chunk(at));
-                }
-            }
-        }
-        mods.events(&mut world_map);
-        for &(id, name) in players {
-            let player = Player::new(id, name.into(), BOX, Default::default());
-            world_map.players.insert(id, player);
-            world_map.accounts.insert(id, account(id));
-            world_map.mod_events.push(ModEvent::Joined(id));
-        }
-        mods.events(&mut world_map);
-        // players only: no bots
-        if let Some(&(first, _)) = players.first() {
-            mods.run_command("seats off", first, &mut world_map);
-        }
-        assert!(mods.take_notices().is_empty(), "the pack still runs");
+        let mut world_map = world_of(&generator, [-2, 3, -2], [1, 6, 3]);
+        come_at(&mut mods, &mut world_map, players, BOX);
         Game {
             mods,
             world_map,
@@ -197,13 +54,7 @@ impl Game {
 
     fn tick(&mut self, ticks: u64) {
         for _ in 0..ticks {
-            self.now += 1;
-            self.mods.set_now(self.now);
-            self.mods.tick(self.now, &mut self.world_map);
-            // the end of the server's tick: the events of the mods (`events_system`), and the
-            // budget of the tick closed
-            self.mods.events(&mut self.world_map);
-            self.mods.end_tick();
+            mods_tick(&mut self.mods, &mut self.world_map, &mut self.now);
         }
     }
 
@@ -285,31 +136,11 @@ impl Game {
     }
 
     /// The results the hub got, once, by account: the placement, whether it won, the score.
-    fn results(&mut self, hub: &testing::FakeHub) -> HashMap<String, (u64, bool, i64)> {
-        let start = Instant::now();
-        while !self.reported(hub) {
-            assert!(start.elapsed() < WAIT_TIMEOUT, "the round ends");
-            thread::sleep(Duration::from_millis(10));
-        }
-        assert!(self.mods.take_notices().is_empty(), "the pack still runs");
-        let [results] = &bodies(hub, "POST /v1/network/results")[..] else {
-            panic!("the results once");
-        };
-        let results: serde_json::Value = serde_json::from_str(results).unwrap();
-        results["results"]
-            .as_array()
-            .expect("a list of results")
-            .iter()
-            .map(|result| {
-                (
-                    result["account"].as_str().unwrap().to_string(),
-                    (
-                        result["placement"].as_u64().unwrap(),
-                        result["won"].as_bool().unwrap(),
-                        result["score"].as_i64().unwrap(),
-                    ),
-                )
-            })
+    fn results(&mut self, hub: &testing::FakeHub) -> HashMap<uuid::Uuid, (u32, bool, i64)> {
+        let results = wait_results(&mut self.mods, &mut self.world_map, hub);
+        let results = results.iter().map(standing);
+        results
+            .map(|(who, placement, won, score)| (who, (placement, won, score)))
             .collect()
     }
 }
@@ -403,7 +234,7 @@ fn alone_a_crystal_buys_time_and_the_run_ends_when_the_overload_blows() {
     game.tick(STANDARD_BONUS_SECS * TICKS_PER_SECOND);
     assert_eq!(feet(&game.world_map, 1), BOX, "Ann watches from the box");
     let results = game.results(&hub);
-    let (placement, won, score) = results[&account(1).to_string()];
+    let (placement, won, score) = results[&account(1)];
     assert_eq!((placement, won), (1, false), "alone, a run wins nothing");
     assert!(score > 0, "the crystal's points");
 
@@ -476,17 +307,9 @@ fn together_the_last_one_in_the_air_wins() {
     assert_eq!(feet(&game.world_map, 1), AWAY[0], "Ann holds");
 
     let results = game.results(&hub);
-    let ann = results[&account(1).to_string()];
+    let ann = results[&account(1)];
     assert_eq!((ann.0, ann.1), (1, true), "Ann wins");
     assert!(ann.2 > 0);
-    assert_eq!(
-        results[&account(3).to_string()],
-        (2, false, 0),
-        "Cat out last"
-    );
-    assert_eq!(
-        results[&account(2).to_string()],
-        (3, false, 0),
-        "Bob out first"
-    );
+    assert_eq!(results[&account(3)], (2, false, 0), "Cat out last");
+    assert_eq!(results[&account(2)], (3, false, 0), "Bob out first");
 }

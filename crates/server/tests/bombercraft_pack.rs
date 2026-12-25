@@ -4,26 +4,20 @@
 //! of the tests. The right clicks with the bombs are sent as the client would have; the rest is
 //! the pack's. Its mods are built by `just build-mods bombercraft`.
 
-use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::path::Path;
 use std::thread;
-use std::time::{Duration, Instant};
 
 use bevy::math::{IVec3, Vec3};
-use server::hub::RealmLink;
-use server::mods::{testing, ModEvent, ModLimits, Mods, NetworkHandle, NetworkInstance};
-use server::{PendingTransfers, ServerWorldMap, WorldGenerator};
-use shared::content::{install, Content};
+use server::mods::{testing, Mods};
+use server::ServerWorldMap;
 use shared::players::blocks::UsedItem;
 use shared::players::effects::EffectKind;
 use shared::players::game_mode::{DeathCause, GameMode, MAX_HEALTH};
-use shared::players::{Player, PLAYER_HEIGHT};
-use shared::world::{Biomes, BlockId, ChunkMap, ItemId, WorldGenSettings, WorldPreset, WorldRules};
+use shared::players::PLAYER_HEIGHT;
+use shared::world::{BlockId, ItemId, WorldRules};
 
-use crate::pack_harness;
+use crate::pack_harness::{self, network::*};
 
-/// What a wait gives up after: a hang, never a loaded machine, is that slow (`docs/how-to/run-the-tests.md`).
-const WAIT_TIMEOUT: Duration = Duration::from_secs(60);
 const SEED: u32 = 11;
 const TICKS: u64 = 20;
 
@@ -43,57 +37,6 @@ const ARCADE_SECS: u64 = 180;
 const FIRST_WAVE_SECS: u64 = 3;
 const WAVE_BREAK_SECS: u64 = 4;
 
-/// The folder of the pack, its mods built.
-fn bombercraft_pack() -> PathBuf {
-    let dir = shared::paths::source_games().join("bombercraft");
-    server::mods::testing::assert_built(&dir);
-    dir
-}
-
-/// A folder of packs holding the game's content, installed in the process.
-fn content() -> tempfile::TempDir {
-    let tmp = tempfile::tempdir().unwrap();
-    let base = tmp.path().join("rustcraft");
-    std::fs::create_dir_all(&base).unwrap();
-    let game = shared::paths::source_assets().join("content/rustcraft");
-    for entry in std::fs::read_dir(game).unwrap() {
-        let path = entry.unwrap().path();
-        std::fs::copy(&path, base.join(path.file_name().unwrap())).unwrap();
-    }
-    let (loaded, ..) = Content::load_packs(&base, None).unwrap();
-    install(loaded);
-    tmp
-}
-
-fn void() -> WorldGenSettings {
-    WorldGenSettings {
-        preset: WorldPreset::Void,
-        villages: false,
-        dungeons: false,
-        ..Default::default()
-    }
-}
-
-/// The hub of the test: every phase taken, the results credited, a lobby for everyone.
-fn hub() -> testing::FakeHub {
-    testing::FakeHub::start(|route| match route {
-        "PUT /v1/network/phase" => (204, String::new()),
-        "POST /v1/network/results" => (200, r#"{"credited":[]}"#.into()),
-        "POST /v1/network/lobby" => {
-            let token = rustcraft_protocol::netcode::encode_token(&[4, 5, 6]);
-            (
-                200,
-                format!(r#"{{"host":"203.0.113.7","port":25000,"connect_token":"{token}"}}"#),
-            )
-        }
-        _ => (404, r#"{"error":"not_found","message":"No."}"#.into()),
-    })
-}
-
-fn account(player: u64) -> uuid::Uuid {
-    uuid::Uuid::from_u128(0xb000 + u128::from(player))
-}
-
 fn named(name: &str) -> Option<BlockId> {
     BlockId::from_name(name)
 }
@@ -109,34 +52,6 @@ fn on(cell: (i32, i32)) -> Vec3 {
     Vec3::new(x as f32 + 0.5, (FLOOR_Y + 1) as f32, z as f32 + 0.5)
 }
 
-/// The feet of `player`.
-fn feet(world_map: &ServerWorldMap, player: u64) -> Vec3 {
-    world_map.players[&player].position - Vec3::Y * PLAYER_HEIGHT / 2.0
-}
-
-/// The bodies of the requests of `route` the hub got.
-fn bodies(hub: &testing::FakeHub, route: &str) -> Vec<String> {
-    hub.requests(route)
-        .iter()
-        .map(|request| {
-            let body = request
-                .split_once("\r\n\r\n")
-                .or_else(|| request.split_once("\n\n"))
-                .map_or("", |(_, body)| body);
-            body.to_string()
-        })
-        .collect()
-}
-
-/// One player's line of the results the hub got.
-#[derive(Debug)]
-struct Line {
-    placement: u64,
-    won: bool,
-    score: i64,
-    stats: serde_json::Value,
-}
-
 /// A server of Bombercraft reporting to `hub`, with the chunks of its arena, and `players`
 /// come.
 struct Game {
@@ -148,57 +63,12 @@ struct Game {
 
 impl Game {
     fn start(content: &Path, hub: &testing::FakeHub, players: &[(u64, &str)]) -> Self {
-        let link = RealmLink::new(&hub.url, uuid::Uuid::nil(), "s3cret".into());
-        let handle = NetworkHandle::new(
-            link,
-            NetworkInstance::Game("bombercraft".into()),
-            Duration::from_millis(20),
-        );
-        let mut mods = Mods::start_on_network(
-            Some(content),
-            &[("bombercraft".to_string(), bombercraft_pack())],
-            Some(handle),
-            // the budgets of a real server, wide: a test runs slower on a busy machine
-            ModLimits {
-                tick_ms: 2000,
-                load_ms: 20_000,
-                generate_ms: 2000,
-                ..Default::default()
-            },
-            SEED,
-            &void(),
-        )
-        .unwrap();
-        assert!(
-            mods.take_notices().is_empty(),
-            "the pack loads without a word"
-        );
-        let generator = WorldGenerator::with(SEED, &void(), Biomes::atlas());
-        let bottom = generator.underground().bottom();
-        let worldgen = mods
-            .worldgen(generator.terrain().clone(), SEED, bottom, Vec::new())
-            .expect("the worldgen of the pack");
-        let generator = Arc::new(generator.with_mods(worldgen));
-        let mut world_map = ServerWorldMap {
-            chunks: ChunkMap::default(),
-            ..Default::default()
-        };
-        for x in -2..=1 {
-            for y in 3..=5 {
-                for z in -2..=1 {
-                    let at = IVec3::new(x, y, z);
-                    world_map
-                        .chunks
-                        .insert_chunk(at, generator.generate_chunk(at));
-                }
-            }
-        }
+        let mut mods = start_mods(content, hub, "bombercraft", SEED);
+        let generator = generator(&mut mods, SEED);
+        let mut world_map = world_of(&generator, [-2, 3, -2], [1, 5, 1]);
         mods.events(&mut world_map);
         for &(id, name) in players {
-            let player = Player::new(id, name.into(), GALLERY, Default::default());
-            world_map.players.insert(id, player);
-            world_map.accounts.insert(id, account(id));
-            world_map.mod_events.push(ModEvent::Joined(id));
+            arrive(&mut world_map, id, name, GALLERY);
         }
         mods.events(&mut world_map);
         assert!(mods.take_notices().is_empty(), "the pack still runs");
@@ -265,11 +135,7 @@ impl Game {
     fn bombs(&self, player: u64) -> u32 {
         self.world_map.players[&player]
             .inventory
-            .inner
-            .values()
-            .filter(|stack| stack.item_id == self.bomb)
-            .map(|stack| stack.nb)
-            .sum()
+            .total_of(self.bomb)
     }
 
     /// The bombs blinking in the world.
@@ -321,47 +187,11 @@ impl Game {
         body.is_dead() || feet(&self.world_map, player).y >= GALLERY_Y as f32
     }
 
-    /// The results the hub got, once, by player.
-    fn results(&mut self, hub: &testing::FakeHub, within: u64) -> Vec<(u64, Line)> {
+    /// The results the hub got, once.
+    fn results(&mut self, hub: &testing::FakeHub, within: u64) -> Vec<GameResult> {
         self.tick(within);
-        let mut transfers = PendingTransfers::with_tokens();
-        let start = Instant::now();
-        while hub.requests("POST /v1/network/results").is_empty() {
-            self.mods
-                .network_answers(&mut self.world_map, &mut transfers);
-            assert!(start.elapsed() < WAIT_TIMEOUT, "the round ends");
-            thread::sleep(Duration::from_millis(10));
-        }
-        assert!(self.mods.take_notices().is_empty(), "the pack still runs");
-        let [results] = &bodies(hub, "POST /v1/network/results")[..] else {
-            panic!("the results once");
-        };
-        let results: serde_json::Value = serde_json::from_str(results).unwrap();
-        let accounts: Vec<u64> = self.world_map.players.keys().copied().collect();
-        results["results"]
-            .as_array()
-            .expect("a list of results")
-            .iter()
-            .map(|result| {
-                let id = accounts
-                    .iter()
-                    .copied()
-                    .find(|&id| account(id).to_string() == result["account"].as_str().unwrap())
-                    .expect("a player of the round");
-                let line = Line {
-                    placement: result["placement"].as_u64().unwrap(),
-                    won: result["won"].as_bool().unwrap(),
-                    score: result["score"].as_i64().unwrap(),
-                    stats: result["stats"].clone(),
-                };
-                (id, line)
-            })
-            .collect()
+        wait_results(&mut self.mods, &mut self.world_map, hub)
     }
-}
-
-fn line(results: &[(u64, Line)], player: u64) -> &Line {
-    &results.iter().find(|(id, _)| *id == player).unwrap().1
 }
 
 /// Three sappers: a bomb blows a cross that kills the one in it and spares the one away, sets
@@ -480,7 +310,7 @@ fn a_bomb_blows_a_cross_kills_who_stands_in_it_and_sets_off_the_next() {
     game.put(3, on((1, 1)));
     game.drop_bomb(3);
     let results = game.results(&hub, FUSE + 2 * TICKS);
-    let (ann, bob, cid) = (line(&results, 1), line(&results, 2), line(&results, 3));
+    let (ann, bob, cid) = (of(&results, 1), of(&results, 2), of(&results, 3));
     assert_eq!((ann.placement, ann.won, ann.score), (1, true, 1), "{ann:?}");
     assert_eq!(
         (cid.placement, cid.won, cid.score),
@@ -577,12 +407,12 @@ fn alone_the_arcade_sends_waves_the_bombs_kill_and_the_crates_hide_power_ups() {
     let left = (started + ARCADE_SECS * TICKS).saturating_sub(game.now);
     game.put(1, GALLERY);
     let results = game.results(&hub, left + TICKS);
-    let ann = line(&results, 1);
+    let ann = of(&results, 1);
     assert_eq!((ann.placement, ann.won), (1, true), "{ann:?}");
     assert!(ann.score > 0);
-    assert!(ann.stats["waves"].as_i64().unwrap() >= 1, "{ann:?}");
-    assert!(ann.stats["crates"].as_i64().unwrap() >= 1, "{ann:?}");
-    assert!(ann.stats["power_ups"].as_i64().unwrap() >= 1, "{ann:?}");
+    assert!(ann.stats["waves"] >= 1, "{ann:?}");
+    assert!(ann.stats["crates"] >= 1, "{ann:?}");
+    assert!(ann.stats["power_ups"] >= 1, "{ann:?}");
 }
 
 /// The cells of the small arena.
@@ -671,7 +501,7 @@ fn the_sudden_death_closes_the_arena_on_the_sapper_left_in_its_corner() {
         named("polished_basalt"),
         "the middle is spared"
     );
-    let (ann, bob) = (line(&results, 1), line(&results, 2));
+    let (ann, bob) = (of(&results, 1), of(&results, 2));
     assert_eq!((bob.placement, bob.won), (1, true), "{bob:?}");
     assert_eq!((ann.placement, ann.won), (2, false), "{ann:?}");
     assert!(
@@ -687,7 +517,7 @@ fn the_sudden_death_closes_the_arena_on_the_sapper_left_in_its_corner() {
 fn on_the_bench_a_right_click_drops_a_bomb_that_blows_and_loses_the_arcade() {
     let tmp = tempfile::tempdir().unwrap();
     let data = shared::paths::source_assets();
-    bombercraft_pack();
+    pack_dir("bombercraft");
     let paths = shared::GameFolderPaths {
         game_folder_path: tmp.path().to_path_buf(),
         assets_folder_path: data,

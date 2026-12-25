@@ -5,24 +5,16 @@
 //! them; a guardian is beaten by its damage, as the blows of a player would leave it, and a
 //! player dies by its health. Its mod is built by `just build-mods descent`.
 
-use std::path::{Path, PathBuf};
-use std::thread;
-use std::time::{Duration, Instant};
+use std::path::Path;
 
 use bevy::math::{IVec3, Vec3};
-use server::hub::RealmLink;
-use server::mods::{testing, ModEvent, ModLimits, Mods, NetworkHandle, NetworkInstance};
-use server::SavedMap;
-use server::{PendingTransfers, ServerWorldMap, WorldGenerator};
-use shared::content::{install, Content};
-use shared::players::{Player, PLAYER_HEIGHT};
-use shared::world::{
-    Biomes, BlockId, ChunkMap, ItemId, MobKind, WorldGenSettings, WorldPreset, WorldRules,
-};
+use server::mods::{testing, ModEvent, Mods};
+use server::{SavedMap, ServerWorldMap};
+use shared::players::PLAYER_HEIGHT;
+use shared::world::{BlockId, ItemId, MobKind, WorldRules};
 
-/// What a wait gives up after: a hang, never a loaded machine, is that slow
-/// (`docs/how-to/run-the-tests.md`, "A loaded machine").
-const WAIT_TIMEOUT: Duration = Duration::from_secs(60);
+use crate::pack_harness::network::*;
+
 const SEED: u32 = 17;
 
 /// The map of `common`, as the test reads it: the camp's spawn, the lowest corner of each
@@ -61,59 +53,9 @@ fn on(level: i32, local: IVec3) -> Vec3 {
     cell(level, local).as_vec3() + Vec3::new(0.5, 0.0, 0.5)
 }
 
-fn descent_pack() -> PathBuf {
-    let dir = shared::paths::source_games().join("descent");
-    server::mods::testing::assert_built(&dir);
-    dir
-}
-
-/// A folder of packs holding the game's content, installed in the process.
-fn content() -> tempfile::TempDir {
-    let tmp = tempfile::tempdir().unwrap();
-    let base = tmp.path().join("rustcraft");
-    std::fs::create_dir_all(&base).unwrap();
-    let game = shared::paths::source_assets().join("content/rustcraft");
-    for entry in std::fs::read_dir(game).unwrap() {
-        let path = entry.unwrap().path();
-        std::fs::copy(&path, base.join(path.file_name().unwrap())).unwrap();
-    }
-    let (loaded, ..) = Content::load_packs(&base, None).unwrap();
-    install(loaded);
-    tmp
-}
-
-fn void() -> WorldGenSettings {
-    WorldGenSettings {
-        preset: WorldPreset::Void,
-        villages: false,
-        dungeons: false,
-        ..Default::default()
-    }
-}
-
-/// The hub of the test: every phase taken, the results credited, a lobby for everyone.
-fn hub() -> testing::FakeHub {
-    testing::FakeHub::start(|route| match route {
-        "PUT /v1/network/phase" => (204, String::new()),
-        "POST /v1/network/results" => (200, r#"{"credited":[]}"#.into()),
-        "POST /v1/network/lobby" => {
-            let token = rustcraft_protocol::netcode::encode_token(&[4, 5, 6]);
-            (
-                200,
-                format!(r#"{{"host":"203.0.113.7","port":25000,"connect_token":"{token}"}}"#),
-            )
-        }
-        _ => (404, r#"{"error":"not_found","message":"No."}"#.into()),
-    })
-}
-
-fn account(player: u64) -> uuid::Uuid {
-    uuid::Uuid::from_u128(0xde5c + u128::from(player))
-}
-
 /// A saved map of the pack, read apart from the mod.
 fn saved(name: &str) -> SavedMap {
-    let path = descent_pack().join(format!("maps/{name}.ron"));
+    let path = pack_dir("descent").join(format!("maps/{name}.ron"));
     let text = std::fs::read_to_string(&path).unwrap();
     SavedMap::parse(&text).unwrap_or_else(|err| panic!("{name}: {err}"))
 }
@@ -126,65 +68,16 @@ struct Game {
 
 impl Game {
     fn start(content: &Path, hub: &testing::FakeHub, players: &[(u64, &str)]) -> Self {
-        let link = RealmLink::new(&hub.url, uuid::Uuid::nil(), "s3cret".into());
-        let handle = NetworkHandle::new(
-            link,
-            NetworkInstance::Game("descent".into()),
-            Duration::from_millis(20),
-        );
-        let mut mods = Mods::start_on_network(
-            Some(content),
-            &[("descent".to_string(), descent_pack())],
-            Some(handle),
-            ModLimits {
-                tick_ms: 2000,
-                load_ms: 20_000,
-                generate_ms: 2000,
-                ..Default::default()
-            },
-            SEED,
-            &void(),
-        )
-        .unwrap();
-        assert!(
-            mods.take_notices().is_empty(),
-            "the pack loads without a word"
-        );
+        let mut mods = start_mods(content, hub, "descent", SEED);
         // the chunks of the camp and of the five levels, all under the origin
-        let generator = WorldGenerator::with(SEED, &void(), Biomes::atlas());
-        let mut world_map = ServerWorldMap {
-            chunks: ChunkMap::default(),
-            ..Default::default()
-        };
-        for x in -1..=0 {
-            for y in 1..=6 {
-                for z in -2..=1 {
-                    let at = IVec3::new(x, y, z);
-                    world_map
-                        .chunks
-                        .insert_chunk(at, generator.generate_chunk(at));
-                }
-            }
-        }
-        // the first call of the mod lays the maps it placed when it started
-        mods.events(&mut world_map);
-        for &(id, name) in players {
-            let player = Player::new(
-                id,
-                name.into(),
-                CAMP_SPAWN + Vec3::Y * 0.9,
-                Default::default(),
-            );
-            world_map.players.insert(id, player);
-            world_map.accounts.insert(id, account(id));
-            world_map.mod_events.push(ModEvent::Joined(id));
-        }
-        mods.events(&mut world_map);
-        // players only: the option Bots fills a round by default
-        if let Some(&(first, _)) = players.first() {
-            mods.run_command("seats off", first, &mut world_map);
-        }
-        assert!(mods.take_notices().is_empty(), "the pack still runs");
+        let generator = generator(&mut mods, SEED);
+        let mut world_map = world_of(&generator, [-1, 1, -2], [0, 6, 1]);
+        come_at(
+            &mut mods,
+            &mut world_map,
+            players,
+            CAMP_SPAWN + Vec3::Y * 0.9,
+        );
         Game {
             mods,
             world_map,
@@ -194,11 +87,7 @@ impl Game {
 
     fn tick(&mut self, ticks: u64) {
         for _ in 0..ticks {
-            self.now += 1;
-            self.mods.set_now(self.now);
-            self.mods.tick(self.now, &mut self.world_map);
-            self.mods.events(&mut self.world_map);
-            self.mods.end_tick();
+            mods_tick(&mut self.mods, &mut self.world_map, &mut self.now);
         }
         assert!(self.mods.take_notices().is_empty(), "the pack still runs");
     }
@@ -266,42 +155,10 @@ impl Game {
             .any(|stack| stack.item_id == item)
     }
 
-    /// The results the hub got, once: (account, placement, won, score, stats) of each player.
-    fn results(
-        &mut self,
-        hub: &testing::FakeHub,
-    ) -> Vec<(String, u64, bool, i64, serde_json::Value)> {
+    /// The results the hub got, once.
+    fn results(&mut self, hub: &testing::FakeHub) -> Vec<GameResult> {
         self.tick(2);
-        let mut transfers = PendingTransfers::with_tokens();
-        let start = Instant::now();
-        while hub.requests("POST /v1/network/results").is_empty() {
-            self.mods
-                .network_answers(&mut self.world_map, &mut transfers);
-            assert!(start.elapsed() < WAIT_TIMEOUT, "the run ends");
-            thread::sleep(Duration::from_millis(10));
-        }
-        let [request] = &hub.requests("POST /v1/network/results")[..] else {
-            panic!("the results once");
-        };
-        let body = request
-            .split_once("\r\n\r\n")
-            .or_else(|| request.split_once("\n\n"))
-            .map_or("", |(_, body)| body);
-        let results: serde_json::Value = serde_json::from_str(body).unwrap();
-        results["results"]
-            .as_array()
-            .expect("a list of results")
-            .iter()
-            .map(|result| {
-                (
-                    result["account"].as_str().unwrap().to_string(),
-                    result["placement"].as_u64().unwrap(),
-                    result["won"].as_bool().unwrap(),
-                    result["score"].as_i64().unwrap(),
-                    result["stats"].clone(),
-                )
-            })
-            .collect()
+        wait_results(&mut self.mods, &mut self.world_map, hub)
     }
 }
 
@@ -415,22 +272,16 @@ fn a_cordee_of_two_beats_a_guardian_revives_a_partner_and_climbs_back_with_the_l
         assert_eq!(game.feet(id), CAMP_SPAWN, "{id} back on the camp");
     }
     let results = game.results(&hub);
-    let ann = (account(1).to_string(), 1, true, 3);
-    let bob = (account(2).to_string(), 1, true, 3);
+    let ann = (account(1), 1, true, 3);
+    let bob = (account(2), 1, true, 3);
+    let standings: Vec<_> = results.iter().map(standing).collect();
+    assert_eq!(standings, [ann, bob]);
     assert_eq!(
-        results
-            .iter()
-            .map(|(a, p, w, s, _)| (a.clone(), *p, *w, *s))
-            .collect::<Vec<_>>(),
-        [ann, bob]
-    );
-    assert_eq!(
-        results[0].4,
-        serde_json::json!({"guardians": 1, "depth": 1, "banked": 3, "revives": 1})
-    );
-    assert_eq!(
-        results[1].4,
-        serde_json::json!({"guardians": 1, "depth": 1, "banked": 3, "revives": 0})
+        stats(&hub),
+        [
+            serde_json::json!({"guardians": 1, "depth": 1, "banked": 3, "revives": 1}),
+            serde_json::json!({"guardians": 1, "depth": 1, "banked": 3, "revives": 0}),
+        ]
     );
 
     // both play again: the relics are back, and the level stands as saved
@@ -483,12 +334,11 @@ fn alone_down_the_well_to_the_second_level_until_the_ember_goes_out() {
     assert!(game.now - start > 200 * 20, "it burnt a while");
     assert_eq!(game.feet(1), CAMP_SPAWN, "back on the camp");
     let results = game.results(&hub);
-    assert_eq!(results.len(), 1);
-    let (_, placement, won, score, stats) = &results[0];
-    assert_eq!((*placement, *won, *score), (1, false, 0), "the loot lost");
+    let standings: Vec<_> = results.iter().map(standing).collect();
+    assert_eq!(standings, [(account(1), 1, false, 0)], "the loot lost");
     assert_eq!(
-        *stats,
-        serde_json::json!({"guardians": 1, "depth": 2, "banked": 0, "revives": 0})
+        stats(&hub),
+        [serde_json::json!({"guardians": 1, "depth": 2, "banked": 0, "revives": 0})]
     );
 }
 
@@ -512,5 +362,5 @@ fn the_last_one_standing_falling_loses_the_run() {
     let results = game.results(&hub);
     assert!(results
         .iter()
-        .all(|(_, placement, won, score, _)| (*placement, *won, *score) == (1, false, 0)));
+        .all(|result| (result.placement, result.won, result.score) == (1, false, 0)));
 }

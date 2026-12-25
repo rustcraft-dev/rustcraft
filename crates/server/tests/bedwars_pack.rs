@@ -8,29 +8,23 @@
 //! physics runs): the tests read what the mod tells them (`MobIntent`). Nothing picks up what the generators drop here: the tests
 //! give the players their resources. Its mod is built by `just build-mods bedwars`.
 
-use std::path::{Path, PathBuf};
-use std::thread;
-use std::time::{Duration, Instant};
+use std::path::Path;
 
 use bevy::math::{IVec3, Vec3};
 use bevy::prelude::Transform;
-use server::hub::RealmLink;
-use server::mods::{testing, ModEvent, ModLimits, Mods, NetworkHandle, NetworkInstance};
-use server::SavedMap;
-use server::{PendingTransfers, ServerWorldMap, WorldGenerator};
-use shared::content::{content as installed, install, Content};
+use server::mods::{testing, ModEvent, Mods};
+use server::{SavedMap, ServerWorldMap};
+use shared::content::content as installed;
 use shared::messages::LangText;
 use shared::players::blocks::UsedItem;
 use shared::players::game_mode::{DamageSource, GameMode};
-use shared::players::{Player, PLAYER_HEIGHT};
+use shared::players::PLAYER_HEIGHT;
 use shared::world::{
-    Biomes, BlockData, BlockDirection, BlockId, ChunkMap, Container, ItemId, ItemStack, MobId,
-    MobIntent, MobKind, WorldGenSettings, WorldPreset,
+    BlockData, BlockDirection, BlockId, Container, ItemId, ItemStack, MobId, MobIntent, MobKind,
 };
 
-/// What a wait gives up after: a hang, never a loaded machine, is that slow
-/// (`docs/how-to/run-the-tests.md`, "A loaded machine").
-const WAIT_TIMEOUT: Duration = Duration::from_secs(60);
+use crate::pack_harness::{named as block, network::*};
+
 const SEED: u32 = 11;
 
 /// The lowest corner of the map in the world (`common::MAP_AT`).
@@ -38,62 +32,11 @@ const AT: IVec3 = IVec3::new(-57, 48, -57);
 /// Where the players wait, come back from a death, and watch once out (`common::WAITING_SPAWN`).
 const GALLERY: Vec3 = Vec3::new(0.5, 101.0, 0.5);
 
-/// The folder of the pack, its mod built.
-fn bedwars_pack() -> PathBuf {
-    let dir = shared::paths::source_games().join("bedwars");
-    server::mods::testing::assert_built(&dir);
-    dir
-}
-
-/// A folder of packs holding the game's content, installed in the process.
-fn content() -> tempfile::TempDir {
-    let tmp = tempfile::tempdir().unwrap();
-    let base = tmp.path().join("rustcraft");
-    std::fs::create_dir_all(&base).unwrap();
-    let game = shared::paths::source_assets().join("content/rustcraft");
-    for entry in std::fs::read_dir(game).unwrap() {
-        let path = entry.unwrap().path();
-        std::fs::copy(&path, base.join(path.file_name().unwrap())).unwrap();
-    }
-    let (loaded, ..) = Content::load_packs(&base, None).unwrap();
-    install(loaded);
-    tmp
-}
-
-fn void() -> WorldGenSettings {
-    WorldGenSettings {
-        preset: WorldPreset::Void,
-        villages: false,
-        dungeons: false,
-        ..Default::default()
-    }
-}
-
-fn hub() -> testing::FakeHub {
-    testing::FakeHub::start(|route| match route {
-        "PUT /v1/network/phase" => (204, String::new()),
-        "POST /v1/network/results" => (200, r#"{"credited":[]}"#.into()),
-        _ => (404, r#"{"error":"not_found","message":"No."}"#.into()),
-    })
-}
-
-fn account(player: u64) -> uuid::Uuid {
-    uuid::Uuid::from_u128(0xbed5 + u128::from(player))
-}
-
 /// The map `name` as its file holds it, read apart from the mod.
 fn saved_map(name: &str) -> SavedMap {
-    let path = bedwars_pack().join(format!("maps/{name}.ron"));
+    let path = pack_dir("bedwars").join(format!("maps/{name}.ron"));
     let text = std::fs::read_to_string(path).unwrap();
     SavedMap::parse(&text).unwrap()
-}
-
-fn block(name: &str) -> BlockId {
-    BlockId::from_name(name).unwrap()
-}
-
-fn item(name: &str) -> ItemId {
-    ItemId::from_name(name).unwrap()
 }
 
 /// The kind of mob `name`, of the game or of a pack.
@@ -105,16 +48,6 @@ fn kind(name: &str) -> MobKind {
         .position(|n| n == name)
         .unwrap_or_else(|| panic!("a mob {name}"));
     content.mob_kind(index).unwrap()
-}
-
-/// A player's result, as the hub got it.
-#[derive(Debug)]
-struct Result {
-    account: String,
-    placement: u64,
-    won: bool,
-    score: i64,
-    stats: serde_json::Value,
 }
 
 struct Game {
@@ -132,74 +65,25 @@ impl Game {
 
     /// A round of `players` on the map `map`, chosen with the option `map`.
     fn start_on(content: &Path, hub: &testing::FakeHub, players: &[u64], map: &str) -> Self {
-        let link = RealmLink::new(&hub.url, uuid::Uuid::nil(), "s3cret".into());
-        let handle = NetworkHandle::new(
-            link,
-            NetworkInstance::Game("bedwars".into()),
-            Duration::from_millis(20),
-        );
-        let mut mods = Mods::start_on_network(
-            Some(content),
-            &[("bedwars".to_string(), bedwars_pack())],
-            Some(handle),
-            // the budgets of a real server, wide: a test runs slower on a busy machine
-            ModLimits {
-                tick_ms: 2000,
-                load_ms: 20_000,
-                generate_ms: 2000,
-                ..Default::default()
-            },
-            SEED,
-            &void(),
-        )
-        .unwrap();
-        let notices = mods.take_notices();
-        assert!(
-            notices.is_empty(),
-            "the pack loads without a word: {notices:?}"
-        );
-        let generator = WorldGenerator::with(SEED, &void(), Biomes::atlas());
-        let mut world_map = ServerWorldMap {
-            chunks: ChunkMap::default(),
-            ..Default::default()
-        };
-        for x in -4..=3 {
-            for y in 3..=6 {
-                for z in -4..=3 {
-                    let at = IVec3::new(x, y, z);
-                    world_map
-                        .chunks
-                        .insert_chunk(at, generator.generate_chunk(at));
-                }
-            }
-        }
+        let mut mods = start_mods(content, hub, "bedwars", SEED);
+        let generator = generator(&mut mods, SEED);
+        let mut world_map = world_of(&generator, [-4, 3, -4], [3, 6, 3]);
         // the first call of the mod lays the map it placed when it started
         mods.events(&mut world_map);
         for &id in players {
-            let player = Player::new(
-                id,
-                format!("p{id}"),
-                GALLERY + Vec3::Y * PLAYER_HEIGHT / 2.0,
-                Default::default(),
-            );
-            world_map.players.insert(id, player);
-            world_map.accounts.insert(id, account(id));
-            world_map.mod_events.push(ModEvent::Joined(id));
+            let gallery = GALLERY + Vec3::Y * PLAYER_HEIGHT / 2.0;
+            arrive(&mut world_map, id, &format!("p{id}"), gallery);
         }
         mods.events(&mut world_map);
         // players only: the option Bots fills a round by default
-        if let Some(&first) = players.first() {
-            mods.run_command("seats off", first, &mut world_map);
-        }
+        mods.run_command("seats off", players[0], &mut world_map);
         let mut game = Game {
             mods,
             world_map,
             map: saved_map(map),
             now: 0,
         };
-        if let Some(&first) = players.first() {
-            game.option(first, &format!("map {map}"));
-        }
+        game.option(players[0], &format!("map {map}"));
         let notices = game.mods.take_notices();
         assert!(notices.is_empty(), "the pack still runs: {notices:?}");
         game
@@ -208,15 +92,8 @@ impl Game {
     /// `players` come into the waiting room.
     fn join(&mut self, players: &[u64]) {
         for &id in players {
-            let player = Player::new(
-                id,
-                format!("p{id}"),
-                GALLERY + Vec3::Y * PLAYER_HEIGHT / 2.0,
-                Default::default(),
-            );
-            self.world_map.players.insert(id, player);
-            self.world_map.accounts.insert(id, account(id));
-            self.world_map.mod_events.push(ModEvent::Joined(id));
+            let gallery = GALLERY + Vec3::Y * PLAYER_HEIGHT / 2.0;
+            arrive(&mut self.world_map, id, &format!("p{id}"), gallery);
         }
         self.tick(1);
     }
@@ -290,13 +167,7 @@ impl Game {
     }
 
     fn count(&self, player: u64, item: ItemId) -> u32 {
-        self.world_map.players[&player]
-            .inventory
-            .inner
-            .values()
-            .filter(|stack| stack.item_id == item)
-            .map(|stack| stack.nb)
-            .sum()
+        self.world_map.players[&player].inventory.total_of(item)
     }
 
     fn give(&mut self, player: u64, item: ItemId, nb: u32) {
@@ -381,46 +252,10 @@ impl Game {
     }
 
     /// The results the hub got, once.
-    fn results(&mut self, hub: &testing::FakeHub) -> Vec<Result> {
+    fn results(&mut self, hub: &testing::FakeHub) -> Vec<GameResult> {
         self.tick(2);
-        let mut transfers = PendingTransfers::with_tokens();
-        let start = Instant::now();
-        while hub.requests("POST /v1/network/results").is_empty() {
-            self.mods
-                .network_answers(&mut self.world_map, &mut transfers);
-            assert!(start.elapsed() < WAIT_TIMEOUT, "the game ends");
-            thread::sleep(Duration::from_millis(10));
-        }
-        let requests = hub.requests("POST /v1/network/results");
-        let [request] = &requests[..] else {
-            panic!("the results once");
-        };
-        let body = request
-            .split_once("\r\n\r\n")
-            .or_else(|| request.split_once("\n\n"))
-            .map_or("", |(_, body)| body);
-        let results: serde_json::Value = serde_json::from_str(body).unwrap();
-        results["results"]
-            .as_array()
-            .expect("a list of results")
-            .iter()
-            .map(|result| Result {
-                account: result["account"].as_str().unwrap().to_string(),
-                placement: result["placement"].as_u64().unwrap(),
-                won: result["won"].as_bool().unwrap(),
-                score: result["score"].as_i64().unwrap(),
-                stats: result["stats"].clone(),
-            })
-            .collect()
+        wait_results(&mut self.mods, &mut self.world_map, hub)
     }
-}
-
-/// The result of `player`.
-fn of(results: &[Result], player: u64) -> &Result {
-    results
-        .iter()
-        .find(|result| result.account == account(player).to_string())
-        .unwrap_or_else(|| panic!("a result for {player}: {results:?}"))
 }
 
 impl Game {

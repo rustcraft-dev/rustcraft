@@ -10,27 +10,23 @@
 //! round lays two courses in turn, the second with another module in every section, the first
 //! taken out of the world, and its zipline strung; the course laid stays the next round. Its mods are built by `just build-mods skyway`.
 
-use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::path::Path;
 use std::thread;
 use std::time::{Duration, Instant};
 
 use bevy::math::{IVec3, Vec3};
-use server::hub::RealmLink;
-use server::mods::{testing, ModEvent, ModLimits, Mods, NetworkHandle, NetworkInstance};
-use server::{PendingTransfers, SavedMap, ServerWorldMap, WorldGenerator};
-use shared::content::{install, Content};
+use server::mods::{testing, Mods};
+use server::{PendingTransfers, SavedMap, ServerWorldMap};
 use shared::markup::lang_line;
 use shared::players::accessories::{passive_slots, ACTIVE_SLOT, BACK_SLOT, PASSIVE_SLOT_START};
 use shared::players::game_mode::GameMode;
 use shared::players::inventory::OFFHAND_SLOT;
-use shared::players::{Player, PLAYER_HEIGHT};
+use shared::players::PLAYER_HEIGHT;
 use shared::world::zipline::Zipline;
-use shared::world::{Biomes, BlockId, ChunkMap, ItemId, WorldGenSettings, WorldPreset, WorldRules};
+use shared::world::{BlockId, ItemId, WorldRules};
 
-/// What a wait gives up after: a hang, never a loaded machine, is that slow
-/// (`docs/how-to/run-the-tests.md`, "A loaded machine").
-const WAIT_TIMEOUT: Duration = Duration::from_secs(60);
+use crate::pack_harness::network::*;
+
 const SEED: u32 = 11;
 
 /// A course of `common` as the test reads it (`Course::of_layout`).
@@ -112,75 +108,6 @@ const BOX: Vec3 = Vec3::new(0.5, 65.0, 0.5);
 /// The longest a round lasts (`common::TIME_LIMIT_SECS`).
 const TIME_LIMIT_SECS: u64 = 10 * 60;
 
-/// The folder of the pack, its mods built.
-fn skyway_pack() -> PathBuf {
-    let dir = shared::paths::source_games().join("skyway");
-    server::mods::testing::assert_built(&dir);
-    dir
-}
-
-/// A folder of packs holding the game's content, installed in the process.
-fn content() -> tempfile::TempDir {
-    let tmp = tempfile::tempdir().unwrap();
-    let base = tmp.path().join("rustcraft");
-    std::fs::create_dir_all(&base).unwrap();
-    let game = shared::paths::source_assets().join("content/rustcraft");
-    for entry in std::fs::read_dir(game).unwrap() {
-        let path = entry.unwrap().path();
-        std::fs::copy(&path, base.join(path.file_name().unwrap())).unwrap();
-    }
-    let (loaded, ..) = Content::load_packs(&base, None).unwrap();
-    install(loaded);
-    tmp
-}
-
-fn void() -> WorldGenSettings {
-    WorldGenSettings {
-        preset: WorldPreset::Void,
-        villages: false,
-        dungeons: false,
-        ..Default::default()
-    }
-}
-
-/// The hub of the test: every phase taken, the results credited, a lobby for everyone, every
-/// ghost kept and none to load.
-fn hub() -> testing::FakeHub {
-    testing::FakeHub::start(|route| match route {
-        _ if route.starts_with("PUT /v1/network/ghosts/") => {
-            (200, r#"{"best":true,"record":true}"#.into())
-        }
-        "PUT /v1/network/phase" => (204, String::new()),
-        "POST /v1/network/results" => (200, r#"{"credited":[]}"#.into()),
-        "POST /v1/network/lobby" => {
-            let token = rustcraft_protocol::netcode::encode_token(&[4, 5, 6]);
-            (
-                200,
-                format!(r#"{{"host":"203.0.113.7","port":25000,"connect_token":"{token}"}}"#),
-            )
-        }
-        _ => (404, r#"{"error":"not_found","message":"No."}"#.into()),
-    })
-}
-
-fn account(player: u64) -> uuid::Uuid {
-    uuid::Uuid::from_u128(0x5c7a + u128::from(player))
-}
-
-/// The bodies of the requests of `route` the hub got.
-fn bodies(hub: &testing::FakeHub, route: &str) -> Vec<String> {
-    hub.requests(route)
-        .iter()
-        .map(|request| {
-            let body = request
-                .split_once("\r\n\r\n")
-                .or_else(|| request.split_once("\n\n"))
-                .map_or("", |(_, body)| body);
-            body.to_string()
-        })
-        .collect()
-}
-
 /// The block under `feet`.
 fn under(feet: Vec3) -> IVec3 {
     IVec3::new(
@@ -208,79 +135,18 @@ impl Game {
         players: &[(u64, &str)],
         course: &Course,
     ) -> Self {
-        let link = RealmLink::new(&hub.url, uuid::Uuid::nil(), "s3cret".into());
-        let handle = NetworkHandle::new(
-            link,
-            NetworkInstance::Game("skyway".into()),
-            Duration::from_millis(20),
-        );
-        let mut mods = Mods::start_on_network(
-            Some(content),
-            &[("skyway".to_string(), skyway_pack())],
-            Some(handle),
-            // the budgets of a real server, wide: a test runs slower on a busy machine
-            ModLimits {
-                tick_ms: 2000,
-                load_ms: 20_000,
-                generate_ms: 2000,
-                ..Default::default()
-            },
-            SEED,
-            &void(),
-        )
-        .unwrap();
-        assert!(
-            mods.take_notices().is_empty(),
-            "the pack loads without a word"
-        );
-        let mut world_map = ServerWorldMap {
-            chunks: ChunkMap::default(),
-            ..Default::default()
-        };
+        let mut mods = start_mods(content, hub, "skyway", SEED);
         // the chunks of the box and of the course, from the start to the finish
-        let generator = WorldGenerator::with(SEED, &void(), Biomes::atlas());
-        let bottom = generator.underground().bottom();
-        let worldgen = mods
-            .worldgen(generator.terrain().clone(), SEED, bottom, Vec::new())
-            .expect("the worldgen of the pack");
-        let generator = Arc::new(generator.with_mods(worldgen));
-        for x in -1..=15 {
-            for y in 3..=7 {
-                for z in -1..=0 {
-                    let at = IVec3::new(x, y, z);
-                    world_map
-                        .chunks
-                        .insert_chunk(at, generator.generate_chunk(at));
-                }
-            }
-        }
+        let generator = generator(&mut mods, SEED);
+        let mut world_map = world_of(&generator, [-1, 3, -1], [15, 7, 0]);
         // and those of the advanced route, beside it
         let route = advanced();
         let [low, high] = [route.low, route.high].map(|at| at.div_euclid(IVec3::splat(16)));
-        for x in low.x..=high.x {
-            for y in low.y..=high.y {
-                for z in low.z..=high.z {
-                    let at = IVec3::new(x, y, z);
-                    if !world_map.chunks.is_chunk_loaded(at) {
-                        world_map
-                            .chunks
-                            .insert_chunk(at, generator.generate_chunk(at));
-                    }
-                }
-            }
-        }
+        lay_chunks(&mut world_map.chunks, &generator, low, high);
         // the first call of the mod lays the modules it placed when it started
         mods.events(&mut world_map);
         for &(id, name) in players {
-            let player = Player::new(
-                id,
-                name.into(),
-                Vec3::new(0.5, 66.0, 0.5),
-                Default::default(),
-            );
-            world_map.players.insert(id, player);
-            world_map.accounts.insert(id, account(id));
-            world_map.mod_events.push(ModEvent::Joined(id));
+            arrive(&mut world_map, id, name, Vec3::new(0.5, 66.0, 0.5));
         }
         mods.events(&mut world_map);
         assert!(mods.take_notices().is_empty(), "the pack still runs");
@@ -414,11 +280,6 @@ const BODY: [ItemId; 4] = [
     ItemId::KneePads,
 ];
 
-/// The feet of `player`.
-fn feet(world_map: &ServerWorldMap, player: u64) -> Vec3 {
-    world_map.players[&player].position - Vec3::Y * PLAYER_HEIGHT / 2.0
-}
-
 /// Checks the map of `course` in the world: the glass box, the gold start, the light blue
 /// checkpoints and the gold finish, the key features of its modules, and its zipline's posts.
 fn check_map(game: &Game, course: &Course) {
@@ -445,7 +306,7 @@ fn check_map(game: &Game, course: &Course) {
 /// The feet on the first rest of the module `name` laid past a checkpoint whose feet are
 /// `checkpoint`: its `start` mark is against the pad, two blocks from its middle.
 fn rest_after(checkpoint: Vec3, name: &str) -> Vec3 {
-    let path = skyway_pack().join("maps").join(format!("{name}.ron"));
+    let path = pack_dir("skyway").join("maps").join(format!("{name}.ron"));
     let map = SavedMap::parse(&std::fs::read_to_string(path).unwrap()).unwrap();
     checkpoint + Vec3::X * 2.0 + (map.marks["rest_1"] - map.marks["start"]).as_vec3()
 }
@@ -482,7 +343,7 @@ fn advanced() -> Advanced {
     struct Runs {
         kit: Vec<String>,
     }
-    let pack = skyway_pack();
+    let pack = pack_dir("skyway");
     let mut names: Vec<String> = std::fs::read_dir(pack.join("maps"))
         .unwrap()
         .filter_map(|entry| entry.ok()?.file_name().into_string().ok())
@@ -697,36 +558,16 @@ fn a_round_of_the_skyway_with_its_kit_from_the_start_to_the_finish() {
 
     // The time is up: the round ends, its results sent once
     game.tick(TIME_LIMIT_SECS * 20 / 200, 200);
-    let start = Instant::now();
-    while hub.requests("POST /v1/network/results").is_empty() {
-        game.mods
-            .network_answers(&mut game.world_map, &mut transfers);
-        assert!(start.elapsed() < WAIT_TIMEOUT, "never sent the results");
-        thread::sleep(Duration::from_millis(10));
-    }
-    let [results] = &bodies(&hub, "POST /v1/network/results")[..] else {
-        panic!("the results once");
-    };
-    let results: serde_json::Value = serde_json::from_str(results).unwrap();
-    let standings: Vec<(String, u64, bool, Option<u64>, i64)> = results["results"]
-        .as_array()
-        .expect("a list of results")
+    let results = wait_results(&mut game.mods, &mut game.world_map, &hub);
+    let standings: Vec<_> = results
         .iter()
-        .map(|result| {
-            (
-                result["account"].as_str().unwrap().to_string(),
-                result["placement"].as_u64().unwrap(),
-                result["won"].as_bool().unwrap(),
-                result["time_ms"].as_u64(),
-                result["score"].as_i64().unwrap(),
-            )
-        })
+        .map(|r| (r.account, r.placement, r.won, r.time_ms, r.score))
         .collect();
     assert_eq!(
         standings,
         [
-            (account(1).to_string(), 1, true, Some(finish_ms), 4),
-            (account(2).to_string(), 2, false, None, 0),
+            (account(1), 1, true, Some(finish_ms), 4),
+            (account(2), 2, false, None, 0),
         ],
         "the finisher first, with her time and her checkpoints"
     );
