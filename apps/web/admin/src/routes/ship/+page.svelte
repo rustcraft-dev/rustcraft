@@ -7,7 +7,7 @@
 	import { resolve } from '$app/paths';
 	import { toast } from '@ui-sdk/svelte/toast';
 	import { Button, LinkButton, PageHeader, Panel, Pill, Table, Tag, toneDot, type Tone } from '#lib/ui/index.ts';
-	import { messageOf } from '#lib/api/index.ts';
+	import { Reader } from '#lib/reader.svelte.ts';
 	import { sameCommit, short } from '#lib/api/releases.ts';
 	import { bytes, duration } from '#lib/api/machine.ts';
 	import {
@@ -31,25 +31,16 @@
 	let data = $state<ShipPage | null>(null);
 	/** The build of a release, from GET /forge: the page shows without it. */
 	let releaseRun = $state<BuildRun | null>(null);
-	let loading = $state(false);
-	let error = $state<string | null>(null);
 
-	let latest = 0;
-	async function load() {
-		const ticket = ++latest;
-		loading = true;
-		try {
-			const [next, forge] = await Promise.all([shipApi.ship(), forgeApi.forge().catch(() => null)]);
-			if (ticket !== latest) return;
-			data = next;
-			releaseRun = forge?.runs?.release ?? null;
-			error = null;
-		} catch (failure) {
-			if (ticket === latest) error = messageOf(failure);
-		} finally {
-			if (ticket === latest) loading = false;
-		}
-	}
+	const reader = new Reader();
+	const load = () =>
+		reader.run(
+			() => Promise.all([shipApi.ship(), forgeApi.forge().catch(() => null)]),
+			([page, forge]) => {
+				data = page;
+				releaseRun = forge?.runs?.release ?? null;
+			}
+		);
 	onMount(load);
 	onTopics(['update', 'pulse', 'actions'], load);
 	useRequests();
@@ -432,7 +423,7 @@
 		subtitle="From a commit on main to what players run. One row, six steps, one action each."
 	>
 		{#snippet actions()}
-			<Button onclick={load} disabled={loading}>Refresh</Button>
+			<Button onclick={load} disabled={reader.loading}>Refresh</Button>
 			<ActionButton blocked={checkBlocked} onclick={() => checkAsk && requests.run(checkAsk)}>Run Check</ActionButton>
 			<ActionButton blocked={requests.blocked('nightly.start')} onclick={() => requests.run(NIGHTLY)}>Start a nightly</ActionButton>
 			<ActionButton variant="solid" blocked={deployBlocked} onclick={deploy}
@@ -441,8 +432,8 @@
 		{/snippet}
 	</PageHeader>
 
-	{#if error}
-		<p class="card form-error" role="alert">{error}</p>
+	{#if reader.error}
+		<p class="card form-error" role="alert">{reader.error}</p>
 	{/if}
 	{#if anyStale}
 		<p class="card stale-note" role="status">
@@ -598,7 +589,7 @@
 		</Panel>
 
 		<LiveFeed kinds={['check.', 'nightly.', 'autoupdate.']} note="the actions of this page, as they run" />
-	{:else if !error}
+	{:else if !reader.error}
 		<p class="muted" aria-live="polite">Loading…</p>
 	{/if}
 </div>

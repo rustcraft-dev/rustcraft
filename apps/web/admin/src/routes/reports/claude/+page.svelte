@@ -3,30 +3,16 @@
      with signals. -->
 <script lang="ts">
 	import { page } from '$app/state';
-	import { messageOf } from '#lib/api/client.ts';
+	import { useRead } from '#lib/reader.svelte.ts';
 	import ClaudeRequests from '#lib/components/ClaudeRequests.svelte';
 	import { day, plural } from '#lib/format.ts';
-	import { claudeApi, dollars, kindLabel, signalLabel, type BuildFigures, type ClaudeOverview } from '#lib/claude.ts';
+	import { claudeApi, dollars, kindLabel, signalLabel, type BuildFigures } from '#lib/claude.ts';
 	import { daysOf, percent } from '#lib/telemetry.ts';
 	import { Panel, Pill, Stat, Table, type Tone } from '#lib/ui/index.ts';
 
 	const days = $derived(daysOf(page.url.searchParams));
-	let overview = $state<ClaudeOverview | null>(null);
-	let error = $state<string | null>(null);
-
-	$effect(() => {
-		const asked = days;
-		claudeApi.overview(asked).then(
-			(result) => {
-				if (asked !== days) return;
-				overview = result;
-				error = null;
-			},
-			(failure) => {
-				if (asked === days) error = messageOf(failure);
-			}
-		);
-	});
+	const read = useRead(() => claudeApi.overview(days));
+	const overview = $derived(read.data);
 
 	const mostSignals = $derived(Math.max(1, ...(overview?.signals ?? []).map((signal) => signal.count)));
 	const topSignal = $derived(overview?.signals[0]);
@@ -49,8 +35,8 @@
 	<title>Claude · Reports · rustcraft hub admin</title>
 </svelte:head>
 
-{#if error}
-	<p class="form-error" role="alert">{error}</p>
+{#if read.error}
+	<p class="form-error" role="alert">{read.error}</p>
 {:else if !overview}
 	<p class="empty" aria-live="polite">Loading…</p>
 {:else if overview.requests === 0}

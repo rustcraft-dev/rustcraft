@@ -4,7 +4,7 @@
 	import { onMount } from 'svelte';
 	import { resolve } from '$app/paths';
 	import { Button, LinkButton, PageHeader, Panel, Table } from '#lib/ui/index.ts';
-	import { messageOf } from '#lib/api/index.ts';
+	import { Reader } from '#lib/reader.svelte.ts';
 	import { bytes, machineApi, type MachinePage } from '#lib/api/machine.ts';
 	import { kindOf, restartTarget, stateTone, stateWord, upFor } from '#lib/containers.ts';
 	import ActionButton from '#lib/components/ActionButton.svelte';
@@ -12,24 +12,9 @@
 	import { requests, useRequests } from '#lib/requests.svelte.ts';
 
 	let machine = $state<MachinePage | null>(null);
-	let error = $state<string | null>(null);
-	let loading = $state(false);
 
-	let latest = 0;
-	async function load() {
-		const ticket = ++latest;
-		loading = true;
-		try {
-			const next = await machineApi.machine();
-			if (ticket !== latest) return;
-			machine = next;
-			error = null;
-		} catch (failure) {
-			if (ticket === latest) error = messageOf(failure);
-		} finally {
-			if (ticket === latest) loading = false;
-		}
-	}
+	const reader = new Reader();
+	const load = () => reader.run(machineApi.machine, (page) => (machine = page));
 	onMount(load);
 	onTopics(['update', 'realms'], load);
 	useRequests();
@@ -57,11 +42,11 @@
 		title="Containers"
 		subtitle="What Docker runs on the machine: the hub, its database, the agent and the worlds."
 	>
-		{#snippet actions()}<Button onclick={load} disabled={loading}>Refresh</Button>{/snippet}
+		{#snippet actions()}<Button onclick={load} disabled={reader.loading}>Refresh</Button>{/snippet}
 	</PageHeader>
 
-	{#if error}
-		<p class="card form-error" role="alert">{error}</p>
+	{#if reader.error}
+		<p class="card form-error" role="alert">{reader.error}</p>
 	{/if}
 
 	{#if machine}
@@ -133,7 +118,7 @@
 				{/if}
 			</Panel>
 		{/if}
-	{:else if !error}
+	{:else if !reader.error}
 		<p class="muted" aria-live="polite">Loading…</p>
 	{/if}
 </div>

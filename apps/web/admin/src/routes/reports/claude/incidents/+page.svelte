@@ -4,36 +4,22 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
-	import { messageOf } from '#lib/api/client.ts';
-	import { claudeApi, type ClaudeIncident } from '#lib/claude.ts';
+	import { useRead } from '#lib/reader.svelte.ts';
+	import { claudeApi } from '#lib/claude.ts';
 	import { daysOf } from '#lib/telemetry.ts';
 	import { Panel, Table } from '#lib/ui/index.ts';
 
 	const days = $derived(daysOf(page.url.searchParams));
-	let incidents = $state<ClaudeIncident[] | null>(null);
-	let error = $state<string | null>(null);
-
-	$effect(() => {
-		const asked = days;
-		claudeApi.incidents(asked).then(
-			(result) => {
-				if (asked !== days) return;
-				incidents = result.incidents;
-				error = null;
-			},
-			(failure) => {
-				if (asked === days) error = messageOf(failure);
-			}
-		);
-	});
+	const read = useRead(() => claudeApi.incidents(days));
+	const incidents = $derived(read.data?.incidents ?? null);
 </script>
 
 <svelte:head>
 	<title>Incidents · Claude · rustcraft hub admin</title>
 </svelte:head>
 
-{#if error}
-	<p class="form-error" role="alert">{error}</p>
+{#if read.error}
+	<p class="form-error" role="alert">{read.error}</p>
 {:else if !incidents}
 	<p class="empty" aria-live="polite">Loading…</p>
 {:else if incidents.length === 0}

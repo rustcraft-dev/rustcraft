@@ -3,36 +3,22 @@
      its most frequent failure. -->
 <script lang="ts">
 	import { page } from '$app/state';
-	import { messageOf } from '#lib/api/client.ts';
-	import { claudeApi, type ClaudeTool } from '#lib/claude.ts';
+	import { useRead } from '#lib/reader.svelte.ts';
+	import { claudeApi } from '#lib/claude.ts';
 	import { daysOf, ms, percent } from '#lib/telemetry.ts';
 	import { Panel, Pill, Table } from '#lib/ui/index.ts';
 
 	const days = $derived(daysOf(page.url.searchParams));
-	let list = $state<{ failing_above: number; tools: ClaudeTool[] } | null>(null);
-	let error = $state<string | null>(null);
-
-	$effect(() => {
-		const asked = days;
-		claudeApi.tools(asked).then(
-			(result) => {
-				if (asked !== days) return;
-				list = result;
-				error = null;
-			},
-			(failure) => {
-				if (asked === days) error = messageOf(failure);
-			}
-		);
-	});
+	const read = useRead(() => claudeApi.tools(days));
+	const list = $derived(read.data);
 </script>
 
 <svelte:head>
 	<title>Tools · Claude · rustcraft hub admin</title>
 </svelte:head>
 
-{#if error}
-	<p class="form-error" role="alert">{error}</p>
+{#if read.error}
+	<p class="form-error" role="alert">{read.error}</p>
 {:else if !list}
 	<p class="empty" aria-live="polite">Loading…</p>
 {:else if list.tools.length === 0}

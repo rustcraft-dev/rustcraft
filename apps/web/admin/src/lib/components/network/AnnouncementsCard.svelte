@@ -11,6 +11,7 @@
 	import { networkApi, type AnnouncementItem, type AnnouncementState } from '#lib/api/official.ts';
 	import { useCommands } from '#lib/palette.svelte.ts';
 	import { Panel, Pill } from '#lib/ui/index.ts';
+	import { Reader } from '#lib/reader.svelte.ts';
 
 	const MAX_LENGTH = 200;
 
@@ -21,21 +22,9 @@
 	};
 
 	let announcements = $state<AnnouncementItem[]>([]);
-	let error = $state<string | null>(null);
 
-	let latest = 0;
-	async function load() {
-		const ticket = ++latest;
-		try {
-			const page = await networkApi.announcements();
-			if (ticket !== latest) return;
-			announcements = page.announcements;
-			error = null;
-		} catch (failure) {
-			if (ticket !== latest) return;
-			error = messageOf(failure);
-		}
-	}
+	const reader = new Reader();
+	const load = () => reader.run(networkApi.announcements, (page) => (announcements = page.announcements));
 
 	onMount(load);
 	onTopics(['network'], load);
@@ -152,8 +141,8 @@
 		{#if formError}<p class="form-error wide" role="alert">{formError}</p>{/if}
 	</form>
 
-	{#if error}
-		<p class="form-error" role="alert">{error}</p>
+	{#if reader.error}
+		<p class="form-error" role="alert">{reader.error}</p>
 	{/if}
 
 	{#if live.length === 0}

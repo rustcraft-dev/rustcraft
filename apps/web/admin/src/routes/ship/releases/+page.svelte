@@ -9,7 +9,7 @@
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { Button, Chip, LinkButton, PageHeader, Panel, Pill, Table, type Tone } from '#lib/ui/index.ts';
-	import { messageOf } from '#lib/api/index.ts';
+	import { Reader } from '#lib/reader.svelte.ts';
 	import { short } from '#lib/api/releases.ts';
 	import { bytes } from '#lib/api/machine.ts';
 	import { forgeApi, type BuildRun, type ForgeChannel, type ForgePage, type ForgeRelease } from '#lib/api/forge.ts';
@@ -24,25 +24,10 @@
 	import { requests, useRequests, type ActionAsk } from '#lib/requests.svelte.ts';
 
 	let data = $state<ForgePage | null>(null);
-	let loading = $state(false);
-	let error = $state<string | null>(null);
 	let now = $state(Date.now() / 1000);
 
-	let latest = 0;
-	async function load() {
-		const ticket = ++latest;
-		loading = true;
-		try {
-			const next = await forgeApi.forge();
-			if (ticket !== latest) return;
-			data = next;
-			error = null;
-		} catch (failure) {
-			if (ticket === latest) error = messageOf(failure);
-		} finally {
-			if (ticket === latest) loading = false;
-		}
-	}
+	const reader = new Reader();
+	const load = () => reader.run(forgeApi.forge, (page) => (data = page));
 	onMount(() => {
 		load();
 		// a build's durations move on; GitHub is read again while one runs
@@ -265,14 +250,14 @@
 		subtitle="{data?.url.replace(/^https?:\/\//, '') ?? 'dl.rustcraft.dev'}: what the launcher installs. Make a stable release from a nightly, follow its build, withdraw or restore a version, drive the nightly."
 	>
 		{#snippet actions()}
-			<Button onclick={load} disabled={loading} title="The hub checks each channel's signature as it reads it"
+			<Button onclick={load} disabled={reader.loading} title="The hub checks each channel's signature as it reads it"
 				>Verify signatures</Button
 			>
 		{/snippet}
 	</PageHeader>
 
-	{#if error}
-		<p class="card form-error" role="alert">{error}</p>
+	{#if reader.error}
+		<p class="card form-error" role="alert">{reader.error}</p>
 	{/if}
 	{#if data && (!data.reachable || data.stale)}
 		<p class="card stale-note" role="status">
@@ -501,7 +486,7 @@
 		{#if data.next}
 			<ReleaseDialog bind:open={releasing} {nightlies} releases={data.releases} next={data.next} blocked={releaseBlocked} ondone={load} />
 		{/if}
-	{:else if !error}
+	{:else if !reader.error}
 		<p class="muted" aria-live="polite">Loading…</p>
 	{/if}
 </div>

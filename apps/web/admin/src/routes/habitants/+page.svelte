@@ -4,7 +4,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { toast } from '@ui-sdk/svelte/toast';
-	import { messageOf } from '#lib/api/index.ts';
+	import { Reader } from '#lib/reader.svelte.ts';
 	import { habitantsApi, type HabitantsPage, type RunningHabitant } from '#lib/api/habitants.ts';
 	import { duration } from '#lib/api/machine.ts';
 	import { ask } from '#lib/confirm.ts';
@@ -18,23 +18,14 @@
 	const EVERY_MS = 30_000;
 
 	let data = $state<HabitantsPage | null>(null);
-	let error = $state<string | null>(null);
 	let now = $state(Date.now() / 1000);
 
-	let latest = 0;
-	async function load() {
-		const ticket = ++latest;
-		try {
-			const page = await habitantsApi.habitants();
-			if (ticket !== latest) return;
+	const reader = new Reader();
+	const load = () =>
+		reader.run(habitantsApi.habitants, (page) => {
 			data = page;
 			now = Date.now() / 1000;
-			error = null;
-		} catch (failure) {
-			if (ticket !== latest) return;
-			error = messageOf(failure);
-		}
-	}
+		});
 
 	onMount(() => {
 		load();
@@ -136,8 +127,8 @@
 		{/snippet}
 	</PageHeader>
 
-	{#if error}
-		<p class="error" role="alert">{error}</p>
+	{#if reader.error}
+		<p class="error" role="alert">{reader.error}</p>
 	{/if}
 
 	{#if data}

@@ -3,7 +3,7 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
-	import { messageOf } from '#lib/api/client.ts';
+	import { useRead } from '#lib/reader.svelte.ts';
 	import TimeChart from '#lib/components/TimeChart.svelte';
 	import { isoDayShort, plural, todayUtc } from '#lib/format.ts';
 	import {
@@ -16,46 +16,22 @@
 		percent,
 		shortName,
 		telemetryApi,
-		type CommitFigures,
-		type Culprit,
-		type Overview
+		type CommitFigures
 	} from '#lib/telemetry.ts';
 	import { Panel, Pill, Stat, Table, type Tone } from '#lib/ui/index.ts';
 
 	const days = $derived(daysOf(page.url.searchParams));
 	const query = $derived(days === 14 ? '' : `?days=${days}`);
-	let overview = $state<Overview | null>(null);
-	let culprits = $state<Culprit[]>([]);
-	let gpus = $state<number | null>(null);
-	let loading = $state(true);
-	let error = $state<string | null>(null);
-
-	let latest = 0;
-	async function load() {
-		const ticket = ++latest;
-		loading = true;
-		try {
-			const [result, causes, machines] = await Promise.all([
-				telemetryApi.overview(days),
-				telemetryApi.culprits(days).catch(() => null),
-				telemetryApi.machines(days).catch(() => null)
-			]);
-			if (ticket !== latest) return;
-			overview = result;
-			culprits = causes?.culprits ?? [];
-			gpus = machines ? new Set(machines.machines.map((machine) => machine.gpu)).size : null;
-			error = null;
-		} catch (failure) {
-			if (ticket === latest) error = messageOf(failure);
-		} finally {
-			if (ticket === latest) loading = false;
-		}
-	}
-
-	$effect(() => {
-		void days;
-		load();
-	});
+	const read = useRead(() =>
+		Promise.all([
+			telemetryApi.overview(days),
+			telemetryApi.culprits(days).catch(() => null),
+			telemetryApi.machines(days).catch(() => null)
+		])
+	);
+	const [overview, causes, machines] = $derived(read.data ?? [null, null, null]);
+	const culprits = $derived(causes?.culprits ?? []);
+	const gpus = $derived(machines ? new Set(machines.machines.map((machine) => machine.gpu)).size : null);
 
 	const played = $derived(overview?.by_day.filter((day) => day.hours > 0) ?? []);
 	const dayX = $derived(played.map((day) => Date.parse(`${day.day}T00:00:00Z`) / 1000));
@@ -91,11 +67,11 @@
 	<title>Performance · rustcraft hub admin</title>
 </svelte:head>
 
-{#if error}
-	<p class="form-error" role="alert">{error}</p>
+{#if read.error}
+	<p class="form-error" role="alert">{read.error}</p>
 {:else if overview}
 	{@const totals = overview.totals}
-	<section class="tiles" aria-label="The period in figures" aria-busy={loading}>
+	<section class="tiles" aria-label="The period in figures" aria-busy={read.loading}>
 		<Stat
 			label="Median FPS"
 			value={fps(totals.frame_p50)}

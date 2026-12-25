@@ -14,23 +14,12 @@
 	import { NAV } from '#lib/nav.ts';
 	import { session } from '#lib/session.svelte.ts';
 	import { Button, ModeDot, PageHeader, Panel, Table } from '#lib/ui/index.ts';
+	import { Reader } from '#lib/reader.svelte.ts';
 
 	let data = $state<StaffPage | null>(null);
-	let error = $state<string | null>(null);
 
-	let latest = 0;
-	async function load() {
-		const ticket = ++latest;
-		try {
-			const page = await staffApi.staff();
-			if (ticket !== latest) return;
-			data = page;
-			error = null;
-		} catch (failure) {
-			if (ticket !== latest) return;
-			error = messageOf(failure);
-		}
-	}
+	const reader = new Reader();
+	const load = () => reader.run(staffApi.staff, (page) => (data = page));
 
 	onMount(load);
 	onTopics(['accounts', 'realms'], load);
@@ -221,8 +210,8 @@
 		{/snippet}
 	</PageHeader>
 
-	{#if error}
-		<p class="form-error" role="alert">{error}</p>
+	{#if reader.error}
+		<p class="form-error" role="alert">{reader.error}</p>
 	{/if}
 
 	{#if giving}
@@ -414,7 +403,7 @@
 				</Panel>
 			</div>
 		</div>
-	{:else if !error}
+	{:else if !reader.error}
 		<p class="muted">Loading…</p>
 	{/if}
 </div>

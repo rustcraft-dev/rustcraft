@@ -2,37 +2,15 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
-	import { messageOf } from '#lib/api/client.ts';
+	import { useRead } from '#lib/reader.svelte.ts';
 	import { Panel, Pill, Table } from '#lib/ui/index.ts';
 	import Time from '#lib/components/Time.svelte';
 	import WorkTable from '#lib/components/WorkTable.svelte';
-	import { daysOf, hours, ms, plainKind, telemetryApi, type ServerList } from '#lib/telemetry.ts';
+	import { daysOf, hours, ms, plainKind, telemetryApi } from '#lib/telemetry.ts';
 
 	const days = $derived(daysOf(page.url.searchParams));
-	let list = $state<ServerList | null>(null);
-	let loading = $state(true);
-	let error = $state<string | null>(null);
-
-	let latest = 0;
-	async function load() {
-		const ticket = ++latest;
-		loading = true;
-		try {
-			const result = await telemetryApi.servers(days);
-			if (ticket !== latest) return;
-			list = result;
-			error = null;
-		} catch (failure) {
-			if (ticket === latest) error = messageOf(failure);
-		} finally {
-			if (ticket === latest) loading = false;
-		}
-	}
-
-	$effect(() => {
-		void days;
-		load();
-	});
+	const read = useRead(() => telemetryApi.servers(days));
+	const list = $derived(read.data);
 
 	function open(id: string) {
 		goto(resolve('/reports/performance/servers/[id]', { id }));
@@ -43,8 +21,8 @@
 	<title>Servers · Performance · rustcraft hub admin</title>
 </svelte:head>
 
-{#if error}
-	<p class="form-error" role="alert">{error}</p>
+{#if read.error}
+	<p class="form-error" role="alert">{read.error}</p>
 {:else if !list}
 	<p class="muted" aria-live="polite">Loading…</p>
 {:else if list.servers.length === 0}
@@ -52,7 +30,7 @@
 {:else}
 	<Panel title="Runs" count={list.servers.length} note="a tick is slow past 50 ms" flush>
 		{#snippet footer()}The runs of the hub's servers: their ticks, and what made them slow.{/snippet}
-		<div aria-busy={loading}>
+		<div aria-busy={read.loading}>
 			<Table label="Server runs" minWidth={820}>
 				<thead>
 					<tr>

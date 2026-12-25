@@ -4,7 +4,7 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
-	import { messageOf } from '#lib/api/client.ts';
+	import { useRead } from '#lib/reader.svelte.ts';
 	import Time from '#lib/components/Time.svelte';
 	import { isoTime } from '#lib/format.ts';
 	import { setQuery } from '#lib/url.ts';
@@ -16,28 +16,13 @@
 		percent,
 		span,
 		telemetryApi,
-		type Crash,
-		type CrashList
+		type Crash
 	} from '#lib/telemetry.ts';
 
 	const days = $derived(daysOf(page.url.searchParams));
 
-	let list = $state<CrashList | null>(null);
-	let error = $state<string | null>(null);
-
-	$effect(() => {
-		const asked = days;
-		telemetryApi.crashes(asked).then(
-			(result) => {
-				if (asked !== days) return;
-				list = result;
-				error = null;
-			},
-			(failure) => {
-				if (asked === days) error = messageOf(failure);
-			}
-		);
-	});
+	const read = useRead(() => telemetryApi.crashes(days));
+	const list = $derived(read.data);
 
 	const causes = $derived.by(() => {
 		const by = new Map<string, Crash[]>();
@@ -92,7 +77,7 @@
 	</div>
 </PageHeader>
 
-{#if list && !error}
+{#if list && !read.error}
 	<div class="stats">
 		<Stat label="Crashes" value={list.crashes.length} note={plural(causes.length, 'cause', 'causes')} />
 		<Stat label="Runs reported" value={list.runs} note={plural(players, 'sender', 'senders') + ' crashed'} />
@@ -100,8 +85,8 @@
 	</div>
 {/if}
 
-{#if error}
-	<p class="form-error" role="alert">{error}</p>
+{#if read.error}
+	<p class="form-error" role="alert">{read.error}</p>
 {:else if !list}
 	<p class="empty" aria-live="polite">Loading…</p>
 {:else}

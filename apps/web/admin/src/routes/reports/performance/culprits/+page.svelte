@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
-	import { messageOf } from '#lib/api/client.ts';
+	import { useRead } from '#lib/reader.svelte.ts';
 	import { Panel, Tag } from '#lib/ui/index.ts';
 	import Time from '#lib/components/Time.svelte';
 	import {
@@ -11,35 +11,12 @@
 		ms,
 		shortName,
 		telemetryApi,
-		viewerHref,
-		type Culprit
+		viewerHref
 	} from '#lib/telemetry.ts';
 
 	const days = $derived(daysOf(page.url.searchParams));
-	let culprits = $state<Culprit[] | null>(null);
-	let loading = $state(true);
-	let error = $state<string | null>(null);
-
-	let latest = 0;
-	async function load() {
-		const ticket = ++latest;
-		loading = true;
-		try {
-			const result = await telemetryApi.culprits(days);
-			if (ticket !== latest) return;
-			culprits = result.culprits;
-			error = null;
-		} catch (failure) {
-			if (ticket === latest) error = messageOf(failure);
-		} finally {
-			if (ticket === latest) loading = false;
-		}
-	}
-
-	$effect(() => {
-		void days;
-		load();
-	});
+	const read = useRead(() => telemetryApi.culprits(days));
+	const culprits = $derived(read.data?.culprits ?? null);
 
 	const most = $derived(Math.max(1, ...(culprits ?? []).map((c) => c.lost_ms)));
 
@@ -57,14 +34,14 @@
 	The causes of the hitches, by the time they cost past a frame of 60 FPS (16.7 ms), over every player.
 </p>
 
-{#if error}
-	<p class="form-error" role="alert">{error}</p>
+{#if read.error}
+	<p class="form-error" role="alert">{read.error}</p>
 {:else if !culprits}
 	<p class="muted" aria-live="polite">Loading…</p>
 {:else if culprits.length === 0}
 	<Panel title="Hitches"><p class="muted">No hitch in this period.</p></Panel>
 {:else}
-	<ol class="culprits" aria-busy={loading}>
+	<ol class="culprits" aria-busy={read.loading}>
 		{#each culprits as culprit, rank (culprit.culprit)}
 			<li>
 				<Panel label={culprit.name ?? culpritLabel(culprit.by)}>

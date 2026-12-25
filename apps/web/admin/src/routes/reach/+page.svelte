@@ -4,13 +4,10 @@
      Discord, and what each source keeps. Counts per day only, kept for good. A source the hub does
      not have shows why, never a number. Admins only. -->
 <script lang="ts">
-	import { messageOf } from '#lib/api/index.ts';
+	import { useRead } from '#lib/reader.svelte.ts';
 	import {
 		reachApi,
 		type ReachDay,
-		type ReachDetails,
-		type ReachRange,
-		type ReachSummary,
 		type SourceId,
 		type SourceState
 	} from '#lib/api/reach.ts';
@@ -37,28 +34,8 @@
 	let { data: route }: PageProps = $props();
 	const days = $derived(route.days);
 
-	let summary = $state<ReachSummary | null>(null);
-	let details = $state<ReachDetails | null>(null);
-	let error = $state<string | null>(null);
-
-	let latest = 0;
-	async function load(range: ReachRange) {
-		const ticket = ++latest;
-		try {
-			const [s, d] = await Promise.all([reachApi.summary(range), reachApi.details(range)]);
-			if (ticket !== latest) return;
-			summary = s;
-			details = d;
-			error = null;
-		} catch (failure) {
-			if (ticket !== latest) return;
-			error = messageOf(failure);
-		}
-	}
-
-	$effect(() => {
-		load(days);
-	});
+	const read = useRead(() => Promise.all([reachApi.summary(days), reachApi.details(days)]));
+	const [summary, details] = $derived(read.data ?? [null, null]);
 
 	const sources = $derived(summary?.sources ?? details?.sources ?? []);
 	const source = (id: SourceId) => sourceOf(sources, id);
@@ -185,8 +162,8 @@
 		</div>
 	</PageHeader>
 
-	{#if error}
-		<p class="error" role="alert">{error}</p>
+	{#if read.error}
+		<p class="error" role="alert">{read.error}</p>
 	{/if}
 
 	{#if summary}
@@ -463,7 +440,7 @@
 				</tbody>
 			</Table>
 		</Panel>
-	{:else if !error}
+	{:else if !read.error}
 		<p class="muted">Loading…</p>
 	{/if}
 </div>

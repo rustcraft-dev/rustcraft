@@ -1,27 +1,15 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { messageOf } from '#lib/api/index.ts';
+	import { Reader } from '#lib/reader.svelte.ts';
 	import { onTopics } from '#lib/live.svelte.ts';
 	import { networkApi, type Economy } from '#lib/api/official.ts';
 	import { weekday } from '#lib/format.ts';
 	import { Bars, Panel, Stat, Table, type Bar } from '#lib/ui/index.ts';
 
 	let economy = $state<Economy | null>(null);
-	let error = $state<string | null>(null);
 
-	let latest = 0;
-	async function load() {
-		const ticket = ++latest;
-		try {
-			const next = await networkApi.economy();
-			if (ticket !== latest) return;
-			economy = next;
-			error = null;
-		} catch (failure) {
-			if (ticket !== latest) return;
-			error = messageOf(failure);
-		}
-	}
+	const reader = new Reader();
+	const load = () => reader.run(networkApi.economy, (next) => (economy = next));
 
 	onMount(load);
 	onTopics(['network'], load);
@@ -37,8 +25,8 @@
 	);
 </script>
 
-{#if error}
-	<p class="form-error" role="alert">{error}</p>
+{#if reader.error}
+	<p class="form-error" role="alert">{reader.error}</p>
 {:else if economy}
 	<div class="economy">
 		<section class="tiles" aria-label="Coins">

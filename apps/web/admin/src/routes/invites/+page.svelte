@@ -6,7 +6,7 @@
 	import { onMount } from 'svelte';
 	import { resolve } from '$app/paths';
 	import { toast } from '@ui-sdk/svelte/toast';
-	import { messageOf } from '#lib/api/index.ts';
+	import { Reader } from '#lib/reader.svelte.ts';
 	import {
 		binary,
 		invitesApi,
@@ -29,23 +29,14 @@
 	const RATES_EVERY_MS = 10_000;
 
 	let data = $state<InvitesPage | null>(null);
-	let error = $state<string | null>(null);
 	let now = $state(Date.now() / 1000);
 
-	let latest = 0;
-	async function load() {
-		const ticket = ++latest;
-		try {
-			const page = await invitesApi.invites();
-			if (ticket !== latest) return;
+	const reader = new Reader();
+	const load = () =>
+		reader.run(invitesApi.invites, (page) => {
 			data = page;
 			now = Date.now() / 1000;
-			error = null;
-		} catch (failure) {
-			if (ticket !== latest) return;
-			error = messageOf(failure);
-		}
-	}
+		});
 
 	onMount(() => {
 		load();
@@ -206,8 +197,8 @@
 		{/snippet}
 	</PageHeader>
 
-	{#if error}
-		<p class="error" role="alert">{error}</p>
+	{#if reader.error}
+		<p class="error" role="alert">{reader.error}</p>
 	{/if}
 
 	{#if data && !data.enabled}
@@ -450,7 +441,7 @@
 				</Panel>
 			</div>
 		</div>
-	{:else if !error}
+	{:else if !reader.error}
 		<p class="muted">Loading…</p>
 	{/if}
 </div>

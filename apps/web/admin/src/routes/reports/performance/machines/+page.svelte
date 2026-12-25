@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
-	import { messageOf } from '#lib/api/client.ts';
+	import { useRead } from '#lib/reader.svelte.ts';
 	import { Panel, Pill, Table } from '#lib/ui/index.ts';
 	import { bytes } from '#lib/api/machine.ts';
 	import {
@@ -10,35 +10,12 @@
 		hours,
 		ms,
 		percent,
-		telemetryApi,
-		type MachineItem
+		telemetryApi
 	} from '#lib/telemetry.ts';
 
 	const days = $derived(daysOf(page.url.searchParams));
-	let machines = $state<MachineItem[] | null>(null);
-	let loading = $state(true);
-	let error = $state<string | null>(null);
-
-	let latest = 0;
-	async function load() {
-		const ticket = ++latest;
-		loading = true;
-		try {
-			const result = await telemetryApi.machines(days);
-			if (ticket !== latest) return;
-			machines = result.machines;
-			error = null;
-		} catch (failure) {
-			if (ticket === latest) error = messageOf(failure);
-		} finally {
-			if (ticket === latest) loading = false;
-		}
-	}
-
-	$effect(() => {
-		void days;
-		load();
-	});
+	const read = useRead(() => telemetryApi.machines(days));
+	const machines = $derived(read.data?.machines ?? null);
 
 	const behind = $derived((machines ?? []).filter((machine) => machine.behind).length);
 </script>
@@ -47,8 +24,8 @@
 	<title>Machines · Performance · rustcraft hub admin</title>
 </svelte:head>
 
-{#if error}
-	<p class="form-error" role="alert">{error}</p>
+{#if read.error}
+	<p class="form-error" role="alert">{read.error}</p>
 {:else if !machines}
 	<p class="muted" aria-live="polite">Loading…</p>
 {:else if machines.length === 0}
@@ -64,7 +41,7 @@
 			Each GPU and system, in game. Left behind: over 20 % of the time under 30 FPS, or a median frame
 			slower than 45 FPS. A GPU opens its sessions.
 		{/snippet}
-		<div aria-busy={loading}>
+		<div aria-busy={read.loading}>
 			<Table label="Machines" minWidth={760}>
 				<thead>
 					<tr>

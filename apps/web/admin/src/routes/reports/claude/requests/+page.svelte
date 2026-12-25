@@ -2,9 +2,9 @@
      those with a signal (`?signals=1`). -->
 <script lang="ts">
 	import { page } from '$app/state';
-	import { messageOf } from '#lib/api/client.ts';
+	import { useRead } from '#lib/reader.svelte.ts';
 	import ClaudeRequests from '#lib/components/ClaudeRequests.svelte';
-	import { KINDS, claudeApi, kindLabel, type ClaudeRequest } from '#lib/claude.ts';
+	import { KINDS, claudeApi, kindLabel } from '#lib/claude.ts';
 	import { daysOf } from '#lib/telemetry.ts';
 	import { setQuery } from '#lib/url.ts';
 	import { Chip } from '#lib/ui/index.ts';
@@ -13,23 +13,8 @@
 	const kind = $derived(page.url.searchParams.get('kind') ?? '');
 	const signals = $derived(page.url.searchParams.get('signals') === '1');
 
-	let list = $state<{ requests: ClaudeRequest[]; limit: number } | null>(null);
-	let error = $state<string | null>(null);
-
-	$effect(() => {
-		const asked = `${days} ${kind} ${signals}`;
-		const now = () => `${days} ${kind} ${signals}`;
-		claudeApi.requests({ days, kind: kind || undefined, signals }).then(
-			(result) => {
-				if (asked !== now()) return;
-				list = result;
-				error = null;
-			},
-			(failure) => {
-				if (asked === now()) error = messageOf(failure);
-			}
-		);
-	});
+	const read = useRead(() => claudeApi.requests({ days, kind: kind || undefined, signals }));
+	const list = $derived(read.data);
 </script>
 
 <svelte:head>
@@ -50,8 +35,8 @@
 	>
 </div>
 
-{#if error}
-	<p class="form-error" role="alert">{error}</p>
+{#if read.error}
+	<p class="form-error" role="alert">{read.error}</p>
 {:else if !list}
 	<p class="empty" aria-live="polite">Loading…</p>
 {:else if list.requests.length === 0}

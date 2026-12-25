@@ -2,7 +2,7 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
-	import { messageOf } from '#lib/api/client.ts';
+	import { useRead } from '#lib/reader.svelte.ts';
 	import Time from '#lib/components/Time.svelte';
 	import { Panel, Pill, Table } from '#lib/ui/index.ts';
 	import {
@@ -11,8 +11,7 @@
 		percent,
 		plainKind,
 		span,
-		telemetryApi,
-		type SessionList
+		telemetryApi
 	} from '#lib/telemetry.ts';
 	import { setQuery } from '#lib/url.ts';
 
@@ -24,31 +23,8 @@
 		kind: page.url.searchParams.get('kind') ?? ''
 	});
 
-	let list = $state<SessionList | null>(null);
-	let loading = $state(true);
-	let error = $state<string | null>(null);
-
-	let latest = 0;
-	async function load() {
-		const ticket = ++latest;
-		loading = true;
-		try {
-			const result = await telemetryApi.sessions({ days, ...filters });
-			if (ticket !== latest) return;
-			list = result;
-			error = null;
-		} catch (failure) {
-			if (ticket === latest) error = messageOf(failure);
-		} finally {
-			if (ticket === latest) loading = false;
-		}
-	}
-
-	$effect(() => {
-		void days;
-		void filters;
-		load();
-	});
+	const read = useRead(() => telemetryApi.sessions({ days, ...filters }));
+	const list = $derived(read.data);
 
 	/** The choices of a filter: all, then the values seen, the one chosen kept. */
 	function choices(all: string, values: string[], chosen: string, label = (v: string) => v) {
@@ -98,13 +74,13 @@
 	{/snippet}
 	{#snippet footer()}
 		<span aria-live="polite"
-			>{loading
+			>{read.loading
 				? 'Loading…'
 				: `${list?.sessions.length ?? 0} session${list?.sessions.length === 1 ? '' : 's'}${list && list.sessions.length >= list.limit ? `, the latest ${list.limit}` : ''}`}</span
 		>
 	{/snippet}
-	{#if error}
-		<p class="empty form-error" role="alert">{error}</p>
+	{#if read.error}
+		<p class="empty form-error" role="alert">{read.error}</p>
 	{:else if list && list.sessions.length === 0}
 		<p class="empty">
 			No session in this period{filters.player || filters.gpu || filters.commit || filters.kind
@@ -112,7 +88,7 @@
 				: ''}.
 		</p>
 	{:else if list}
-		<div aria-busy={loading}>
+		<div aria-busy={read.loading}>
 			<Table label="Sessions" minWidth={900}>
 				<thead>
 					<tr>

@@ -3,7 +3,7 @@
 	import { resolve } from '$app/paths';
 	import { toast } from '@ui-sdk/svelte/toast';
 	import { Button, PageHeader, Panel, Pill, Table, type Tone } from '#lib/ui/index.ts';
-	import { messageOf } from '#lib/api/index.ts';
+	import { Reader } from '#lib/reader.svelte.ts';
 	import {
 		byWhom,
 		releasesApi,
@@ -29,25 +29,9 @@
 	import { worstChange, type Verdict } from '#lib/api/perf.ts';
 
 	let data = $state<ReleasesPage | null>(null);
-	let loading = $state(false);
-	let error = $state<string | null>(null);
 
-	let latest = 0;
-	async function load() {
-		const ticket = ++latest;
-		loading = true;
-		try {
-			const next = await releasesApi.releases();
-			if (ticket !== latest) return;
-			data = next;
-			error = null;
-		} catch (failure) {
-			if (ticket !== latest) return;
-			error = messageOf(failure);
-		} finally {
-			if (ticket === latest) loading = false;
-		}
-	}
+	const reader = new Reader();
+	const load = () => reader.run(releasesApi.releases, (page) => (data = page));
 
 	onMount(load);
 	// `update` as the updater's status changes, which writes the deployment too
@@ -331,7 +315,7 @@
 			: 'The deployments of the hub on the VPS: deploy main, roll back, and how each one went.'}
 	>
 		{#snippet actions()}
-			<Button onclick={load} disabled={loading}>Refresh</Button>
+			<Button onclick={load} disabled={reader.loading}>Refresh</Button>
 			<ActionButton blocked={rollbackBlocked} onclick={rollback}
 				>Roll back{#if controls?.previous}&nbsp;to {short(controls.previous)}{/if}</ActionButton
 			>
@@ -341,8 +325,8 @@
 		{/snippet}
 	</PageHeader>
 
-	{#if error}
-		<p class="card form-error" role="alert">{error}</p>
+	{#if reader.error}
+		<p class="card form-error" role="alert">{reader.error}</p>
 	{/if}
 
 	{#if data && chain && controls}
@@ -556,7 +540,7 @@
 				<p class="muted"><a href={resolve('/machine')}>The machine: resources, containers and logs</a></p>
 			</div>
 		</div>
-	{:else if !error}
+	{:else if !reader.error}
 		<p class="muted" aria-live="polite">Loading…</p>
 	{/if}
 </div>

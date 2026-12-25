@@ -2,26 +2,14 @@
      Claude reports, or that turned one on: what its switch and its games say, when it last sent,
      what the hub holds of it. It only shows; what was sent goes with its time, or with the account. -->
 <script lang="ts">
-	import { messageOf } from '#lib/api/client.ts';
+	import { useRead } from '#lib/reader.svelte.ts';
 	import Time from '#lib/components/Time.svelte';
-	import { claudeApi, megabytes, senderState, type SenderList } from '#lib/claude.ts';
+	import { claudeApi, megabytes, senderState } from '#lib/claude.ts';
 	import { plural } from '#lib/format.ts';
 	import { PageHeader, Panel, Pill, Stat, Table } from '#lib/ui/index.ts';
 
-	let list = $state<SenderList | null>(null);
-	let error = $state<string | null>(null);
-
-	$effect(() => {
-		claudeApi.senders().then(
-			(result) => {
-				list = result;
-				error = null;
-			},
-			(failure) => {
-				error = messageOf(failure);
-			}
-		);
-	});
+	const read = useRead(() => claudeApi.senders());
+	const list = $derived(read.data);
 </script>
 
 <svelte:head>
@@ -34,8 +22,8 @@
 		title="Senders"
 		subtitle="Who sends what, and what the hub keeps of it. Claude reports are kept 30 days, crashes 90, snapshots 14; deleting an account deletes what it sent."
 	/>
-	{#if error}
-		<p class="form-error" role="alert">{error}</p>
+	{#if read.error}
+		<p class="form-error" role="alert">{read.error}</p>
 	{:else if !list}
 		<p class="empty" aria-live="polite">Loading…</p>
 	{:else}
