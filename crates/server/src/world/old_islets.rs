@@ -7,7 +7,7 @@
 use std::collections::HashSet;
 use std::path::Path;
 
-use bevy::log::{error, info, warn};
+use bevy::log::info;
 use bevy::math::{IVec2, IVec3};
 use shared::world::crystals::Crystal;
 use shared::world::{
@@ -15,7 +15,7 @@ use shared::world::{
 };
 use shared::CHUNK_SIZE;
 
-use super::chunk_files::{read_chunk, saved_areas, CHUNKS_DIR, REGION_SIZE};
+use super::chunk_files::{saved_areas, try_read_chunk, CHUNKS_DIR, REGION_SIZE};
 use super::container_files::{insert_with_contents, read_chunk_contents};
 use super::data::ServerWorldMap;
 
@@ -105,8 +105,8 @@ fn natural(block: &BlockData) -> bool {
 /// those blocks; none when one of them is not `natural`: somebody built there.
 fn cleared(
     (low, high): (IVec3, IVec3),
-    read: &dyn Fn(IVec3) -> Option<Chunk>,
-) -> Vec<(IVec3, Chunk)> {
+    read: &dyn Fn(IVec3) -> Result<Option<Chunk>, String>,
+) -> Result<Vec<(IVec3, Chunk)>, String> {
     let chunk_of = |cell: IVec3| cell.div_euclid(IVec3::splat(CHUNK_SIZE));
     let (first, last) = (chunk_of(low), chunk_of(high));
     let mut chunks = Vec::new();
@@ -114,7 +114,7 @@ fn cleared(
         for y in first.y..=last.y {
             for z in first.z..=last.z {
                 let pos = IVec3::new(x, y, z);
-                let Some(mut chunk) = read(pos) else {
+                let Some(mut chunk) = read(pos)? else {
                     continue;
                 };
                 let cells: Vec<(IVec3, bool)> = chunk
@@ -123,7 +123,7 @@ fn cleared(
                     .filter(|(cell, _)| cell.cmpge(low).all() && cell.cmple(high).all())
                     .collect();
                 if cells.iter().any(|(_, natural)| !natural) {
-                    return Vec::new();
+                    return Ok(Vec::new());
                 }
                 if cells.is_empty() {
                     continue;
@@ -135,24 +135,22 @@ fn cleared(
             }
         }
     }
-    chunks
+    Ok(chunks)
 }
 
 /// Takes the islets nobody built on out of the world of the folder `world_dir`, saved before
 /// `NO_ISLETS_VERSION`, of `seed` and whose ground `terrain` makes. The next save writes it.
-/// Interrupted before, it is done again when the world is next opened.
-pub fn clear(world_map: &mut ServerWorldMap, seed: u32, terrain: &TerrainNoises, world_dir: &Path) {
+/// Interrupted before, it is done again when the world is next opened. An error is one of the disk:
+/// `world_map` must not be saved, which would leave the world half cleared for good.
+pub fn clear(
+    world_map: &mut ServerWorldMap,
+    seed: u32,
+    terrain: &TerrainNoises,
+    world_dir: &Path,
+) -> Result<(), String> {
     let chunks_dir = world_dir.join(CHUNKS_DIR);
-    let areas = match saved_areas(&chunks_dir) {
-        Ok(areas) => areas,
-        Err(err) => {
-            warn!(
-                "Could not look for the sky islets of {}: {err}",
-                chunks_dir.display()
-            );
-            return;
-        }
-    };
+    let areas = saved_areas(&chunks_dir)
+        .map_err(|err| format!("could not list {}: {err}", chunks_dir.display()))?;
     // an area is a region of chunks at most, which may meet two regions of the sky each way
     let side = REGION_SIZE * CHUNK_SIZE - 1;
     let regions: HashSet<IVec2> = areas
@@ -163,28 +161,28 @@ pub fn clear(world_map: &mut ServerWorldMap, seed: u32, terrain: &TerrainNoises,
         })
         .collect();
     let numbers = world_map.numbers.clone();
-    let read = |pos: IVec3| read_chunk(&chunks_dir, pos).map(|chunk| numbers.blocks.read(chunk));
+    let read = |pos: IVec3| match try_read_chunk(&chunks_dir, pos) {
+        Ok(chunk) => Ok(chunk.map(|chunk| numbers.blocks.read(chunk))),
+        Err(err) => Err(format!("could not read the chunk {pos}: {err}")),
+    };
     let mut gone = 0;
     for region in regions {
         let Some(islet) = islet(seed, terrain, region) else {
             continue;
         };
-        let chunks = cleared(islet, &read);
+        let chunks = cleared(islet, &read)?;
         gone += usize::from(!chunks.is_empty());
         for (pos, chunk) in chunks {
-            let contents = match read_chunk_contents(world_dir, pos) {
-                Ok(contents) => numbers.read_contents(contents),
-                // left as its files have it: written, it would lose what its blocks hold
-                Err(err) => {
-                    error!("Could not read what the blocks of the chunk {pos} hold: {err}");
-                    continue;
-                }
-            };
+            let contents = read_chunk_contents(world_dir, pos).map_err(|err| {
+                format!("could not read what the blocks of the chunk {pos} hold: {err}")
+            })?;
+            let contents = numbers.read_contents(contents);
             insert_with_contents(&mut world_map.chunks, pos, chunk, contents);
             world_map.dirty_chunks.insert(pos);
         }
     }
     info!("{gone} sky islets taken out of the world");
+    Ok(())
 }
 
 #[cfg(test)]
@@ -201,9 +199,9 @@ mod tests {
 
     /// The world of seed 42 with its first islet saved as a lump of stone, a block of `also` on
     /// it, and a block of stone beside its box, opened and cleared: whether the heart, `also` and
-    /// the block beside it are still there. With `unreadable`, the files of what the blocks hold
-    /// cannot be read.
-    fn after_clearing(also: BlockId, unreadable: bool) -> [bool; 3] {
+    /// the block beside it are still there. `spoil` is given the folder of the world before it is
+    /// opened.
+    fn after_clearing(also: BlockId, spoil: fn(&Path)) -> Result<[bool; 3], String> {
         let terrain = TerrainNoises::new(42);
         let (low, high) = (-4..4)
             .flat_map(|x| (-4..4).map(move |z| IVec2::new(x, z)))
@@ -226,13 +224,10 @@ mod tests {
         for (pos, chunk) in &saved {
             write_chunk_in_region(&chunks_dir, *pos, chunk).unwrap();
         }
-        if unreadable {
-            // no folder of files: reading one is an error of the disk
-            std::fs::write(dir.path().join(CONTAINERS_DIR), "").unwrap();
-        }
+        spoil(dir.path());
         let mut map = ServerWorldMap::default();
-        clear(&mut map, 42, &terrain, dir.path());
-        cells.map(|cell| {
+        clear(&mut map, 42, &terrain, dir.path())?;
+        Ok(cells.map(|cell| {
             let pos = chunk_of(cell);
             match map.chunks.chunk(pos) {
                 Some(chunk) => {
@@ -242,26 +237,38 @@ mod tests {
                 // left as its file has it
                 None => true,
             }
-        })
+        }))
     }
 
     #[test]
     fn an_islet_of_an_older_world_goes_and_what_is_beside_it_stays() {
-        assert_eq!(after_clearing(BlockId::Grass, false), [false, false, true]);
+        let left = after_clearing(BlockId::Grass, |_| ()).unwrap();
+        assert_eq!(left, [false, false, true]);
     }
 
     #[test]
     fn an_islet_somebody_built_on_is_left_whole() {
-        assert_eq!(
-            after_clearing(BlockId::OakPlanks, false),
-            [true, true, true]
-        );
+        let left = after_clearing(BlockId::OakPlanks, |_| ()).unwrap();
+        assert_eq!(left, [true, true, true]);
     }
 
-    /// The bug caught: the chunk written without what its chests held, for a file of theirs that
-    /// could not be read once.
+    /// The bug caught: a world marked as cleared, for good, with a chunk taken for one never saved,
+    /// or its chests for empty, for a file that could not be read once.
     #[test]
-    fn a_chunk_whose_contents_cannot_be_read_is_left_as_its_files_have_it() {
-        assert_eq!(after_clearing(BlockId::Grass, true), [true, true, true]);
+    fn a_world_whose_files_cannot_be_read_is_refused() {
+        let no_chests = after_clearing(BlockId::Grass, |world| {
+            // no folder of files: reading one is an error of the disk
+            std::fs::write(world.join(CONTAINERS_DIR), "").unwrap();
+        });
+        assert!(no_chests.is_err(), "{no_chests:?}");
+        let no_chunks = after_clearing(BlockId::Grass, |world| {
+            // a folder in the place of each file, which cannot be read either
+            for entry in std::fs::read_dir(world.join(CHUNKS_DIR)).unwrap() {
+                let path = entry.unwrap().path();
+                std::fs::remove_file(&path).unwrap();
+                std::fs::create_dir(&path).unwrap();
+            }
+        });
+        assert!(no_chunks.is_err(), "{no_chunks:?}");
     }
 }

@@ -659,7 +659,9 @@ pub fn init_with_options(
         == shared::world::WorldPreset::Void;
     if !ephemeral && !void && saved_version < old_islets::NO_ISLETS_VERSION {
         let map = &mut app.world_mut().resource_mut::<ServerWorldMap>();
-        old_islets::clear(map, seed.0, generator.terrain(), &world_dir);
+        old_islets::clear(map, seed.0, generator.terrain(), &world_dir).map_err(|err| {
+            format!("Could not take the old sky islets out of the world {world_name}: {err}")
+        })?;
     }
     app.insert_resource(LoadedGenerator(generator));
     if let Some(place) = spawn_at_rim {
