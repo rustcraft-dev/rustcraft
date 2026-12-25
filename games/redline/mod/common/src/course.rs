@@ -130,14 +130,6 @@ pub struct Target {
     pub kind: TargetKind,
 }
 
-impl Target {
-    /// The centre of its body.
-    pub fn centre(&self) -> [f32; 3] {
-        let [x, y, z] = self.feet;
-        [x, y + TARGET_HEIGHT / 2.0, z]
-    }
-}
-
 /// The size of a target's body (`redline_target` in the content), its height and width.
 pub const TARGET_HEIGHT: f32 = 1.6;
 pub const TARGET_WIDTH: f32 = 0.7;

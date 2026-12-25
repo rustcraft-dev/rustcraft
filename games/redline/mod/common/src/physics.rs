@@ -29,12 +29,11 @@ pub const WALL_KICK_UP: f32 = 9.0;
 pub const WALL_KICKS: i32 = 2;
 /// The air jumps of the Gust Anklet a touch of the ground gives.
 pub const AIR_JUMPS: u32 = 1;
-/// The Dash Bracer: its speed, how long it lasts, the speed it leaves the runner at, and its
-/// cooldown. A dash in the air holds the runner level.
+/// The Dash Bracer: its speed, how long it lasts, and the speed it leaves the runner at. A
+/// dash in the air holds the runner level.
 pub const DASH_SPEED: f32 = 25.0;
 pub const DASH_MS: u32 = 200;
 pub const DASH_EXIT: f32 = 9.0;
-pub const DASH_COOLDOWN_MS: u32 = 1200;
 /// How long after leaving an edge a jump is still taken.
 pub const COYOTE_MS: u32 = 100;
 
@@ -91,16 +90,6 @@ pub fn long_jump_speed() -> f32 {
     (speed * (1.0 + LONG_JUMP_BOOST)).min(LONG_JUMP_TOP_SPEED.max(speed))
 }
 
-/// The widest gap a sprinting jump clears on the level, and the widest a slide's long jump
-/// clears.
-pub fn sprint_gap() -> i32 {
-    clears(SPRINT, 0)
-}
-
-pub fn long_jump_gap() -> i32 {
-    clears(long_jump_speed(), 0)
-}
-
 /// The tallest step of a chimney: a jump, two kicks and a mantle, less the margin (5.05).
 pub fn chimney_step() -> f32 {
     jump_apex() + WALL_KICKS as f32 * kick_rise() + MANTLE_MAX_RISE - KICK_MARGIN
@@ -123,14 +112,13 @@ pub enum Act {
     Kill,
 }
 
-/// A point of a flight: its time since the jump, how far along the way and how high over the
-/// floor it left its feet are, and whether it is dashing.
+/// A point of a flight: its time since the jump, and how far along the way and how high over the
+/// floor it left its feet are.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Point {
     pub t: f32,
     pub x: f32,
     pub y: f32,
-    pub dashing: bool,
 }
 
 /// Flies a sprinting jump off a floor, `plan` its moves in the air by time, until its feet come
@@ -180,12 +168,7 @@ pub fn fly(slack: f32, plan: &[(f32, Act)], floor: f32) -> Vec<Point> {
             x += vx.max(keep) * dt;
         }
         t += dt;
-        points.push(Point {
-            t,
-            x,
-            y,
-            dashing: dash_left > 0.0,
-        });
+        points.push(Point { t, x, y });
         if vy < 0.0 && y <= floor && dash_left <= 0.0 {
             break;
         }

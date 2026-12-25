@@ -363,13 +363,7 @@ fn each_runner_has_its_lane_and_its_checkpoints_only_there() {
     for index in circuit.section_targets(0).collect::<Vec<_>>() {
         lanes[1].strike(circuit, index);
     }
-    let round = Round {
-        circuit,
-        index: 2,
-        circuits: circuits.len(),
-        lanes: &lanes,
-        medals: medals(circuit),
-    };
+    let round = Round::new(&circuits, 2, &lanes);
     let starts = round.start_positions(2);
     assert_ne!(starts[0], starts[1]);
     assert_eq!(round.lane_respawn(0, 0), starts[0]);

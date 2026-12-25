@@ -95,14 +95,7 @@ struct Redline {
 
 impl Redline {
     fn round(&self) -> Round<'_> {
-        let circuit = &self.circuits[self.circuit];
-        Round {
-            circuit,
-            index: self.circuit,
-            circuits: self.circuits.len(),
-            lanes: &self.lanes,
-            medals: common::medals(circuit),
-        }
+        Round::new(&self.circuits, self.circuit, &self.lanes)
     }
 
     /// The circuit the waiting room chose; the bests of another one let go.
@@ -131,8 +124,7 @@ impl Redline {
                 }
                 *target = Standing::Pending;
             }
-            for (section, open) in lane.open.iter_mut().enumerate() {
-                *open = false;
+            for section in 0..self.circuits[self.circuit].sections() {
                 self.gates.push(GateWork {
                     lane: lane.lane,
                     section,
@@ -340,20 +332,13 @@ impl Game for Redline {
 
     /// The circuit.
     fn options(&self) -> Vec<GameOption> {
-        let names: Vec<(String, String)> = self
+        let names: Vec<(&str, String)> = self
             .circuits
             .iter()
-            .map(|circuit| {
-                (
-                    circuit.id.to_string(),
-                    format!("redline.circuit.{}", circuit.id),
-                )
-            })
+            .map(|circuit| (circuit.id, format!("redline.circuit.{}", circuit.id)))
             .collect();
-        let choices: Vec<(&str, &str)> = names
-            .iter()
-            .map(|(id, key)| (id.as_str(), key.as_str()))
-            .collect();
+        let choices: Vec<(&str, &str)> =
+            names.iter().map(|(id, key)| (*id, key.as_str())).collect();
         vec![GameOption::new(CIRCUIT, "redline.option.circuit", &choices)]
     }
 
@@ -411,13 +396,7 @@ impl Game for Redline {
                 });
             }
         }
-        let round = Round {
-            circuit,
-            index: self.circuit,
-            circuits: self.circuits.len(),
-            lanes: &self.lanes,
-            medals: common::medals(circuit),
-        };
+        let round = Round::new(&self.circuits, self.circuit, &self.lanes);
         self.race.start(ctx, &round, "redline.chat.welcome");
         for lane in &self.lanes {
             Self::give_kit(ctx, lane.player);
@@ -436,13 +415,7 @@ impl Game for Redline {
         self.raise_targets(ctx);
         self.strike_targets(ctx);
         let circuit = &self.circuits[self.circuit];
-        let round = Round {
-            circuit,
-            index: self.circuit,
-            circuits: self.circuits.len(),
-            lanes: &self.lanes,
-            medals: common::medals(circuit),
-        };
+        let round = Round::new(&self.circuits, self.circuit, &self.lanes);
         let finish = round.finish();
         for moment in self.race.tick(ctx, &round) {
             match moment {

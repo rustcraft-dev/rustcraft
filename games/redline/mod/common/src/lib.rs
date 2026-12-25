@@ -19,6 +19,8 @@ pub mod physics;
 
 pub use course::{circuits, Block, Circuit, Gate, Pad, Target, TargetKind};
 use rustcraft_minigame_kit::race::{action_bar_of, Medals, Run, Track};
+use rustcraft_minigame_kit::waiting_box::{box_holds, box_surface};
+pub use rustcraft_minigame_kit::waiting_box::{BOX_HALF, BOX_WALL, BOX_Y, WAITING_SPAWN};
 use rustcraft_modapi::client::lang;
 use rustcraft_modapi::LangText;
 use serde::{Deserialize, Serialize};
@@ -31,15 +33,6 @@ pub const LANE_GAP: i32 = 16;
 /// Where the lanes start along x: east of the box.
 pub const START_X: i32 = 12;
 
-/// The height of the glass floor of the box the players wait in: the block a new player of a
-/// void world stands on (the server's `VOID_SPAWN_HEIGHT`).
-pub const BOX_Y: i32 = course::BASE;
-/// The half side of the box, and the height of its walls.
-pub const BOX_HALF: i32 = 4;
-pub const BOX_WALL: i32 = 2;
-/// Where the players wait for the round, their feet: on the floor of the box, at the spawn of
-/// the void world. The round's start takes each to the start of its lane.
-pub const WAITING_SPAWN: [f32; 3] = [0.5, BOX_Y as f32 + 1.0, 0.5];
 /// The longest a round lasts, in seconds.
 pub const TIME_LIMIT_SECS: u64 = 4 * 60;
 
@@ -90,15 +83,8 @@ struct Grid {
 
 impl Grid {
     fn of(circuit: &Circuit) -> Self {
-        let mut min = [i32::MAX; 3];
-        let mut max = [i32::MIN; 3];
-        for cell in circuit.cells.keys() {
-            for axis in 0..3 {
-                min[axis] = min[axis].min(cell[axis]);
-                max[axis] = max[axis].max(cell[axis]);
-            }
-        }
-        let size = [0, 1, 2].map(|axis| (max[axis] - min[axis] + 1).max(0));
+        let (min, max) = circuit.bounds();
+        let size = [0, 1, 2].map(|axis| max[axis] - min[axis] + 1);
         let mut grid = Self {
             min,
             size,
@@ -138,9 +124,7 @@ impl Map {
 
     /// What the map holds at `(x, y, z)`.
     pub fn cell(&self, x: i32, y: i32, z: i32) -> Cell {
-        let inside = x.abs() <= BOX_HALF && z.abs() <= BOX_HALF;
-        let wall = x.abs() == BOX_HALF || z.abs() == BOX_HALF;
-        if inside && (y == BOX_Y || (wall && y > BOX_Y && y <= BOX_Y + BOX_WALL)) {
+        if box_holds(x, y, z) {
             return Cell::Glass;
         }
         let Some((circuit, _, lz)) = strip_of(z, self.circuits.len()) else {
@@ -153,9 +137,8 @@ impl Map {
 
     /// The highest block of the column `(x, z)`, if the map puts one there.
     pub fn surface(&self, x: i32, z: i32) -> Option<i32> {
-        if x.abs() <= BOX_HALF && z.abs() <= BOX_HALF {
-            let wall = x.abs() == BOX_HALF || z.abs() == BOX_HALF;
-            return Some(if wall { BOX_Y + BOX_WALL } else { BOX_Y });
+        if let Some(top) = box_surface(x, z) {
+            return Some(top);
         }
         let (circuit, _, lz) = strip_of(z, self.circuits.len())?;
         self.circuits[circuit]
@@ -235,13 +218,12 @@ pub struct Strike {
     pub cleared: bool,
 }
 
-/// The lane of a player: its targets, and the gates it opened.
+/// The lane of a player, and its targets.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Lane {
     pub player: u64,
     pub lane: usize,
     pub targets: Vec<Standing>,
-    pub open: Vec<bool>,
 }
 
 impl Lane {
@@ -250,7 +232,6 @@ impl Lane {
             player,
             lane,
             targets: vec![Standing::Pending; circuit.targets.len()],
-            open: vec![false; circuit.sections()],
         }
     }
 
@@ -264,20 +245,11 @@ impl Lane {
         (down, self.targets.len())
     }
 
-    /// The targets of `section` struck down, and all of them.
-    pub fn count_in(&self, circuit: &Circuit, section: usize) -> (usize, usize) {
-        let all: Vec<usize> = circuit.section_targets(section).collect();
-        let down = all
-            .iter()
-            .filter(|&&index| self.targets[index] == Standing::Down)
-            .count();
-        (down, all.len())
-    }
-
     /// Whether every target of `section` is down.
     pub fn cleared(&self, circuit: &Circuit, section: usize) -> bool {
-        let (down, all) = self.count_in(circuit, section);
-        down == all
+        circuit
+            .section_targets(section)
+            .all(|index| self.targets[index] == Standing::Down)
     }
 
     /// Whether the checkpoint `checkpoint` counts: every target of every section before it is
@@ -293,10 +265,7 @@ impl Lane {
         }
         self.targets[index] = Standing::Down;
         let section = circuit.targets[index].section;
-        let cleared = self.cleared(circuit, section) && !self.open[section];
-        if cleared {
-            self.open[section] = true;
-        }
+        let cleared = self.cleared(circuit, section);
         Some(Strike { section, cleared })
     }
 
@@ -304,16 +273,12 @@ impl Lane {
     /// stand again (those still up stay as they are), and their gates close. Returns the gates
     /// to close.
     pub fn fall(&mut self, circuit: &Circuit, checkpoint: usize) -> Vec<usize> {
+        let closed = (checkpoint..circuit.sections())
+            .filter(|&section| self.cleared(circuit, section))
+            .collect();
         for (index, target) in circuit.targets.iter().enumerate() {
             if target.section >= checkpoint && self.targets[index] == Standing::Down {
                 self.targets[index] = Standing::Pending;
-            }
-        }
-        let mut closed = Vec::new();
-        for (section, open) in self.open.iter_mut().enumerate().skip(checkpoint) {
-            if *open {
-                *open = false;
-                closed.push(section);
             }
         }
         closed
@@ -361,7 +326,19 @@ pub struct Round<'a> {
     pub medals: Medals,
 }
 
-impl Round<'_> {
+impl<'a> Round<'a> {
+    /// The round of the lanes `lanes` on the circuit `index` of `circuits`.
+    pub fn new(circuits: &'a [Circuit], index: usize, lanes: &'a [Lane]) -> Self {
+        let circuit = &circuits[index];
+        Self {
+            circuit,
+            index,
+            circuits: circuits.len(),
+            lanes,
+            medals: medals(circuit),
+        }
+    }
+
     fn lane(&self, player: u64) -> Option<&Lane> {
         self.lanes.iter().find(|lane| lane.player == player)
     }
