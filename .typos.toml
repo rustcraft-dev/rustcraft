@@ -20,7 +20,6 @@ extend-exclude = [
     # Every language on each line
     "pack.toml",
     "apps/web/wiki/src/lib/data/",
-    "crates/habitants/src/speech/bank_fr.rs",
     "crates/habitants/src/speech/",
     # Studies and design notes kept as they were written, which quote French
     "tools/assetgen/archive/abyss_concept/",
@@ -29,7 +28,6 @@ extend-exclude = [
     # Lockfiles, generated code and binary-like data
     "*.lock",
     "*.svg",
-    "*.vox",
     "*.wit",
     "assets/graphics/",
     "assets/models/",
@@ -63,10 +61,9 @@ tourch = "tourch"
 stik = "stik"
 # the sign-ins of the hub
 signins = "signins"
-# sound synthesis, compression, congestion control
+# sound synthesis, compression
 formant = "formant"
 flate = "flate"
-aimd = "aimd"
 # short names in code and in tests
 ines = "ines"
 ths = "ths"
@@ -81,7 +78,6 @@ ba = "ba"
 noe = "noe"
 mor = "mor"
 thos = "thos"
-gud = "gud"
 # plural of a critical hit
 criticals = "criticals"
 # French words of the names and descriptions that sit beside the English ones (packs, guides, the villagers)
@@ -90,16 +86,8 @@ raison = "raison"
 toi = "toi"
 sais = "sais"
 adresse = "adresse"
-classe = "classe"
-maintenant = "maintenant"
-reponds = "reponds"
 cristal = "cristal"
 pont = "pont"
-accessoires = "accessoires"
-commandes = "commandes"
-glyphes = "glyphes"
-objets = "objets"
 complet = "complet"
-mouvement = "mouvement"
 exemple = "exemple"
 lits = "lits"
