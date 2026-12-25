@@ -1291,13 +1291,7 @@ mod tests {
         app.add_plugins(StatesPlugin)
             .init_state::<GameState>()
             .init_state::<MenuState>()
-            .insert_resource(TargetServer {
-                address: None,
-                username: None,
-                session_token: None,
-                state: TargetServerState::Initial,
-                connect_token: None,
-            });
+            .init_resource::<TargetServer>();
         app
     }
 

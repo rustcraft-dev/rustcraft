@@ -968,10 +968,7 @@ mod tests {
             })
             .insert_resource(TargetServer {
                 address: Some("127.0.0.1:9".parse().unwrap()),
-                username: None,
-                session_token: None,
-                state: TargetServerState::Initial,
-                connect_token: None,
+                ..default()
             });
         app.world_mut()
             .resource_mut::<NextState<GameState>>()
@@ -999,13 +996,7 @@ mod tests {
                 game_folder_path: std::env::temp_dir().join("rustcraft-never-used"),
                 assets_folder_path: std::env::temp_dir().join("rustcraft-never-used"),
             })
-            .insert_resource(TargetServer {
-                address: None,
-                username: None,
-                session_token: None,
-                state: TargetServerState::Initial,
-                connect_token: None,
-            })
+            .init_resource::<TargetServer>()
             .add_systems(Update, launch_local_server_system);
         app
     }
@@ -1109,13 +1100,7 @@ mod tests {
             .insert_resource(Quitting {
                 since: Instant::now(),
             })
-            .insert_resource(TargetServer {
-                address: None,
-                username: None,
-                session_token: None,
-                state: TargetServerState::Initial,
-                connect_token: None,
-            });
+            .init_resource::<TargetServer>();
         let start = Instant::now();
         app.world_mut()
             .run_system_once(close_session_on_app_exit)

@@ -537,13 +537,7 @@ mod tests {
             .init_resource::<SelectedWorld>()
             .init_resource::<StatusProbe>()
             .init_resource::<AddressResolver>()
-            .insert_resource(TargetServer {
-                address: None,
-                username: None,
-                session_token: None,
-                state: crate::network::TargetServerState::Initial,
-                connect_token: None,
-            })
+            .init_resource::<TargetServer>()
             .insert_resource(SessionEnd {
                 origin: server(),
                 error: Some(ConnectError::NoAnswer),

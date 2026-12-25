@@ -60,8 +60,9 @@ use super::SendGameMessageExtension;
 /// itself runs those of its assets.
 pub const TEST_PACKS_FOLDER: &str = "packs";
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub enum TargetServerState {
+    #[default]
     Initial,
     Establishing,
     ConnectionEstablished,
@@ -129,7 +130,7 @@ impl FromWorld for CurrentPlayerProfile {
     }
 }
 
-#[derive(Resource, Debug, Clone)]
+#[derive(Resource, Debug, Clone, Default)]
 pub struct TargetServer {
     pub address: Option<SocketAddr>,
     pub username: Option<String>,
@@ -166,13 +167,7 @@ pub fn add_base_netcode(app: &mut App) {
     );
 
     // The username is taken from the player profile when the connection starts
-    app.insert_resource(TargetServer {
-        address: None,
-        username: None,
-        session_token: None,
-        state: TargetServerState::Initial,
-        connect_token: None,
-    });
+    app.init_resource::<TargetServer>();
 }
 
 /// The noises of the world of `seed` made with `settings` and the biomes `defs` of the server,

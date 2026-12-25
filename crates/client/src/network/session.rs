@@ -992,11 +992,8 @@ mod tests {
         let mut app = App::new();
         app.insert_resource(world())
             .insert_resource(TargetServer {
-                address: None,
-                username: None,
-                session_token: None,
                 state: TargetServerState::FullyReady,
-                connect_token: None,
+                ..default()
             })
             .insert_resource(ConnectWatch::at(ConnectStep::StartingWorld))
             .init_resource::<ClientWorldMap>()
@@ -1052,15 +1049,12 @@ mod tests {
                 network: None,
             })
             .insert_resource(TargetServer {
-                address: None,
-                username: None,
-                session_token: None,
                 state: if authenticated {
                     TargetServerState::ConnectionEstablished
                 } else {
                     TargetServerState::Establishing
                 },
-                connect_token: None,
+                ..default()
             })
             .insert_resource(RenetClient::new(get_shared_renet_config()))
             .insert_resource(CurrentPlayerProfile {
@@ -1198,10 +1192,8 @@ mod tests {
             })
             .insert_resource(TargetServer {
                 address: Some("127.0.0.1:9".parse().unwrap()),
-                username: None,
-                session_token: None,
                 state: TargetServerState::Establishing,
-                connect_token: None,
+                ..default()
             })
             .insert_resource(client)
             .insert_resource(CurrentPlayerProfile {

@@ -316,11 +316,8 @@ mod tests {
         app.add_plugins((MinimalPlugins, StatesPlugin))
             .insert_state(GameState::PreGameLoading)
             .insert_resource(TargetServer {
-                address: None,
-                username: None,
-                session_token: None,
                 state: TargetServerState::FullyReady,
-                connect_token: None,
+                ..default()
             })
             .init_resource::<UnacknowledgedInputs>()
             .init_resource::<PlayerTickInputsBuffer>()

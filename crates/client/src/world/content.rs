@@ -136,10 +136,8 @@ mod tests {
         // a solo client: nothing is installed whatever is received
         world.insert_resource(TargetServer {
             address: Some(LOCAL),
-            username: None,
-            session_token: None,
             state: crate::network::TargetServerState::FullyReady,
-            connect_token: None,
+            ..default()
         });
         world.insert_resource(LocalServerAddress(LOCAL));
         world.insert_resource(LocalServerHandle(Some(std::thread::spawn(|| Ok(())))));

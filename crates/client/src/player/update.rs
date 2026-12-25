@@ -853,11 +853,9 @@ mod tests {
             .insert_resource(Inventory::new())
             .insert_resource(UnacknowledgedInputs(vec![input(10), input(20)]))
             .insert_resource(TargetServer {
-                address: None,
-                username: None,
                 session_token: Some(PLAYER_ID),
                 state: TargetServerState::FullyReady,
-                connect_token: None,
+                ..default()
             })
             .add_message::<crate::world::BlockChanged>()
             .add_systems(Update, update_players_system);
@@ -2388,11 +2386,9 @@ mod tests {
                 })
                 .insert_resource(RenetClient::new(shared::get_shared_renet_config()))
                 .insert_resource(TargetServer {
-                    address: None,
-                    username: None,
                     session_token: Some(PLAYER_ID),
                     state: TargetServerState::FullyReady,
-                    connect_token: None,
+                    ..default()
                 })
                 .add_systems(PreUpdate, (pre_input_update_system, scripted_clock).chain())
                 // the keys of a frame without a step are for the next one
