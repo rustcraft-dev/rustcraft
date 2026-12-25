@@ -649,7 +649,6 @@ fn create_the_world(
     drafts: Query<&NewWorldDraft>,
     texts: Query<&EditableText>,
     paths: Res<GameFolderPaths>,
-    assets: Res<AssetServer>,
     (backstage, state): (Option<Res<Backstage>>, Res<State<GameState>>),
     mut selected: ResMut<SelectedWorld>,
     mut game: ResMut<NextState<GameState>>,
@@ -663,12 +662,7 @@ fn create_the_world(
         commands
             .entity(input)
             .insert((FieldError(Some(message.to_string())), followed));
-        show_toast(
-            commands,
-            tr(message),
-            ToastKind::Error,
-            assets.load(FONT_PATH),
-        );
+        show_toast(commands, tr(message), ToastKind::Error);
     };
     let typed = value_of(&texts, draft.name);
     let name = match check_world_name(&typed, &draft.others) {

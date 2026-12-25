@@ -670,12 +670,7 @@ fn take_answers(
     let hub = file.hub.clone();
     let say = |commands: &mut Commands, error: &HubError| {
         warn!("The hub refused or did not answer: {error}");
-        show_toast(
-            commands,
-            &hub_message(error, &hub),
-            ToastKind::Error,
-            font.clone(),
-        );
+        show_toast(commands, &hub_message(error, &hub), ToastKind::Error);
     };
     let reselect = selected.single().ok().map(|card| card.0);
     for answer in answers {
@@ -714,7 +709,7 @@ fn take_answers(
                 }
             },
             Answer::Created { result, form } => {
-                hosted_dialogs::created(&mut commands, form, &result, &hub, &font);
+                hosted_dialogs::created(&mut commands, form, &result, &hub);
                 if let Ok(realm) = result {
                     list_worlds(&mut calls, file, Some(realm.id));
                 }
@@ -727,7 +722,7 @@ fn take_answers(
             } => match result {
                 Ok(()) => {
                     if !done.is_empty() {
-                        show_toast(&mut commands, &done, ToastKind::Info, font.clone());
+                        show_toast(&mut commands, &done, ToastKind::Info);
                     }
                     if let Some(field) = field {
                         hosted_dialogs::clear_field(&mut commands, field);

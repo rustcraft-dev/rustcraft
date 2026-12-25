@@ -361,7 +361,6 @@ pub(super) fn created(
     form: Entity,
     result: &Result<Realm, HubError>,
     hub: &str,
-    font: &Handle<Font>,
 ) {
     match result {
         Ok(realm) => {
@@ -376,7 +375,6 @@ pub(super) fn created(
                 commands,
                 &trf("hosted.created", &[("name", &realm.name)]),
                 ToastKind::Info,
-                font.clone(),
             );
         }
         Err(error) => {

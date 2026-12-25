@@ -471,11 +471,11 @@ fn tell(notice: &Notice, teller: &mut Teller, commands: &mut Commands) {
         ),
         Notice::Accepted(name) => {
             let text = trf("friends.notice.accepted", &[("name", name)]);
-            show_toast(commands, &text, ToastKind::Info, font.clone());
+            show_toast(commands, &text, ToastKind::Info);
         }
         Notice::Online { name, .. } => {
             let text = trf("friends.notice.online", &[("name", name)]);
-            show_toast(commands, &text, ToastKind::Info, font.clone());
+            show_toast(commands, &text, ToastKind::Info);
         }
         Notice::Invite(invite) => {
             let name = &invite.from.name;

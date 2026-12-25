@@ -33,7 +33,6 @@ use crate::network::session::{end_session, SessionOrigin};
 use crate::network::status::{InFlight, StatusProbe};
 use crate::network::{LocalServerAddress, TargetServer};
 use crate::state::GameState;
-use crate::ui::assets::load_font;
 use crate::ui::menus::account::end_revoked_session;
 use crate::ui::menus::MenuState;
 use crate::ui::widgets::toast::{show_toast, ToastKind};
@@ -149,17 +148,15 @@ fn start_join(
     join: On<JoinFriend>,
     account: Res<Account>,
     under_way: Option<Res<FriendJoin>>,
-    assets: Res<AssetServer>,
     mut commands: Commands,
 ) {
-    let font = load_font(&assets);
     let Account::LoggedIn(file) = &*account else {
-        show_toast(&mut commands, tr("friends.log_in"), ToastKind::Info, font);
+        show_toast(&mut commands, tr("friends.log_in"), ToastKind::Info);
         return;
     };
     if let Some(under_way) = under_way {
         let text = trf("friends.join.already", &[("name", &under_way.name)]);
-        show_toast(&mut commands, &text, ToastKind::Info, font);
+        show_toast(&mut commands, &text, ToastKind::Info);
         return;
     }
     let (client, hub, session, friend) = (
@@ -173,7 +170,6 @@ fn start_join(
         &mut commands,
         &trf("friends.join.asking", &[("name", &join.name)]),
         ToastKind::Info,
-        font,
     );
     let lost = || Refusal {
         message: tr("friends.failed").to_string(),
@@ -273,7 +269,6 @@ fn finish_join(
     state: Res<State<GameState>>,
     origin: Option<Res<SessionOrigin>>,
     mut friends: ResMut<Friends>,
-    assets: Res<AssetServer>,
     mut commands: Commands,
 ) {
     let answer = match join.answer.take() {
@@ -297,7 +292,6 @@ fn finish_join(
             return;
         }
     }
-    let font = load_font(&assets);
     let name = join.name.clone();
     let ready = match answer {
         Ok(ready) => ready,
@@ -307,7 +301,7 @@ fn finish_join(
                 end_revoked_session(&mut commands, join.account);
                 return;
             }
-            show_toast(&mut commands, &refusal.message, ToastKind::Error, font);
+            show_toast(&mut commands, &refusal.message, ToastKind::Error);
             // the friend may have moved: the screen shows where
             friends.refresh();
             return;
@@ -317,12 +311,12 @@ fn finish_join(
         // the hub still sees the player on the network, which it has left: nothing would come
         if *state.get() == GameState::Menu {
             warn!("The hub would move {name}'s friend, who is in the menus: try again");
-            show_toast(&mut commands, tr("friends.failed"), ToastKind::Error, font);
+            show_toast(&mut commands, tr("friends.failed"), ToastKind::Error);
             friends.refresh();
             return;
         }
         let text = trf("friends.join.moving", &[("name", &name)]);
-        show_toast(&mut commands, &text, ToastKind::Info, font);
+        show_toast(&mut commands, &text, ToastKind::Info);
         return;
     }
     match state.get() {
@@ -348,7 +342,7 @@ fn finish_join(
         GameState::PreGameLoading => {
             info!("A world is loading, not joining the friend {name}");
             let text = trf("friends.join.busy", &[("name", &name)]);
-            show_toast(&mut commands, &text, ToastKind::Info, font);
+            show_toast(&mut commands, &text, ToastKind::Info);
         }
     }
 }
@@ -407,12 +401,10 @@ fn invite(
     server: Option<Res<LocalServerAddress>>,
     mut pending: ResMut<PendingInvites>,
     mut calls: ResMut<FriendCalls>,
-    assets: Res<AssetServer>,
     mut commands: Commands,
 ) {
     let Account::LoggedIn(file) = &*account else {
-        let font = load_font(&assets);
-        show_toast(&mut commands, tr("friends.log_in"), ToastKind::Info, font);
+        show_toast(&mut commands, tr("friends.log_in"), ToastKind::Info);
         return;
     };
     let solo = *state.get() == GameState::Game

@@ -23,7 +23,6 @@ use crate::network::CachedChatConversation;
 use crate::player::skin::ChosenSkin;
 use crate::portal::shot::ShotFired;
 use crate::state::{GameState, PlayerNameSupplied};
-use crate::ui::assets::load_font;
 use crate::ui::hud::chat_completion::{ModCommands, ServerNames};
 use crate::ui::widgets::toast::{show_toast, ToastKind};
 use crate::world::lightning::Strike;
@@ -206,17 +205,8 @@ fn world_noises(
 #[derive(Resource)]
 pub struct UnknownBiomesWarning(pub String);
 
-fn show_unknown_biomes_warning(
-    mut commands: Commands,
-    warning: Res<UnknownBiomesWarning>,
-    assets: Res<AssetServer>,
-) {
-    show_toast(
-        &mut commands,
-        &warning.0,
-        ToastKind::Error,
-        load_font(&assets),
-    );
+fn show_unknown_biomes_warning(mut commands: Commands, warning: Res<UnknownBiomesWarning>) {
+    show_toast(&mut commands, &warning.0, ToastKind::Error);
     commands.remove_resource::<UnknownBiomesWarning>();
 }
 

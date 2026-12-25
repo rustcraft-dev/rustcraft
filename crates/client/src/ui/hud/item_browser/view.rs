@@ -1220,7 +1220,6 @@ pub fn bookmark_key(
     inventory_root: Query<&Visibility, With<InventoryRoot>>,
     slot: KeyedSlot,
     paths: Res<GameFolderPaths>,
-    asset_server: Res<AssetServer>,
     mut bookmarks: ResMut<Bookmarks>,
     mut commands: Commands,
 ) {
@@ -1241,7 +1240,6 @@ pub fn bookmark_key(
         &mut commands,
         &bookmark_message(item, added),
         ToastKind::Info,
-        crate::ui::assets::load_font(&asset_server),
     );
 }
 

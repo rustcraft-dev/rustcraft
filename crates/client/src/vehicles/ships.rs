@@ -23,7 +23,6 @@ use crate::network::buffered_client::CurrentFrameInputs;
 use crate::network::{IncomingFeatureMessage, SendGameMessageExtension};
 use crate::player::CurrentPlayerMarker;
 use crate::state::{GameSet, GameState, KeyMap};
-use crate::ui::assets::FONT_PATH;
 use crate::ui::hud::UIMode;
 use crate::ui::menus::gantry::GantryScreen;
 use crate::ui::menus::link::LinkScreen;
@@ -86,7 +85,6 @@ fn press_keys(
     world: Res<ClientWorldMap>,
     frame_inputs: Res<CurrentFrameInputs>,
     player: Query<&Player, With<CurrentPlayerMarker>>,
-    assets: Res<AssetServer>,
     (mut mirror, mut link): (ResMut<Mirror>, ResMut<LinkScreen>),
     mut client: Option<ResMut<RenetClient>>,
 ) {
@@ -116,12 +114,7 @@ fn press_keys(
         } else {
             "hud.mirror.off"
         };
-        show_toast(
-            &mut commands,
-            tr(said),
-            ToastKind::Info,
-            assets.load(FONT_PATH),
-        );
+        show_toast(&mut commands, tr(said), ToastKind::Info);
     }
 }
 
@@ -129,7 +122,6 @@ fn press_keys(
 fn receive(
     mut commands: Commands,
     mut news: MessageReader<IncomingFeatureMessage>,
-    assets: Res<AssetServer>,
     (mut gantry, mut link): (ResMut<GantryScreen>, ResMut<LinkScreen>),
     mut sounds: MessageWriter<PlayNamedSound>,
 ) {
@@ -144,7 +136,7 @@ fn receive(
                     Staged::Dropped => ("hud.stage.dropped", ToastKind::Info),
                     Staged::Nothing => ("hud.stage.nothing", ToastKind::Error),
                 };
-                show_toast(&mut commands, tr(said), kind, assets.load(FONT_PATH));
+                show_toast(&mut commands, tr(said), kind);
                 if staged == Staged::Dropped {
                     sounds.write(PlayNamedSound {
                         name: DROP_SOUND.to_string(),
@@ -161,12 +153,7 @@ fn receive(
                 } else {
                     ("hud.undocked", "vehicle/anchor_lift")
                 };
-                show_toast(
-                    &mut commands,
-                    tr(said),
-                    ToastKind::Info,
-                    assets.load(FONT_PATH),
-                );
+                show_toast(&mut commands, tr(said), ToastKind::Info);
                 sounds.write(PlayNamedSound {
                     name: sound.to_string(),
                     at: None,
@@ -176,12 +163,7 @@ fn receive(
             }
             Ok(ShipMsg::NoRoom) => {
                 let said = tr("gantry.no_room");
-                show_toast(
-                    &mut commands,
-                    said,
-                    ToastKind::Error,
-                    assets.load(FONT_PATH),
-                );
+                show_toast(&mut commands, said, ToastKind::Error);
             }
             Ok(ShipMsg::Work { at, work }) => gantry.told(at, work),
             Ok(ShipMsg::Link(view)) => link.told(view),
@@ -191,7 +173,7 @@ fn receive(
                 } else {
                     ToastKind::Info
                 };
-                show_toast(&mut commands, tr(note.key()), kind, assets.load(FONT_PATH));
+                show_toast(&mut commands, tr(note.key()), kind);
             }
             Ok(other) => debug!("ship message not handled: {other:?}"),
             Err(err) => debug!("{err}"),

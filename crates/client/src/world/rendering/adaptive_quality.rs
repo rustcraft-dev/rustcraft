@@ -52,7 +52,6 @@ use shared::{GameFolderPaths, MIN_RENDER_DISTANCE};
 use crate::i18n::trf;
 use crate::perf_report::timing;
 use crate::state::GameState;
-use crate::ui::assets::FONT_PATH;
 use crate::ui::hud::UIMode;
 use crate::ui::widgets::toast::{show_toast, ToastKind};
 use crate::world::clouds::mesh::CloudStyle;
@@ -1078,7 +1077,6 @@ pub fn adapt_quality_system(
 fn tell_the_player_system(
     ceiling: Res<VideoCeiling>,
     adaptive: Res<AdaptiveQuality>,
-    assets: Option<Res<AssetServer>>,
     mut told: Local<Vec<Limit>>,
     mut commands: Commands,
 ) {
@@ -1092,9 +1090,8 @@ fn tell_the_player_system(
         return;
     }
     told.push(limit);
-    let font = assets.map_or_else(Handle::default, |assets| assets.load(FONT_PATH));
     let text = trf(limit.toast_key(), &[("fps", &fps)]);
-    show_toast(&mut commands, &text, ToastKind::Info, font);
+    show_toast(&mut commands, &text, ToastKind::Info);
 }
 
 /// Draws the ceiling lowered by the steps of the controller: writes into `GraphicsSettings`,

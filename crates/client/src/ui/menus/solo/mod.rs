@@ -231,7 +231,6 @@ fn tell_cloud_done(
     done: On<CloudDone>,
     lists: Query<(), With<WorldList>>,
     selected: Query<&WorldCard, With<Selected>>,
-    assets: Res<AssetServer>,
     mut commands: Commands,
 ) {
     if let Some(message) = done.message {
@@ -240,7 +239,7 @@ fn tell_cloud_done(
         } else {
             ToastKind::Info
         };
-        show_toast(&mut commands, tr(message), kind, assets.load(FONT_PATH));
+        show_toast(&mut commands, tr(message), kind);
     }
     if lists.is_empty() {
         return;

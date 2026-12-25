@@ -208,7 +208,6 @@ fn decode(jpeg: &[u8]) -> Result<Picture, String> {
 pub fn receive_news(
     mut news: MessageReader<IncomingFeatureMessage>,
     time: Res<Time<Real>>,
-    asset_server: Res<AssetServer>,
     mut prints: ResMut<Prints>,
     mut darkroom: ResMut<Darkroom>,
     mut viewfinder: ResMut<Viewfinder>,
@@ -255,12 +254,7 @@ pub fn receive_news(
                 if viewfinder.raised() {
                     viewfinder.tell(words.to_string(), time.elapsed_secs());
                 } else {
-                    show_toast(
-                        &mut commands,
-                        words,
-                        ToastKind::Error,
-                        load_font(&asset_server),
-                    );
+                    show_toast(&mut commands, words, ToastKind::Error);
                 }
             }
         }

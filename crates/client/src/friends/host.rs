@@ -7,7 +7,6 @@ use crate::account::Account;
 use crate::i18n::tr;
 use crate::network::friends::{close_to_friends, open_to_friends, FriendsHosting};
 use crate::network::{LocalServerAddress, LocalSoloHost};
-use crate::ui::assets::FONT_PATH;
 use crate::ui::widgets::toast::{show_toast, ToastKind};
 
 /// What a control of the world open to friends asks for.
@@ -37,12 +36,9 @@ impl HostingControls<'_> {
 
     /// Opens the world to friends with the account, or closes it; copies its code. A player
     /// without an account is told to log in, and a copy says whether it was made.
-    pub fn act(&mut self, action: HostingAction, commands: &mut Commands, assets: &AssetServer) {
+    pub fn act(&mut self, action: HostingAction, commands: &mut Commands) {
         let Some(friends) = self.friends.as_deref_mut() else {
             return;
-        };
-        let toast = |commands: &mut Commands, text: &str, kind| {
-            show_toast(commands, text, kind, assets.load(FONT_PATH));
         };
         match (action, &*friends) {
             (HostingAction::Toggle, FriendsHosting::Closed) => {
@@ -51,7 +47,9 @@ impl HostingControls<'_> {
                         open_to_friends(friends, file, server.0);
                     }
                     (Some(Account::LoggedIn(_)), None) => {}
-                    _ => toast(commands, tr("friends.log_in"), ToastKind::Info),
+                    _ => {
+                        show_toast(commands, tr("friends.log_in"), ToastKind::Info);
+                    }
                 }
             }
             (HostingAction::Toggle, FriendsHosting::Open { .. }) => {
@@ -60,9 +58,9 @@ impl HostingControls<'_> {
             (HostingAction::CopyCode, FriendsHosting::Open { code, .. }) => {
                 let copied = crate::platform::copy(self.clipboard.as_deref_mut(), code);
                 if copied {
-                    toast(commands, tr("friends.copied"), ToastKind::Info);
+                    show_toast(commands, tr("friends.copied"), ToastKind::Info);
                 } else {
-                    toast(commands, tr("friends.copy_failed"), ToastKind::Error);
+                    show_toast(commands, tr("friends.copy_failed"), ToastKind::Error);
                 }
             }
             _ => {}

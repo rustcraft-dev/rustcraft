@@ -18,7 +18,7 @@ use crate::network::friends::{
 use crate::network::status::InFlight;
 use crate::network::TargetServer;
 use crate::state::GameState;
-use crate::ui::assets::{load_font, FONT_PATH};
+use crate::ui::assets::FONT_PATH;
 use crate::ui::theme;
 use crate::ui::widgets::button::ButtonVariant;
 use crate::ui::widgets::dialog::{
@@ -129,7 +129,6 @@ fn join_code_on_submit(
     texts: Query<&EditableText>,
     account: Option<Res<Account>>,
     mut next_dialog: ResMut<NextDialog>,
-    assets: Res<AssetServer>,
     mut commands: Commands,
 ) {
     let root = submit.entity;
@@ -141,12 +140,7 @@ fn join_code_on_submit(
     };
     let Some(Account::LoggedIn(file)) = account.as_deref() else {
         close_dialog(&mut commands, root, false);
-        show_toast(
-            &mut commands,
-            tr("friends.log_in"),
-            ToastKind::Info,
-            load_font(&assets),
-        );
+        show_toast(&mut commands, tr("friends.log_in"), ToastKind::Info);
         next_dialog.0 = Some(Screen::Account);
         return;
     };

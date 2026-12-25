@@ -23,7 +23,6 @@ use crate::network::session::{end_session, SessionEnd, SessionOrigin};
 use crate::network::CachedChatConversation;
 use crate::network::TargetServer;
 use crate::state::GameState;
-use crate::ui::assets::FONT_PATH;
 use crate::ui::menus::multi::join_server;
 use crate::ui::menus::servers::ServerItem;
 use crate::ui::menus::solo::SelectedWorld;
@@ -420,7 +419,6 @@ pub fn reload_toast(game: &str, line: &FullChatMessage) -> Option<(String, Toast
 pub fn toast_reloads(
     bench: Res<BenchSession>,
     conversation: Res<CachedChatConversation>,
-    assets: Res<AssetServer>,
     mut commands: Commands,
 ) {
     for entry in &conversation.unread {
@@ -428,7 +426,7 @@ pub fn toast_reloads(
             continue;
         };
         if let Some((text, kind)) = reload_toast(&bench.game, line) {
-            show_toast(&mut commands, &text, kind, assets.load(FONT_PATH));
+            show_toast(&mut commands, &text, kind);
         }
     }
 }
@@ -459,7 +457,6 @@ pub struct StatusSeen {
 pub fn toast_failed_builds(
     bench: Res<BenchSession>,
     paths: Res<GameFolderPaths>,
-    assets: Res<AssetServer>,
     mut seen: Local<StatusSeen>,
     mut commands: Commands,
 ) {
@@ -490,12 +487,7 @@ pub fn toast_failed_builds(
         "bench.build_failed",
         &[("game", &game_name(&bench.game)), ("error", &error)],
     );
-    show_toast(
-        &mut commands,
-        &text,
-        ToastKind::Error,
-        assets.load(FONT_PATH),
-    );
+    show_toast(&mut commands, &text, ToastKind::Error);
 }
 
 /// Forgets the session of the bench once the menus are back at the main menu.

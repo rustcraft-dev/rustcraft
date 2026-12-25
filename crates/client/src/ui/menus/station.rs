@@ -375,11 +375,7 @@ fn found_on_submit(
 }
 
 /// What the server answers: the station founded, or why not.
-fn receive(
-    mut commands: Commands,
-    mut news: MessageReader<IncomingFeatureMessage>,
-    assets: Res<AssetServer>,
-) {
+fn receive(mut commands: Commands, mut news: MessageReader<IncomingFeatureMessage>) {
     for IncomingFeatureMessage(msg) in news.read() {
         if msg.feature != STATION_FEATURE {
             continue;
@@ -408,7 +404,7 @@ fn receive(
                 continue;
             }
         };
-        show_toast(&mut commands, &said, kind, assets.load(FONT_PATH));
+        show_toast(&mut commands, &said, kind);
     }
 }
 

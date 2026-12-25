@@ -167,7 +167,6 @@ fn watch_a_replay(
     activate: On<Activate>,
     buttons: Query<&ReplayFileButton>,
     paths: Res<GameFolderPaths>,
-    assets: Res<AssetServer>,
     mut selected: ResMut<SelectedWorld>,
     mut game: ResMut<NextState<GameState>>,
     mut menu: ResMut<NextState<MenuState>>,
@@ -192,11 +191,6 @@ fn watch_a_replay(
     });
     if let Err(why) = opened {
         warn!("Could not watch the replay {}: {why}", path.display());
-        show_toast(
-            &mut commands,
-            tr("replays.cannot_watch"),
-            ToastKind::Error,
-            assets.load(FONT_PATH),
-        );
+        show_toast(&mut commands, tr("replays.cannot_watch"), ToastKind::Error);
     }
 }

@@ -211,10 +211,10 @@ fn use_wand(
             spawn_wheel(&mut commands, &assets);
         } else if wand.selection != had {
             let words = tr("claude.wand.selected");
-            show_toast(&mut commands, words, ToastKind::Info, load_font(&assets));
+            show_toast(&mut commands, words, ToastKind::Info);
         } else if wand.first.is_some() && button == MouseButton::Left {
             let words = tr("claude.wand.first");
-            show_toast(&mut commands, words, ToastKind::Info, load_font(&assets));
+            show_toast(&mut commands, words, ToastKind::Info);
         }
     }
 }

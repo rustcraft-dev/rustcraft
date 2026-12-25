@@ -13,7 +13,6 @@ use shared::players::Player;
 use crate::i18n::{accessory_move, trf};
 use crate::player::CurrentPlayerMarker;
 use crate::state::KeyMap;
-use crate::ui::assets::load_font;
 use crate::ui::hud::action_bar::ModActionBar;
 use crate::ui::hud::inventory::{item_name, MoveKeys};
 use crate::ui::widgets::toast::{show_toast, ToastKind};
@@ -60,7 +59,6 @@ pub fn tell_new_moves(
     player: Query<(Entity, &Player), With<CurrentPlayerMarker>>,
     mut known: Local<Option<(Entity, KnownMoves)>>,
     key_map: Option<Res<KeyMap>>,
-    assets: Res<AssetServer>,
     mut commands: Commands,
 ) {
     let Ok((entity, player)) = player.single() else {
@@ -80,7 +78,7 @@ pub fn tell_new_moves(
     let keys = MoveKeys::of(key_map.as_deref());
     for granted in new {
         let text = new_move_text(granted, keys.of_move(granted));
-        show_toast(&mut commands, &text, ToastKind::Info, load_font(&assets));
+        show_toast(&mut commands, &text, ToastKind::Info);
     }
 }
 
@@ -90,7 +88,6 @@ pub fn tell_buckles(
     mut used: MessageReader<BuckleUsed>,
     player: Query<&Player, With<CurrentPlayerMarker>>,
     mut action_bar: ResMut<ModActionBar>,
-    assets: Res<AssetServer>,
     mut commands: Commands,
 ) {
     for BuckleUsed(used) in used.read() {
@@ -101,7 +98,7 @@ pub fn tell_buckles(
                 };
                 let opened = player.inventory.open_passives(false);
                 let text = trf("buckle.opened", &[("n", &opened)]);
-                show_toast(&mut commands, &text, ToastKind::Info, load_font(&assets));
+                show_toast(&mut commands, &text, ToastKind::Info);
             }
             BuckleUse::AlreadyUsed(item) => {
                 action_bar.0 = Some(trf("buckle.already_used", &[("item", &item_name(item))]));

@@ -25,7 +25,6 @@ use super::adaptive_quality::{apply_video_quality_system, MIN_ADAPTIVE_RENDER_DI
 use super::render_distance::{granted_render_distance, ServerRenderDistanceLimit};
 use super::VideoCeiling;
 use crate::i18n::{tr, trf};
-use crate::ui::assets::FONT_PATH;
 use crate::ui::menus::worlds::format_size;
 use crate::ui::widgets::toast::{show_toast, ToastKind};
 use crate::world::data::GROUP_WIDTH;
@@ -281,15 +280,13 @@ fn guard_system(
     (ceiling, limit): (Res<VideoCeiling>, Option<Res<ServerRenderDistanceLimit>>),
     mut guard: ResMut<Guard>,
     mut warned: Local<bool>,
-    assets: Res<AssetServer>,
     mut commands: Commands,
 ) {
     if !has_its_own(info.as_deref()) {
         return;
     }
     let mut warn = |text: &str| {
-        let font = assets.load(FONT_PATH);
-        show_toast(&mut commands, text, ToastKind::Warning, font);
+        show_toast(&mut commands, text, ToastKind::Warning);
     };
     let numbers = [format_size(memory.others()), format_size(memory.total)];
     let drawn = world.as_deref().map_or(0, drawn_distance);

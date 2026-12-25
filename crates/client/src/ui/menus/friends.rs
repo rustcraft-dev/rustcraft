@@ -859,16 +859,13 @@ fn build_host_foot(commands: &mut Commands, panel: Entity, font: &Handle<Font>) 
     let switch = commands
         .spawn((switch(label, false), HostSwitch, ChildOf(top)))
         .observe(
-            |change: On<SwitchChange>,
-             mut controls: HostingControls,
-             assets: Res<AssetServer>,
-             mut commands: Commands| {
+            |change: On<SwitchChange>, mut controls: HostingControls, mut commands: Commands| {
                 let open = controls
                     .hosting()
                     .is_some_and(|hosting| !matches!(hosting, FriendsHosting::Closed));
                 // the switch follows the world (`show_hosting`): while it opens, it stays on
                 if change.value != open {
-                    controls.act(HostingAction::Toggle, &mut commands, &assets);
+                    controls.act(HostingAction::Toggle, &mut commands);
                 }
             },
         )
@@ -906,11 +903,8 @@ fn build_host_foot(commands: &mut Commands, panel: Entity, font: &Handle<Font>) 
         CopyCodeButton,
         ChildOf(status),
         observe(
-            |_: On<Activate>,
-             mut controls: HostingControls,
-             assets: Res<AssetServer>,
-             mut commands: Commands| {
-                controls.act(HostingAction::CopyCode, &mut commands, &assets);
+            |_: On<Activate>, mut controls: HostingControls, mut commands: Commands| {
+                controls.act(HostingAction::CopyCode, &mut commands);
             },
         ),
     ));

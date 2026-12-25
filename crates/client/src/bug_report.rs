@@ -21,7 +21,6 @@ use crate::player::CurrentPlayerMarker;
 use crate::replay::file::{write_to, SavedReplay, EXTENSION};
 use crate::replay::Replays;
 use crate::state::{GameSet, GameState, KeyMap};
-use crate::ui::assets::FONT_PATH;
 use crate::ui::hud::UIMode;
 use crate::ui::widgets::toast::{show_toast, ToastKind};
 use crate::world::ClientWorldMap;
@@ -61,7 +60,6 @@ fn keep_the_film(
     replays: Res<Replays>,
     map: Res<ClientWorldMap>,
     player: Query<&Player, With<CurrentPlayerMarker>>,
-    assets: Res<AssetServer>,
     mut commands: Commands,
 ) {
     for IncomingFeatureMessage(message) in news.read() {
@@ -97,7 +95,7 @@ fn keep_the_film(
             ),
             Err(err) => (trf("bug.failed", &[("error", &err)]), ToastKind::Error),
         };
-        show_toast(&mut commands, &text, kind, assets.load(FONT_PATH));
+        show_toast(&mut commands, &text, kind);
         let Some(film) = film else {
             continue;
         };

@@ -200,7 +200,6 @@ fn open_game(
     buttons: Query<&BenchGameButton>,
     paths: Res<GameFolderPaths>,
     building: Option<Res<BenchBuild>>,
-    assets: Res<AssetServer>,
     mut selected: ResMut<SelectedWorld>,
     mut state: ResMut<NextState<GameState>>,
     mut menu: ResMut<NextState<MenuState>>,
@@ -216,7 +215,6 @@ fn open_game(
         start_bench(game, &mut selected, &mut commands, &mut state, &mut menu);
         return;
     }
-    let font = assets.load(FONT_PATH);
     let name = game_name(game);
     match start_build(&paths.assets_folder_path, game) {
         Some(build) => {
@@ -224,7 +222,6 @@ fn open_game(
                 &mut commands,
                 &trf("bench.building", &[("game", &name)]),
                 ToastKind::Info,
-                font,
             );
             commands.insert_resource(BenchBuild {
                 game: game.clone(),
@@ -236,7 +233,6 @@ fn open_game(
                 &mut commands,
                 &trf("bench.cannot_build", &[("game", &name)]),
                 ToastKind::Error,
-                font,
             );
         }
     }
@@ -270,7 +266,6 @@ fn start_build(assets: &Path, game: &str) -> Option<JoinHandle<bool>> {
 /// Opens the game once its build went through; tells that it failed otherwise.
 fn finish_build(
     mut build: ResMut<BenchBuild>,
-    assets: Res<AssetServer>,
     mut selected: ResMut<SelectedWorld>,
     mut state: ResMut<NextState<GameState>>,
     mut menu: ResMut<NextState<MenuState>>,
@@ -300,7 +295,6 @@ fn finish_build(
                 &[("game", &game_name(&build.game))],
             ),
             ToastKind::Error,
-            assets.load(FONT_PATH),
         );
     }
 }

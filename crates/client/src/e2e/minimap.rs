@@ -82,13 +82,9 @@ fn the_minimap_draws_the_world_top_right_and_its_key_opens_the_world_map() {
     h.frames(2);
     let counter = h.rect_of(&L::marker::<FpsCounter>());
     assert!(counter.min.y > map.max.y, "{counter:?} under {map:?}");
-    let font = h
-        .world()
-        .resource::<AssetServer>()
-        .load(crate::ui::assets::FONT_PATH);
     h.world_mut()
-        .run_system_once(move |mut commands: Commands| {
-            show_toast(&mut commands, "World saved", ToastKind::Info, font.clone());
+        .run_system_once(|mut commands: Commands| {
+            show_toast(&mut commands, "World saved", ToastKind::Info);
         })
         .unwrap();
     h.frames(3);

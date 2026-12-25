@@ -51,7 +51,6 @@ use crate::input::keyboard::is_action_just_pressed;
 use crate::network::{IncomingFeatureMessage, SendGameMessageExtension};
 use crate::player::CurrentPlayerMarker;
 use crate::state::{GameSet, GameState, KeyMap};
-use crate::ui::assets::load_font;
 use crate::ui::hud::hotbar::{select_hotbar_slot_with_wheel, Hotbar};
 use crate::ui::hud::UIMode;
 use crate::ui::menus::settings::controls::key_label;
@@ -241,7 +240,6 @@ fn receive_news(
     mut incoming: MessageReader<IncomingFeatureMessage>,
     mut architect: ResMut<Architect>,
     paths: Res<GameFolderPaths>,
-    assets: Res<AssetServer>,
     mut commands: Commands,
 ) {
     for IncomingFeatureMessage(msg) in incoming.read() {
@@ -298,7 +296,7 @@ fn receive_news(
                         ToastKind::Error,
                     ),
                 };
-                show_toast(&mut commands, &told.0, told.1, load_font(&assets));
+                show_toast(&mut commands, &told.0, told.1);
                 None
             }
             EditNews::BlueprintLoaded {
@@ -310,7 +308,7 @@ fn receive_news(
                 architect.drawing = None;
                 architect.mode = Mode::Paste { turns: 0 };
                 let words = trf("world_edit.blueprints.loaded", &[("name", &name)]);
-                show_toast(&mut commands, &words, ToastKind::Info, load_font(&assets));
+                show_toast(&mut commands, &words, ToastKind::Info);
                 (!missing.is_empty()).then(|| {
                     let words = trf(
                         "world_edit.blueprints.missing",
@@ -323,7 +321,7 @@ fn receive_news(
         };
         // An order of the chat is answered in the chat
         if let Some((words, kind)) = told.filter(|_| architect.on) {
-            show_toast(&mut commands, &words, kind, load_font(&assets));
+            show_toast(&mut commands, &words, kind);
         }
     }
 }
@@ -366,7 +364,6 @@ fn toggle(
     (keys, key_map, ui_mode): (Res<ButtonInput<KeyCode>>, Res<KeyMap>, Res<UIMode>),
     player: Query<&Player, With<CurrentPlayerMarker>>,
     mut architect: ResMut<Architect>,
-    assets: Res<AssetServer>,
     mut commands: Commands,
 ) {
     let creative = player
@@ -393,7 +390,7 @@ fn toggle(
     };
     match refusal {
         Some(key) => {
-            show_toast(&mut commands, tr(key), ToastKind::Error, load_font(&assets));
+            show_toast(&mut commands, tr(key), ToastKind::Error);
         }
         None => architect.on = true,
     }
@@ -434,7 +431,6 @@ fn act(
     camera: Query<&Transform, (With<CameraController>, Without<CurrentPlayerMarker>)>,
     (inventory, hotbar): (Res<Inventory>, Query<&Hotbar>),
     mut client: Option<ResMut<RenetClient>>,
-    assets: Res<AssetServer>,
     mut commands: Commands,
 ) {
     let architect = &mut *architect;
@@ -526,7 +522,7 @@ fn act(
         told.extend(letter_order(architect, letter, hand, aimed, &mut orders));
     }
     for key in told {
-        show_toast(&mut commands, tr(key), ToastKind::Error, load_font(&assets));
+        show_toast(&mut commands, tr(key), ToastKind::Error);
     }
     for order in orders {
         match (order.encode(), client.as_deref_mut()) {

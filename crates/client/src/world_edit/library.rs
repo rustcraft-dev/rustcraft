@@ -29,7 +29,7 @@ use crate::i18n::{tr, trf};
 use crate::network::SendGameMessageExtension;
 use crate::state::GameState;
 use crate::storage;
-use crate::ui::assets::{load_font, FONT_PATH};
+use crate::ui::assets::FONT_PATH;
 use crate::ui::hud::UiDialog;
 use crate::ui::theme;
 use crate::ui::widgets::button::{button, ButtonVariant};
@@ -332,10 +332,7 @@ fn spawn_list(
                 ChildOf(row),
             ))
             .observe(
-                move |_: On<Activate>,
-                      mut outbox: ResMut<Outbox>,
-                      assets: Res<AssetServer>,
-                      mut commands: Commands| {
+                move |_: On<Activate>, mut outbox: ResMut<Outbox>, mut commands: Commands| {
                     let told = match read(&at, &name) {
                         Ok(text) if text.len() > MAX_BLUEPRINT_BYTES => {
                             Some(trf("world_edit.blueprints.too_large", &[("name", &name)]))
@@ -350,7 +347,7 @@ fn spawn_list(
                         )),
                     };
                     if let Some(words) = told {
-                        show_toast(&mut commands, &words, ToastKind::Error, load_font(&assets));
+                        show_toast(&mut commands, &words, ToastKind::Error);
                     }
                     dismiss_dialog(&mut commands, root);
                 },
@@ -407,7 +404,6 @@ fn ask_to_delete(
         .observe(
             move |closed: On<DialogClosed>,
                   mut libraries: Query<&mut Library>,
-                  assets: Res<AssetServer>,
                   mut commands: Commands| {
                 if closed.action != Some(1) {
                     return;
@@ -426,7 +422,7 @@ fn ask_to_delete(
                             "world_edit.blueprints.not_deleted",
                             &[("name", &name), ("error", &error)],
                         );
-                        show_toast(&mut commands, &words, ToastKind::Error, load_font(&assets));
+                        show_toast(&mut commands, &words, ToastKind::Error);
                     }
                 }
             },

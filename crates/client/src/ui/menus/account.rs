@@ -759,7 +759,6 @@ fn poll_call(
     mut renewal: ResMut<Renewal>,
     mut forms: Query<&mut AccountForm>,
     paths: Res<GameFolderPaths>,
-    assets: Res<AssetServer>,
     mut next: ResMut<NextDialog>,
     mut commands: Commands,
 ) {
@@ -780,7 +779,6 @@ fn poll_call(
     let Pending {
         form, kind, hub, ..
     } = call.0.take().expect("a call was pending");
-    let font: Handle<Font> = assets.load(FONT_PATH);
     let open = forms.contains(form);
     if let Ok(mut form) = forms.get_mut(form) {
         form.busy = false;
@@ -801,7 +799,7 @@ fn poll_call(
                     }
                 }
                 Failure::Field(_, message) | Failure::Toast(message) => {
-                    show_toast(&mut commands, &message, ToastKind::Error, font);
+                    show_toast(&mut commands, &message, ToastKind::Error);
                 }
             }
         }
@@ -809,12 +807,7 @@ fn poll_call(
             let file = AccountFile::new(&hub, &answer.account, answer.session);
             if let Err(e) = file.save(&paths.game_folder_path.join(ACCOUNT_PATH)) {
                 error!("Cannot save {ACCOUNT_PATH}: {e}");
-                show_toast(
-                    &mut commands,
-                    tr("account.save_failed"),
-                    ToastKind::Error,
-                    font.clone(),
-                );
+                show_toast(&mut commands, tr("account.save_failed"), ToastKind::Error);
             }
             let name = file.username.clone();
             *account = Account::LoggedIn(file);
@@ -830,7 +823,6 @@ fn poll_call(
                         &mut commands,
                         &trf("account.logged_in", &[("name", &name)]),
                         ToastKind::Info,
-                        font,
                     );
                 }
             }
@@ -901,7 +893,6 @@ fn open_recovery_code(
         .observe(
             move |_: On<Activate>,
                   mut clipboard: Option<ResMut<Clipboard>>,
-                  assets: Res<AssetServer>,
                   mut commands: Commands| {
                 let done = crate::platform::copy(clipboard.as_deref_mut(), &copied);
                 let (message, kind) = if done {
@@ -909,7 +900,7 @@ fn open_recovery_code(
                 } else {
                     (tr("account.copy_failed"), ToastKind::Error)
                 };
-                show_toast(&mut commands, message, kind, assets.load(FONT_PATH));
+                show_toast(&mut commands, message, kind);
             },
         )
         .id();
@@ -1067,7 +1058,6 @@ fn log_out_on_close(
     dialogs: Query<(), With<SignedIn>>,
     mut account: ResMut<Account>,
     paths: Res<GameFolderPaths>,
-    assets: Res<AssetServer>,
     mut commands: Commands,
 ) {
     if closed.action != Some(0) || !dialogs.contains(closed.entity) {
@@ -1087,12 +1077,7 @@ fn log_out_on_close(
         error!("Cannot delete {ACCOUNT_PATH}: {e}");
     }
     *account = Account::LoggedOut;
-    show_toast(
-        &mut commands,
-        tr("account.logged_out"),
-        ToastKind::Info,
-        assets.load(FONT_PATH),
-    );
+    show_toast(&mut commands, tr("account.logged_out"), ToastKind::Info);
 }
 
 /// What the name button of the main menu shows: the name of the player when it has an account
@@ -1200,12 +1185,11 @@ pub(crate) fn end_revoked_session(commands: &mut Commands, id: Uuid) {
             .query_filtered::<Entity, With<SignedIn>>()
             .iter(world)
             .collect();
-        let font = world.resource::<AssetServer>().load(FONT_PATH);
         let mut commands = world.commands();
         for dialog in dialogs {
             dismiss_dialog(&mut commands, dialog);
         }
-        show_toast(&mut commands, tr(SESSION_ENDED), ToastKind::Error, font);
+        show_toast(&mut commands, tr(SESSION_ENDED), ToastKind::Error);
         world.flush();
     });
 }

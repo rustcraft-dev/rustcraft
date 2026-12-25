@@ -27,7 +27,6 @@ use crate::account::hub::{hub_message, HubClient, HubError};
 use crate::account::Account;
 use crate::i18n::{tr, trf};
 use crate::state::GameState;
-use crate::ui::assets::load_font;
 use crate::ui::menus::multi::join_server;
 use crate::ui::menus::servers::ServerItem;
 use crate::ui::menus::MenuState;
@@ -195,7 +194,6 @@ fn watch_friend_link(
     hosting: Res<FriendsHosting>,
     bridge: Option<Res<FriendBridge>>,
     mut link: ResMut<FriendLink>,
-    assets: Res<AssetServer>,
     mut commands: Commands,
 ) {
     let now = match (&*hosting, bridge) {
@@ -208,7 +206,7 @@ fn watch_friend_link(
     }
     if let Some(key) = now.toast_since(&link) {
         info!("Friends' connection: {key}");
-        show_toast(&mut commands, tr(key), ToastKind::Info, load_font(&assets));
+        show_toast(&mut commands, tr(key), ToastKind::Info);
     }
     *link = now;
 }
@@ -317,7 +315,6 @@ fn finish_rejoining(
     mut target: ResMut<TargetServer>,
     mut game: ResMut<NextState<GameState>>,
     mut menu: ResMut<NextState<MenuState>>,
-    assets: Res<AssetServer>,
     mut commands: Commands,
 ) {
     let Some(link) = rejoining.link.take() else {
@@ -338,12 +335,7 @@ fn finish_rejoining(
                 "Cannot join the friend's world of {} again: {message}",
                 rejoining.code
             );
-            show_toast(
-                &mut commands,
-                &message,
-                ToastKind::Error,
-                load_font(&assets),
-            );
+            show_toast(&mut commands, &message, ToastKind::Error);
         }
     }
 }
@@ -474,7 +466,6 @@ fn watch_friends_hosting(
     mut friends: ResMut<FriendsHosting>,
     solo: Option<Res<LocalSoloHost>>,
     account: Option<Res<Account>>,
-    assets: Res<AssetServer>,
     mut commands: Commands,
 ) {
     let opened = match &*friends {
@@ -484,7 +475,7 @@ fn watch_friends_hosting(
                 warn!("The relay ended the world's session with friends: {end:?}");
                 close_to_friends(&mut friends, solo.as_deref(), account.as_deref());
                 let text = tr("friends.closed_by_relay");
-                show_toast(&mut commands, text, ToastKind::Error, load_font(&assets));
+                show_toast(&mut commands, text, ToastKind::Error);
             }
             return;
         }
@@ -503,12 +494,7 @@ fn watch_friends_hosting(
         }
         Err(message) => {
             *friends = FriendsHosting::Closed;
-            show_toast(
-                &mut commands,
-                &message,
-                ToastKind::Error,
-                load_font(&assets),
-            );
+            show_toast(&mut commands, &message, ToastKind::Error);
         }
     }
 }

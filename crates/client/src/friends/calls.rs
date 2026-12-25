@@ -17,7 +17,6 @@ use crate::account::hub::{hub_message, HubClient, HubError};
 use crate::account::Account;
 use crate::i18n::tr;
 use crate::network::status::InFlight;
-use crate::ui::assets::load_font;
 use crate::ui::menus::account::end_revoked_session;
 use crate::ui::widgets::text_field::{set_text, FieldError};
 use crate::ui::widgets::toast::{show_toast, ToastKind};
@@ -97,7 +96,6 @@ pub(super) fn take_friend_calls(
     mut friends: ResMut<Friends>,
     account: Res<Account>,
     mut fields: Query<&mut EditableText>,
-    assets: Res<AssetServer>,
     mut commands: Commands,
 ) {
     if calls.0.is_empty() {
@@ -126,7 +124,7 @@ pub(super) fn take_friend_calls(
             Ok(done) => {
                 friends.refresh();
                 if let Some(text) = done {
-                    show_toast(&mut commands, &text, ToastKind::Info, load_font(&assets));
+                    show_toast(&mut commands, &text, ToastKind::Info);
                 }
                 if let Some(field) = field {
                     if let Ok(mut text) = fields.get_mut(field) {
@@ -149,12 +147,7 @@ pub(super) fn take_friend_calls(
                         field.insert(FieldError(Some(message)));
                     }
                     None => {
-                        show_toast(
-                            &mut commands,
-                            &message,
-                            ToastKind::Error,
-                            load_font(&assets),
-                        );
+                        show_toast(&mut commands, &message, ToastKind::Error);
                     }
                 }
                 // what the screen shows may be what the hub refused for

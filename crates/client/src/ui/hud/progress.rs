@@ -6,7 +6,6 @@ use bevy::prelude::*;
 use shared::players::progress::{Achievement, Progress};
 
 use crate::state::GameState;
-use crate::ui::assets::load_font;
 use crate::ui::widgets::toast::{show_toast, ToastKind};
 
 /// Earned at once beyond this many, the achievements are counted in one toast.
@@ -71,17 +70,12 @@ fn toasts(earned: &[Achievement]) -> Vec<String> {
         .collect()
 }
 
-pub fn show_earned(
-    mut earned: ResMut<JustEarned>,
-    assets: Res<AssetServer>,
-    mut commands: Commands,
-) {
+pub fn show_earned(mut earned: ResMut<JustEarned>, mut commands: Commands) {
     if earned.0.is_empty() {
         return;
     }
     for text in toasts(&std::mem::take(&mut earned.0)) {
-        let font = load_font(&assets);
-        show_toast(&mut commands, &text, ToastKind::Achievement, font);
+        show_toast(&mut commands, &text, ToastKind::Achievement);
     }
 }
 

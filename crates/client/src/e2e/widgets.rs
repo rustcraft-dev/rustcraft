@@ -25,7 +25,7 @@ use super::harness::{Harness, Options, SCREEN, STARTUP};
 use super::helpers::main_menu;
 use super::locator::Locator as L;
 use super::seed::GameFolder;
-use crate::ui::assets::{FONT_PATH, MONO_FONT_PATH};
+use crate::ui::assets::MONO_FONT_PATH;
 use crate::ui::menus::QUIT_TITLE;
 use crate::ui::theme;
 use crate::ui::widgets::button::{button, ButtonVariant};
@@ -1617,14 +1617,11 @@ fn a_list_shows_its_scrollbar_only_while_its_items_overflow() {
     assert!(h.is_visible(&card(2)));
 }
 
-/// Shows a toast in the font of the UI and lays it out.
+/// Shows a toast and lays it out.
 fn toast(h: &mut Harness, text: &'static str, kind: ToastKind) -> Entity {
-    let font = h.world().resource::<AssetServer>().load(FONT_PATH);
     let toast = h
         .world_mut()
-        .run_system_once(move |mut commands: Commands| {
-            show_toast(&mut commands, text, kind, font.clone())
-        })
+        .run_system_once(move |mut commands: Commands| show_toast(&mut commands, text, kind))
         .unwrap();
     h.frames(2);
     toast

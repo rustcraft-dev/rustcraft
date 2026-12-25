@@ -29,7 +29,7 @@ use crate::network::session::{end_session, SessionOrigin};
 use crate::network::LocalSaves;
 use crate::player::CurrentPlayerMarker;
 use crate::state::{GameSet, GameState, KeyMap};
-use crate::ui::assets::{load_font, FONT_PATH, MONO_FONT_PATH};
+use crate::ui::assets::{FONT_PATH, MONO_FONT_PATH};
 use crate::ui::hud::boss::BossBarRoot;
 use crate::ui::hud::chat::fade_chat_messages_system;
 use crate::ui::hud::claude::button::{spawn_claude_button, ClaudeButton};
@@ -1053,7 +1053,6 @@ fn watch_save_now(
     saves: Res<LocalSaves>,
     autosaves: Option<ResMut<AutosaveWatch>>,
     buttons: Query<(Entity, &PauseButton, Has<InteractionDisabled>)>,
-    assets: Res<AssetServer>,
     mut commands: Commands,
 ) {
     let failed = saves.0.failures() > save.failures;
@@ -1090,7 +1089,7 @@ fn watch_save_now(
         }
         (tr(SAVE_FAILED), ToastKind::Error)
     };
-    show_toast(&mut commands, text, kind, load_font(&assets));
+    show_toast(&mut commands, text, kind);
     commands.remove_resource::<SaveNow>();
 }
 
@@ -1163,7 +1162,6 @@ fn watch_autosaves(
     local_saves: Option<Res<LocalSaves>>,
     save_now: Option<Res<SaveNow>>,
     leaving: Option<Res<Leaving>>,
-    assets: Res<AssetServer>,
     mut commands: Commands,
 ) {
     let (saved, failed) = (watch.saves.get(), watch.saves.failures());
@@ -1182,7 +1180,6 @@ fn watch_autosaves(
                 &mut commands,
                 crate::i18n::tr(SAVE_FAILED),
                 ToastKind::Error,
-                load_font(&assets),
             );
         }
     }

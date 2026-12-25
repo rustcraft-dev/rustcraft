@@ -68,14 +68,8 @@ pub(super) fn plugin(app: &mut App) {
 }
 
 /// Shows `text` in a toast under the ones already shown, for `TOAST_DURATION`. The oldest goes
-/// when there would be more than `MAX_TOASTS`. A toast is read: it draws its text in the text
-/// font, whatever the display font `_font` the caller holds.
-pub fn show_toast(
-    commands: &mut Commands,
-    text: &str,
-    kind: ToastKind,
-    _font: Handle<Font>,
-) -> Entity {
+/// when there would be more than `MAX_TOASTS`.
+pub fn show_toast(commands: &mut Commands, text: &str, kind: ToastKind) -> Entity {
     let toast = spawn_toast(commands, text, kind);
     stack_toast(commands, toast, kind);
     toast
@@ -302,7 +296,7 @@ mod tests {
             let mut world = World::new();
             let toast = world
                 .run_system_once(move |mut commands: Commands| {
-                    show_toast(&mut commands, "Hello", kind, Handle::default())
+                    show_toast(&mut commands, "Hello", kind)
                 })
                 .unwrap();
             let node = world.get::<AccessibilityNode>(toast).unwrap();
@@ -323,7 +317,7 @@ mod tests {
         let toast = app
             .world_mut()
             .run_system_once(|mut commands: Commands| {
-                show_toast(&mut commands, "Hello", ToastKind::Error, Handle::default())
+                show_toast(&mut commands, "Hello", ToastKind::Error)
             })
             .unwrap();
         app.world_mut()
@@ -345,7 +339,7 @@ mod tests {
             .map(|text| {
                 world
                     .run_system_once(move |mut commands: Commands| {
-                        show_toast(&mut commands, text, ToastKind::Info, Handle::default())
+                        show_toast(&mut commands, text, ToastKind::Info)
                     })
                     .unwrap()
             })

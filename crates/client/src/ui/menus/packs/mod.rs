@@ -376,7 +376,6 @@ fn save_the_world(
     context: Option<Res<PacksScreenContext>>,
     screens: Query<&PacksScreen>,
     browsers: Query<&PackBrowser>,
-    assets: Res<AssetServer>,
     mut menu: ResMut<NextState<MenuState>>,
     mut commands: Commands,
 ) {
@@ -422,12 +421,7 @@ fn save_the_world(
                 }
                 _ => err.to_string(),
             };
-            show_toast(
-                &mut commands,
-                &message,
-                ToastKind::Error,
-                assets.load(FONT_PATH),
-            );
+            show_toast(&mut commands, &message, ToastKind::Error);
         }
     }
 }

@@ -34,7 +34,6 @@ use super::{
 use crate::input::touch::ActiveInput;
 use crate::network::buffered_client::CurrentFrameInputs;
 use crate::player::CurrentPlayerMarker;
-use crate::ui::assets::load_font;
 use crate::ui::hud::{HudBottom, InventoryDialog, InventoryRoot, UIMode};
 use crate::ui::theme;
 use crate::ui::widgets::slot::{count_label as slot_count_label, SlotCount, SlotIcon, SLOT_SIZE};
@@ -614,7 +613,6 @@ pub fn catalog_actions(
     layout: Res<BrowserLayout>,
     craftable: Res<CraftableNow>,
     inventory: Res<Inventory>,
-    asset_server: Res<AssetServer>,
     inventory_root: Query<&Visibility, With<InventoryRoot>>,
     shown: Res<CatalogShown>,
     catalog: Query<(Entity, &Hovered, &CatalogSlot)>,
@@ -694,12 +692,7 @@ pub fn catalog_actions(
         None => return,
     };
     if let (InventoryAction::DestroyFloating, Some(held)) = (action, held) {
-        show_toast(
-            &mut commands,
-            &destroyed_message(held),
-            ToastKind::Info,
-            load_font(&asset_server),
-        );
+        show_toast(&mut commands, &destroyed_message(held), ToastKind::Info);
     }
     actions.push(action);
 }

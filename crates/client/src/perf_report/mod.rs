@@ -44,7 +44,6 @@ use crate::network::session::SessionOrigin;
 use crate::network::DecodingChunkMessages;
 use crate::player::CurrentPlayerMarker;
 use crate::state::GameState;
-use crate::ui::assets::FONT_PATH;
 use crate::ui::hud::UIMode;
 use crate::ui::widgets::toast::{show_toast, ToastKind};
 use crate::world::clouds::mesh::CloudStyle;
@@ -920,28 +919,23 @@ fn snapshot(
 }
 
 /// Says in a toast where each report finished writing went.
-fn tell_written_reports(
-    mut writing: ResMut<Writing>,
-    assets: Res<AssetServer>,
-    mut commands: Commands,
-) {
+fn tell_written_reports(mut writing: ResMut<Writing>, mut commands: Commands) {
     if writing.0.is_empty() || !writing.0.iter().any(|h| h.is_finished()) {
         return;
     }
     let (done, pending): (Vec<_>, Vec<_>) = writing.0.drain(..).partition(|h| h.is_finished());
     writing.0 = pending;
     for handle in done {
-        let font = assets.load(FONT_PATH);
         match handle.join() {
             Ok(Ok(path)) => {
                 info!("Performance report written to {}", path.display());
                 let text = trf("perf_report.written", &[("path", &path.display())]);
-                show_toast(&mut commands, &text, ToastKind::Info, font);
+                show_toast(&mut commands, &text, ToastKind::Info);
             }
             Ok(Err(error)) => {
                 error!("The performance report could not be written: {error}");
                 let text = trf("perf_report.failed", &[("error", &error)]);
-                show_toast(&mut commands, &text, ToastKind::Error, font);
+                show_toast(&mut commands, &text, ToastKind::Error);
             }
             Err(_) => {
                 error!("The performance report's thread panicked");
