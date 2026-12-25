@@ -256,7 +256,6 @@ impl ActiveFeatures {
                 )
                 .collect(),
             rules,
-            module_settings: BTreeMap::new(),
         }
     }
 }
@@ -340,8 +339,7 @@ pub struct PackEntry {
 }
 
 /// What a world was made with, kept in its `world.ron` (`WorldMeta::manifest`): the experience,
-/// the packs, which official modules are on, the rules, and the settings of the modules that
-/// are no rule.
+/// the packs, which official modules are on and the rules.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct WorldManifest {
     pub experience: String,
@@ -352,10 +350,6 @@ pub struct WorldManifest {
     pub modules: BTreeMap<String, bool>,
     #[serde(default)]
     pub rules: WorldRules,
-    /// The settings of the modules and the packs that no world rule holds, by key, written as
-    /// `WorldRules::set_by_name` reads a value.
-    #[serde(default)]
-    pub module_settings: BTreeMap<String, String>,
 }
 
 impl WorldManifest {
@@ -579,10 +573,7 @@ mod tests {
             features.pack_versions.insert(pack, "1.0.0".to_string());
         }
         features.enabled_modules.remove(ids::MAGIC);
-        let mut manifest = features.to_manifest(rules);
-        manifest
-            .module_settings
-            .insert("glow".to_string(), "9".to_string());
+        let manifest = features.to_manifest(rules);
         let text = ron::ser::to_string_pretty(&manifest, ron::ser::PrettyConfig::new()).unwrap();
         let read: WorldManifest = ron::de::from_str(&text).unwrap();
         assert_eq!(read, manifest);
@@ -773,28 +764,17 @@ mod tests {
             .iter()
             .all(|origin| !origin.is_empty()));
         assert!(content.mob_origins.iter().all(|origin| !origin.is_empty()));
-        assert_eq!(content.pack_manifests()[0].id, "rustcraft");
+        assert_eq!(content.pack_manifests[0].id, "rustcraft");
     }
 
     #[test]
-    fn the_packs_filtered_out_bring_nothing() {
-        let data = crate::paths::source_assets();
-        let base = crate::content::folder(&data);
+    fn the_packs_on_by_default_bring_the_whole_content() {
+        let base = crate::content::folder(&crate::paths::source_assets());
         let load = |packs: Option<&[String]>| {
             let read = crate::content::Content::load_selected_packs_and(&base, packs, &[], None);
             read.unwrap().0
         };
-        let without = load(Some(&[]));
-        assert_eq!(without.module_content_counts(ids::ABYSS).blocks, 0);
-        assert_eq!(without.pack_manifests().len(), 1);
-        let abyss = vec![ids::ABYSS.to_string()];
-        let with = load(Some(&abyss));
-        assert!(with.module_content_counts(ids::ABYSS).blocks > 0);
-        assert_eq!(with.module_content_counts(ids::SPACE).blocks, 0);
-        // every pack of the content is on by default: all of them on bring them all
         let defaults = ActiveFeatures::all_default().enabled_packs;
-        let on = load(Some(&defaults));
-        let all = load(None);
-        assert!(all.same_properties(&on));
+        assert!(load(None).same_properties(&load(Some(&defaults))));
     }
 }

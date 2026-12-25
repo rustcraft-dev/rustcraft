@@ -128,7 +128,7 @@ impl RuleDef {
 /// order; a rule no setting holds comes last, in the core module.
 pub fn rule_defs() -> Vec<RuleDef> {
     let mut defs: Vec<RuleDef> = content()
-        .pack_manifests()
+        .pack_manifests
         .iter()
         .filter(|pack| pack.id == CORE_PACK)
         .flat_map(|pack| &pack.modules)

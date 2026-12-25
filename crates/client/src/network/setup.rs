@@ -788,8 +788,8 @@ pub fn establish_authenticated_connection_to_server(
             ServerToClientMessage::AuthRegisterResponse(message) => {
                 target.session_token = Some(message.session_token);
                 target.state = TargetServerState::ConnectionEstablished;
-                // `timestamp_ms` is not used yet: the clock starts at the server's tick as it
-                // was when the response left, so it lags by the latency
+                // The clock starts at the server's tick as it was when the response left, so it
+                // lags by the latency
                 client_time.0 = message.tick;
                 // until the server says the day stands still
                 commands.insert_resource(crate::world::time::DayStill(false));

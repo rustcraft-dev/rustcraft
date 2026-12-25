@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use super::{ClientToServerMessage, PlayerSpawnEvent, ServerToClientMessage};
+use super::{ClientToServerMessage, PlayerSpawnEvent};
 use crate::players::skin::PlayerSkin;
 use crate::world::{
     BiomeDef, DeclaredBody, SkyWell, Vault, WeatherKind, WorldGenSettings, WorldRules,
@@ -51,7 +51,6 @@ pub struct AuthRegisterResponse {
     pub username: String,
     pub session_token: u64,
     pub tick: u64,
-    pub timestamp_ms: u64,
     pub players: Vec<PlayerSpawnEvent>, // all players (including the new one)
     /// The largest render distance this server grants, in chunks.
     pub max_render_distance: u32,
@@ -75,28 +74,17 @@ pub struct AuthRegisterResponse {
     pub world_cache: Option<u64>,
     /// The modules and the packs the world has on (`crate::features`), which the client shows
     /// and hides its features by.
-    #[serde(default)]
     pub active_features: crate::features::ActiveFeatures,
     /// The rules of the world at the time of the answer.
-    #[serde(default)]
     pub rules: WorldRules,
     /// Where the world's weight fades with height, as the worldgen mods of the server declare
     /// it (the first that has one), which the client weighs its player by as the server does.
-    #[serde(default)]
     pub vault: Option<Vault>,
     /// The bodies the worldgen mods of the server declare, in the order of their packs.
-    #[serde(default)]
     pub bodies: Vec<DeclaredBody>,
     /// The solar system over the world, as the worldgen mods of the server declare it (the first
     /// that has one).
-    #[serde(default)]
     pub solar: Option<crate::world::Solar>,
-}
-
-impl From<AuthRegisterResponse> for ServerToClientMessage {
-    fn from(val: AuthRegisterResponse) -> Self {
-        ServerToClientMessage::AuthRegisterResponse(val)
-    }
 }
 
 /// Longest username, in characters, once trimmed.

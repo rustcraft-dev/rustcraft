@@ -120,7 +120,7 @@ pub fn pack_choices(items: &[ItemId], features: Option<&ActiveFeatures>) -> Vec<
         .filter(|origin| !origin.is_empty() && origin_on(origin, features))
         .collect();
     let mut choices: Vec<String> = Vec::new();
-    let known = content.pack_manifests().iter().flat_map(|manifest| {
+    let known = content.pack_manifests.iter().flat_map(|manifest| {
         std::iter::once(manifest.id.as_str())
             .chain(manifest.modules.iter().map(|module| module.id.as_str()))
     });
@@ -148,7 +148,7 @@ pub fn next_pack(pack: Option<&str>, choices: &[String]) -> Option<String> {
 pub fn origin_name(origin: &str) -> String {
     let lang = language().code();
     content()
-        .pack_manifests()
+        .pack_manifests
         .iter()
         .find_map(|manifest| {
             if manifest.id == origin {

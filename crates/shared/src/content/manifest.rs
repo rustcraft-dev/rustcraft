@@ -334,16 +334,11 @@ pub struct ModuleDef {
     /// lists belongs to the core module.
     #[serde(default)]
     pub files: Vec<String>,
-    /// The features of the engine it turns on, by name.
-    #[serde(default)]
-    pub features: Vec<String>,
     /// The modules it cannot go without, by id.
     #[serde(default)]
     pub requires: Vec<String>,
     #[serde(default)]
     pub settings: Vec<SettingDef>,
-    #[serde(default = "yes")]
-    pub default_enabled: bool,
     /// Always on: the core.
     #[serde(default)]
     pub locked: bool,

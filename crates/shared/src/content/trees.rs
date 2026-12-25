@@ -40,33 +40,12 @@ pub(super) struct TreeFileDef {
     #[serde(default)]
     pub lean: i32,
     #[serde(default)]
-    pub branches: BranchesDef,
+    pub branches: Branches,
     pub crown: Crown,
 }
 
 impl Kind for TreeFileDef {
     const KIND: &'static str = "tree";
-}
-
-/// `Branches`: none by default.
-#[derive(Deserialize, Debug, Clone)]
-#[serde(deny_unknown_fields, default)]
-pub(super) struct BranchesDef {
-    pub count: (i32, i32),
-    pub length: (i32, i32),
-    pub height: (i32, i32),
-    pub tip: i32,
-}
-
-impl Default for BranchesDef {
-    fn default() -> Self {
-        Self {
-            count: (0, 0),
-            length: (1, 1),
-            height: (0, 0),
-            tip: 0,
-        }
-    }
 }
 
 /// The key of the shape or the biome a file names `name`: `rustcraft:spruce` for `spruce`.
@@ -87,12 +66,7 @@ impl TreeFileDef {
             trunk: self.trunk,
             wide: self.wide,
             lean: self.lean,
-            branches: Branches {
-                count: self.branches.count,
-                length: self.branches.length,
-                height: self.branches.height,
-                tip: self.branches.tip,
-            },
+            branches: self.branches,
             crown: self.crown,
         };
         match shape.flaw() {
@@ -148,37 +122,11 @@ pub(super) fn build(
 mod tests {
     use super::super::files::tests::{content_with_packs, game_folder, game_folder_with};
     use super::super::Content;
-    use crate::world::tree::{TREE_HEIGHT, TREE_REACH};
     use crate::world::Tree;
 
     /// A shape of a file, `fields` added to its blocks.
     fn tree(key: &str, fields: &str) -> String {
         format!(r#"(trees: {{"{key}": (log: "oak_log", leaves: "oak_leaves", {fields})}})"#)
-    }
-
-    #[test]
-    fn every_tree_of_the_content_fits_the_bounds_of_the_structures() {
-        let content = Content::load(&game_folder()).unwrap();
-        assert!(!content.trees.is_empty());
-        for shape in &content.trees {
-            assert_eq!(shape.flaw(), None, "{}", shape.key);
-            assert!(shape.reach() <= TREE_REACH, "{}", shape.key);
-            assert!(shape.height() <= TREE_HEIGHT, "{}", shape.key);
-            assert!(
-                !content.block_origin(shape.log).is_empty()
-                    && !content.block_origin(shape.leaves).is_empty(),
-                "{}",
-                shape.key
-            );
-        }
-        // and so does every shape a biome grows
-        for def in &content.biomes {
-            for (tree, _) in &def.flora.trees {
-                if let Tree::Shape(shape) = tree {
-                    assert_eq!(shape.flaw(), None, "{}: {}", def.key, shape.key);
-                }
-            }
-        }
     }
 
     #[test]

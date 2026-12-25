@@ -44,8 +44,9 @@ pub struct TreeShape {
 }
 
 /// The branches of a tree: logs going out of the trunk and up, one block every two, with a
-/// blob of leaves at their tip.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+/// blob of leaves at their tip. None by default.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
 pub struct Branches {
     /// How many, both ends included: `(0, 0)` for none.
     pub count: (i32, i32),
@@ -56,6 +57,17 @@ pub struct Branches {
     pub height: (i32, i32),
     /// The radius of the blob of leaves at the tip of each: 0 for none.
     pub tip: i32,
+}
+
+impl Default for Branches {
+    fn default() -> Self {
+        Self {
+            count: (0, 0),
+            length: (1, 1),
+            height: (0, 0),
+            tip: 0,
+        }
+    }
 }
 
 /// The crown of a tree, around the top log of its trunk: rings of leaves of a radius each, a

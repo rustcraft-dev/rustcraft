@@ -85,7 +85,7 @@ impl Catalog {
             discover_pack_manifests(&shared::content::folder(assets)).unwrap_or_else(|err| {
                 bevy::log::warn!("Could not read the packs: {err}");
                 content()
-                    .pack_manifests()
+                    .pack_manifests
                     .iter()
                     .map(|manifest| DiscoveredPack {
                         manifest: manifest.clone(),

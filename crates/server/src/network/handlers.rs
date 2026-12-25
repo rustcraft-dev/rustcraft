@@ -442,7 +442,6 @@ pub(super) fn auth_register_request(
         username: username.to_string(),
         session_token: client_id,
         tick: time.0,
-        timestamp_ms: unix_time_ms(),
         players,
         max_render_distance,
         seed: seed.0,
@@ -475,7 +474,10 @@ pub(super) fn auth_register_request(
             .kept
             .waiting_until = Some(std::time::Instant::now() + KEPT_CHUNKS_WAIT);
     }
-    server.send_game_message(client_id, auth_res.into());
+    server.send_game_message(
+        client_id,
+        ServerToClientMessage::AuthRegisterResponse(auth_res),
+    );
     let content = ServerToClientMessage::Content(shared::content::content().clone());
     if shared::content::content().generation == generation_before {
         server.send_game_message(client_id, content);

@@ -3,7 +3,7 @@
 //! draws the chunks again when the way they are drawn changed.
 
 use bevy::prelude::*;
-use shared::content::{content, install, Content, SessionContent};
+use shared::content::{content, install, Content};
 
 use crate::network::session::Dismissal;
 use crate::network::{goes_to_local_server, LocalServerAddress, LocalServerHandle, TargetServer};
@@ -39,8 +39,7 @@ impl Default for AppliedContent {
 /// client of a remote server installs what it sent, but only once no embedded server runs any
 /// more (one left by an earlier session may still be saving), since that server reads the
 /// content of the process too: until then the content is kept, to be applied later. When the
-/// blocks draw otherwise, the textures are built again and every chunk is meshed again. The
-/// content applied is told as `SessionContent`.
+/// blocks draw otherwise, the textures are built again and every chunk is meshed again.
 pub fn apply_received_content_system(
     mut commands: Commands,
     received: Res<ReceivedContent>,
@@ -86,7 +85,6 @@ pub fn apply_received_content_system(
     } else {
         install(received.0.clone())
     };
-    commands.insert_resource(SessionContent::of(current));
     if current.same_properties(applied.0) {
         return;
     }
@@ -186,7 +184,10 @@ mod tests {
         let none: &[String] = &[];
         let (previous_world, ..) =
             Content::load_selected_packs_and(&base, Some(none), &[], None).unwrap();
-        assert!(content().pack_ids().iter().any(|id| id == "abyss"));
+        assert!(content()
+            .pack_manifests
+            .iter()
+            .any(|pack| pack.id == "abyss"));
         let mut world = client(previous_world);
 
         receive(&mut world);
@@ -196,9 +197,6 @@ mod tests {
             world.resource::<ContentGeneration>().0,
             content().generation
         );
-        let session = world.resource::<SessionContent>();
-        assert!(session.matches(content()));
-        assert!(session.same_packs(content()));
         assert!(!world.contains_resource::<ReceivedContent>());
     }
 

@@ -213,7 +213,7 @@ impl Resolver<'_> {
         match name.strip_prefix('#') {
             Some(tag) => self
                 .tags
-                .get(tag)
+                .get(super::files::canonical_name(tag))
                 .map(|&tag| Ingredient::Tag(tag))
                 .ok_or_else(|| format!("{field}: no tag is named \"{tag}\"")),
             None => self.item(field, name).map(Ingredient::Item),
@@ -243,11 +243,8 @@ impl Crafting {
         for (file, defs) in &files {
             for (name, _) in &defs.tags.0 {
                 defined.insert(name);
-                if !super::files::is_content_name(name) {
-                    return Err(fail(
-                        file,
-                        format!("tag \"{name}\": a name is words in lowercase joined by _"),
-                    ));
+                if let Some(flaw) = super::files::content_name_flaw("tag", name) {
+                    return Err(fail(file, flaw));
                 }
                 if !tag_names.contains(name) && !others.contains(name) {
                     others.push(name.clone());
@@ -752,6 +749,10 @@ mod tests {
                 r#"(tags: {"Logs": ["oak_log"]})"#,
                 "tag \"Logs\": a name is",
             ),
+            (
+                r#"(tags: {"rustcraft:logs": ["oak_log"]})"#,
+                "tag \"rustcraft:logs\": a name of the base game is written bare, as logs",
+            ),
         ];
         for (text, key) in cases {
             let error = Content::load(game_folder_with(text).path()).unwrap_err();
@@ -759,6 +760,15 @@ mod tests {
             assert!(error.to_string().contains("extra.ron"), "{text}: {error}");
             assert!(error.to_string().contains(key), "{text}: {error}");
         }
+    }
+
+    #[test]
+    fn a_recipe_may_name_a_tag_of_the_base_game_in_its_namespace() {
+        let text = r##"(recipes: [(out: "torch", shapeless: ["#rustcraft:planks"])])"##;
+        let content = Content::load(game_folder_with(text).path()).unwrap();
+        let planks = Ingredient::Tag(crate::world::ItemTag::Planks);
+        assert!((content.crafting.recipes.iter())
+            .any(|recipe| { recipe.output == ItemId::Torch && recipe.cells == [Some(planks)] }));
     }
 
     #[test]

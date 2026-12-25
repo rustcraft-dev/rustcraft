@@ -53,12 +53,6 @@ category = "ContentPack"
 modapi = ">=0.3"
 requires = [{ id = "rustcraft", version = ">=1.0" }]
 capabilities = ["gameplay"]
-
-[[settings]]
-key = "amber_glow"
-kind = { Range = { min = 0, max = 15, step = 1, default = 9 } }
-label = { en = "Amber glow", fr = "Lueur de l'ambre" }
-help = { en = "How bright amber shines." }
 ```
 
 | Key | Type | Default | What it does |
@@ -75,7 +69,7 @@ help = { en = "How bright amber shines." }
 | `conflicts` | ids | `[]` | Packs it cannot be on with. |
 | `capabilities` | names | every one | What its mods may ask of the server (`worldgen`, `gameplay`, ...). |
 | `features` | names | `[]` | The engine's features it turns on. |
-| `settings` | `[[settings]]` tables | `[]` | Settings of a new world: `key`, `kind`, `label`, and optionally `rule` (the `/gamerule` it sets) and `help`. |
+| `settings` | `[[settings]]` tables | `[]` | Settings of a new world: `key`, `kind`, `label`, and optionally `rule` (the `/gamerule` it sets) and `help`. The game shows those of the base game's modules that name a `rule` only: a pack's own are checked, and do nothing yet. |
 | `assets` | `[assets]` table | none | Where its `textures`, `sounds`, `models`, `lang` and `codex` are. |
 | `modules` | `[[modules]]` tables | `[]` | The official modules, for the base game's pack only. |
 

@@ -1020,7 +1020,6 @@ mod tests {
             username: String::new(),
             session_token: 0,
             tick: 0,
-            timestamp_ms: 0,
             players: vec![],
             max_render_distance: 0,
             seed: 0,
@@ -1049,64 +1048,7 @@ mod tests {
         };
         let mob = MobUpdateEvent {
             id: 0,
-            mob: crate::world::ServerMob {
-                kind: MobKind::Fox,
-                target: MobTarget::None,
-                action: MobAction::Walk,
-                position: Vec3::ZERO,
-                rotation: Default::default(),
-                height: 1.0,
-                width: 1.0,
-                on_ground: true,
-                velocity: Vec3::ZERO,
-                depth: 1.0,
-                action_ticks: 0,
-                damage: 0,
-                sheared: false,
-                passes: 0,
-                growing: 0,
-                in_love: 0,
-                owner: None,
-                tier: None,
-                hex: Default::default(),
-                breed_wait: 0,
-                portal_rest: None,
-                hurt_ticks: 0,
-                attack_wait: 0,
-                extra_health: 0,
-                home: None,
-                power_wait: 0,
-                arrow: None,
-                route: None,
-                bobber: None,
-                pearl: None,
-                fireball: None,
-                villager: None,
-                struck: None,
-                horse: None,
-                saddled: false,
-                riders: [None; 2],
-                parries: 0,
-                guard_down: 0,
-                sitting: false,
-                horse_armour: None,
-                pack: None,
-                leash: None,
-                prey: None,
-                potion: None,
-                intent: Default::default(),
-                cart: None,
-                pinned: false,
-                hatched: None,
-                thrown: false,
-                splat_ticks: 0,
-                exposed_ticks: 0,
-                splats: 0,
-                touched: None,
-                giant: None,
-                school: None,
-                fall_distance: 0.0,
-            },
+            mob: crate::world::ServerMob::new(MobKind::Fox, Vec3::ZERO),
         };
         for (message, expected) in [
             (ServerToClientMessage::AuthRegisterResponse(response), 0),
@@ -1616,74 +1558,50 @@ mod tests {
         ] {
             assert_eq!(variant_index(&blow), expected, "{ENCODING_WARNING}");
         }
-        assert_eq!(variant_index(&MobKind::Fox), 0, "{ENCODING_WARNING}");
-        assert_eq!(variant_index(&MobKind::Sheep), 1, "{ENCODING_WARNING}");
-        assert_eq!(variant_index(&MobKind::Cow), 2, "{ENCODING_WARNING}");
-        assert_eq!(variant_index(&MobKind::Pig), 3, "{ENCODING_WARNING}");
-        assert_eq!(variant_index(&MobKind::Chicken), 4, "{ENCODING_WARNING}");
-        assert_eq!(variant_index(&MobKind::Rabbit), 5, "{ENCODING_WARNING}");
-        assert_eq!(variant_index(&MobKind::Wolf), 6, "{ENCODING_WARNING}");
-        assert_eq!(variant_index(&MobKind::Horse), 7, "{ENCODING_WARNING}");
-        assert_eq!(variant_index(&MobKind::Goat), 8, "{ENCODING_WARNING}");
-        assert_eq!(variant_index(&MobKind::Cat), 9, "{ENCODING_WARNING}");
-        assert_eq!(variant_index(&MobKind::Gnawer), 10, "{ENCODING_WARNING}");
-        assert_eq!(variant_index(&MobKind::Bramble), 11, "{ENCODING_WARNING}");
-        assert_eq!(variant_index(&MobKind::Roller), 12, "{ENCODING_WARNING}");
-        assert_eq!(variant_index(&MobKind::Stumpling), 13, "{ENCODING_WARNING}");
-        assert_eq!(variant_index(&MobKind::Drowner), 14, "{ENCODING_WARNING}");
-        assert_eq!(
-            variant_index(&MobKind::Cinderling),
-            15,
-            "{ENCODING_WARNING}"
-        );
-        assert_eq!(variant_index(&MobKind::Ember), 16, "{ENCODING_WARNING}");
-        assert_eq!(variant_index(&MobKind::GustOwl), 17, "{ENCODING_WARNING}");
-        assert_eq!(variant_index(&MobKind::Arrow), 18, "{ENCODING_WARNING}");
-        assert_eq!(variant_index(&MobKind::Farmer), 19, "{ENCODING_WARNING}");
-        assert_eq!(variant_index(&MobKind::Smith), 20, "{ENCODING_WARNING}");
-        assert_eq!(
-            variant_index(&MobKind::Cartographer),
-            21,
-            "{ENCODING_WARNING}"
-        );
-        assert_eq!(
-            variant_index(&MobKind::EmberMother),
-            22,
-            "{ENCODING_WARNING}"
-        );
-        assert_eq!(variant_index(&MobKind::Boat), 23, "{ENCODING_WARNING}");
-        assert_eq!(
-            variant_index(&MobKind::ThrownPotion),
-            32,
-            "{ENCODING_WARNING}"
-        );
-        assert_eq!(variant_index(&MobKind::Fisher), 36, "{ENCODING_WARNING}");
-        assert_eq!(variant_index(&MobKind::Mason), 40, "{ENCODING_WARNING}");
-        assert_eq!(
-            variant_index(&MobKind::Dunelurker),
-            41,
-            "{ENCODING_WARNING}"
-        );
-        assert_eq!(
-            variant_index(&MobKind::Hushstalker),
-            47,
-            "{ENCODING_WARNING}"
-        );
-        assert_eq!(
-            variant_index(&MobKind::Thornwarden),
-            48,
-            "{ENCODING_WARNING}"
-        );
-        assert_eq!(
-            variant_index(&MobKind::ObsidianSentinel),
-            50,
-            "{ENCODING_WARNING}"
-        );
-        assert_eq!(
-            variant_index(&MobKind::Tidecaller),
-            53,
-            "{ENCODING_WARNING}"
-        );
+        for (kind, expected) in [
+            (MobKind::Fox, 0),
+            (MobKind::Sheep, 1),
+            (MobKind::Cow, 2),
+            (MobKind::Pig, 3),
+            (MobKind::Chicken, 4),
+            (MobKind::Rabbit, 5),
+            (MobKind::Wolf, 6),
+            (MobKind::Horse, 7),
+            (MobKind::Goat, 8),
+            (MobKind::Cat, 9),
+            (MobKind::Gnawer, 10),
+            (MobKind::Bramble, 11),
+            (MobKind::Roller, 12),
+            (MobKind::Stumpling, 13),
+            (MobKind::Drowner, 14),
+            (MobKind::Cinderling, 15),
+            (MobKind::Ember, 16),
+            (MobKind::GustOwl, 17),
+            (MobKind::Arrow, 18),
+            (MobKind::Farmer, 19),
+            (MobKind::Smith, 20),
+            (MobKind::Cartographer, 21),
+            (MobKind::EmberMother, 22),
+            (MobKind::Boat, 23),
+            (MobKind::ThrownPotion, 32),
+            (MobKind::Fisher, 36),
+            (MobKind::Mason, 40),
+            (MobKind::Dunelurker, 41),
+            (MobKind::Hushstalker, 47),
+            (MobKind::Thornwarden, 48),
+            (MobKind::ObsidianSentinel, 50),
+            (MobKind::Tidecaller, 53),
+            (MobKind::ThrownPearl, 55),
+            (MobKind::TrainingDummy, 56),
+            (MobKind::Fireball, 57),
+            (MobKind::EtherOrb, 58),
+            (MobKind::Titan, 59),
+            (MobKind::EmberWyrm, 60),
+            (MobKind::Behemoth, 61),
+            (MobKind::Boulder, 62),
+        ] {
+            assert_eq!(variant_index(&kind), expected, "{ENCODING_WARNING}");
+        }
         // a pack kind: variant 54, then its number
         use bincode::Options;
         assert_eq!(
@@ -1691,22 +1609,6 @@ mod tests {
             [54, 7],
             "{ENCODING_WARNING}"
         );
-        assert_eq!(
-            variant_index(&MobKind::ThrownPearl),
-            55,
-            "{ENCODING_WARNING}"
-        );
-        assert_eq!(
-            variant_index(&MobKind::TrainingDummy),
-            56,
-            "{ENCODING_WARNING}"
-        );
-        assert_eq!(variant_index(&MobKind::Fireball), 57, "{ENCODING_WARNING}");
-        assert_eq!(variant_index(&MobKind::EtherOrb), 58, "{ENCODING_WARNING}");
-        assert_eq!(variant_index(&MobKind::Titan), 59, "{ENCODING_WARNING}");
-        assert_eq!(variant_index(&MobKind::EmberWyrm), 60, "{ENCODING_WARNING}");
-        assert_eq!(variant_index(&MobKind::Behemoth), 61, "{ENCODING_WARNING}");
-        assert_eq!(variant_index(&MobKind::Boulder), 62, "{ENCODING_WARNING}");
         {
             use crate::world::giants::{GiantPose, QuakeKind};
             for (index, pose) in [

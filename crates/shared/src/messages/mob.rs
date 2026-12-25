@@ -72,14 +72,6 @@ impl MobMotions {
                 (id, position, decode_rotation(word(28)))
             })
     }
-
-    pub fn len(&self) -> usize {
-        self.bytes.len() / MOTION_BYTES
-    }
-
-    pub fn is_empty(&self) -> bool {
-        self.len() == 0
-    }
 }
 
 /// Where a mob that left the world ended, for a projectile that landed: the real-time tick
@@ -212,7 +204,7 @@ mod tests {
             })
             .collect();
         let motions = MobMotions::new(7, &mobs);
-        assert_eq!(motions.len(), mobs.len());
+        assert_eq!(motions.iter().count(), mobs.len());
         for ((id, position, rotation), (back_id, back_position, back_rotation)) in
             mobs.iter().zip(motions.iter())
         {

@@ -29,9 +29,7 @@ id = "rustcraft:core"
 name = { en = "Core", fr = "Base", pt = "Base", es = "Base", de = "Kern", it = "Base", nl = "Kern", pl = "Rdzeń", tr = "Çekirdek", cs = "Jádro", sv = "Kärna", id = "Inti", hu = "Alap", ru = "Ядро", uk = "Ядро", vi = "Lõi", ja = "コア", zh-Hans = "核心", zh-Hant = "核心", ko = "핵심" }
 summary = { en = "The blocks, items, mobs and recipes of the base game.", fr = "Les blocs, objets, créatures et recettes du jeu de base.", pt = "Os blocos, itens, criaturas e receitas do jogo base.", es = "Los bloques, objetos, criaturas y recetas del juego base.", de = "Die Blöcke, Gegenstände, Mobs und Rezepte des Grundspiels.", it = "I blocchi, gli oggetti, le creature e le ricette del gioco base.", nl = "De blokken, voorwerpen, wezens en recepten van het basisspel.", pl = "Bloki, przedmioty, stworzenia i przepisy gry podstawowej.", tr = "Temel oyunun blokları, eşyaları, yaratıkları ve tarifleri.", cs = "Bloky, předměty, tvorové a recepty základní hry.", sv = "Grundspelets block, föremål, varelser och recept.", id = "Blok, barang, makhluk, dan resep permainan dasar.", hu = "Az alapjáték blokkjai, tárgyai, lényei és receptjei.", ru = "Блоки, предметы, мобы и рецепты базовой игры.", uk = "Блоки, предмети, істоти й рецепти базової гри.", vi = "Khối, vật phẩm, sinh vật và công thức của trò chơi gốc.", ja = "基本ゲームのブロック、アイテム、モブ、レシピ。", zh-Hans = "基础游戏的方块、物品、生物和配方。", zh-Hant = "基礎遊戲的方塊、物品、生物和配方。", ko = "기본 게임의 블록, 아이템, 몹, 레시피." }
 files = ["blocks.ron", "crafting.ron", "materials.ron", "mobs.ron", "naval.ron", "nature.ron", "ores.ron", "palette.ron", "palette_dyes.ron", "photography.ron", "recipes.ron", "stations.ron", "structures.ron", "tools.ron", "vehicles.ron"]
-features = ["terrain", "crafting", "mobs", "structures"]
 requires = []
-default_enabled = true
 locked = true
 extra_keybinds = 0
 extra_hud_gauges = 0
@@ -125,9 +123,7 @@ id = "rustcraft:survival"
 name = { en = "Survival", fr = "Survie", pt = "Sobrevivência", es = "Supervivencia", de = "Überleben", it = "Sopravvivenza", nl = "Overleven", pl = "Przetrwanie", tr = "Hayatta kalma", cs = "Přežití", sv = "Överlevnad", id = "Bertahan Hidup", hu = "Túlélés", ru = "Выживание", uk = "Виживання", vi = "Sinh tồn", ja = "サバイバル", zh-Hans = "生存", zh-Hant = "生存", ko = "생존" }
 summary = { en = "Hunger, health that comes back with food, falls that hurt.", fr = "La faim, la santé qui revient en mangeant, les chutes qui blessent.", pt = "Fome, vida que se recupera com comida e quedas que causam dano.", es = "El hambre, la salud que vuelve al comer, las caídas que hacen daño.", de = "Hunger, Gesundheit, die mit Essen zurückkommt, Stürze, die wehtun.", it = "La fame, la salute che torna mangiando, le cadute che fanno male.", nl = "Honger, gezondheid die terugkomt met eten, vallen die pijn doen.", pl = "Głód, zdrowie, które wraca z jedzeniem, upadki, które bolą.", tr = "Açlık, yemekle geri gelen sağlık, can yakan düşüşler.", cs = "Hlad, zdraví, které se vrací s jídlem, pády, které bolí.", sv = "Hunger, hälsa som kommer tillbaka med mat, fall som gör ont.", id = "Lapar, kesehatan yang pulih dengan makan, jatuh yang melukai.", hu = "Éhség, evéssel visszatérő életerő, fájó esések.", ru = "Голод, здоровье, которое возвращается с едой, падения, которые ранят.", uk = "Голод, здоров’я, що повертається з їжею, падіння, що ранять.", vi = "Cơn đói, máu hồi lại khi ăn, cú rơi gây đau.", ja = "空腹、食べると戻る体力、ダメージを受ける落下。", zh-Hans = "饥饿、进食后恢复的生命、会受伤的摔落。", zh-Hant = "飢餓、進食後恢復的生命、會受傷的摔落。", ko = "허기, 먹으면 돌아오는 체력, 다치는 낙하." }
 files = []
-features = ["hunger", "regeneration"]
 requires = []
-default_enabled = true
 locked = false
 extra_keybinds = 0
 extra_hud_gauges = 1
@@ -179,9 +175,7 @@ id = "rustcraft:magic"
 name = { en = "Magic", fr = "Magie", pt = "Magia", es = "Magia", de = "Magie", it = "Magia", nl = "Magie", pl = "Magia", tr = "Büyü", cs = "Magie", sv = "Magi", id = "Sihir", hu = "Mágia", ru = "Магия", uk = "Магія", vi = "Phép thuật", ja = "魔法", zh-Hans = "魔法", zh-Hant = "魔法", ko = "마법" }
 summary = { en = "The wizards' staffs, glyphs and spells, and the ether runes.", fr = "Les bâtons, glyphes et sorts des sorciers, et les runes d'éther.", pt = "Cajados, glifos e feitiços dos magos, além das runas de éter.", es = "Los bastones, glifos y hechizos de los magos, y las runas de éter.", de = "Die Stäbe, Glyphen und Zauber der Magier und die Ätherrunen.", it = "I bastoni, i glifi e gli incantesimi dei maghi, e le rune d'etere.", nl = "De staven, glyphs en spreuken van de tovenaars, en de etherrunen.", pl = "Kostury, glify i zaklęcia czarodziejów oraz runy eteru.", tr = "Büyücülerin asaları, glifleri ve büyüleri, bir de esir rünleri.", cs = "Hole, glyfy a kouzla kouzelníků a éterové runy.", sv = "Trollkarlarnas stavar, glyfer och trollformler, och eterrunorna.", id = "Tongkat, glif, dan mantra para penyihir, serta rune eter.", hu = "A varázslók botjai, glifái és varázslatai, meg az éterrúnák.", ru = "Посохи, глифы и заклинания волшебников, а также руны эфира.", uk = "Посохи, гліфи й чари чарівників, а також руни етеру.", vi = "Gậy, ký hiệu và phép của phù thủy, cùng các rune ê-te.", ja = "魔法使いの杖、グリフ、呪文、そしてエーテルのルーン。", zh-Hans = "巫师的法杖、符文字和法术，以及以太符石。", zh-Hant = "巫師的法杖、符文字和法術，以及以太符石。", ko = "마법사의 지팡이, 문양, 주문, 그리고 에테르 룬." }
 files = ["spells.ron", "runes.ron"]
-features = ["spells", "ether_runes"]
 requires = []
-default_enabled = true
 locked = false
 extra_keybinds = 2
 extra_hud_gauges = 1
@@ -198,9 +192,7 @@ id = "rustcraft:air_mobility"
 name = { en = "Air Mobility", fr = "Mobilité aérienne", pt = "Mobilidade aérea", es = "Movilidad aérea", de = "Luftmobilität", it = "Mobilità aerea", nl = "Luchtmobiliteit", pl = "Ruch w powietrzu", tr = "Hava hareketi", cs = "Pohyb vzduchem", sv = "Luftrörlighet", id = "Gerak Udara", hu = "Légi mozgás", ru = "Воздушная мобильность", uk = "Повітряна мобільність", vi = "Di chuyển trên không", ja = "空中機動", zh-Hans = "空中机动", zh-Hant = "空中機動", ko = "공중 기동" }
 summary = { en = "Wings and the air accessories: air jumps, rockets, slow falls, slams, gusts, dashes, the jetpack and the magnetic boots.", fr = "Les ailes et les accessoires aériens : sauts en l'air, fusées, chutes lentes, écrasements, bourrasques, élans, le réacteur dorsal et les bottes magnétiques.", pt = "Asas e acessórios aéreos: saltos no ar, foguetes, quedas lentas, esmagamentos, rajadas, arrancadas, mochila a jato e botas magnéticas.", es = "Las alas y los accesorios aéreos: saltos en el aire, cohetes, caídas lentas, golpes al suelo, ráfagas, embestidas, el jetpack y las botas magnéticas.", de = "Flügel und Luftaccessoires: Luftsprünge, Raketen, langsames Fallen, Stampfer, Böen, Sprints, das Jetpack und die Magnetstiefel.", it = "Le ali e gli accessori aerei: salti in aria, razzi, cadute lente, schianti, raffiche, scatti, il jetpack e gli stivali magnetici.", nl = "Vleugels en de luchtaccessoires: luchtsprongen, raketten, langzaam vallen, grondsmakken, windstoten, uitvallen, de jetpack en de magneetlaarzen.", pl = "Skrzydła i akcesoria powietrzne: skoki w powietrzu, rakiety, powolne opadanie, uderzenia o ziemię, podmuchy, zrywy, plecak odrzutowy i buty magnetyczne.", tr = "Kanatlar ve hava aksesuarları: havada zıplamalar, roketler, yavaş düşüşler, yere çakılmalar, esintiler, atılmalar, jetpack ve manyetik botlar.", cs = "Křídla a vzdušné doplňky: skoky ve vzduchu, rakety, pomalé padání, dopady na zem, poryvy, výpady, jetpack a magnetické boty.", sv = "Vingar och lufttillbehör: lufthopp, raketer, långsamma fall, markslag, vindstötar, rusningar, jetpacken och magnetkängorna.", id = "Sayap dan aksesori udara: lompatan udara, roket, jatuh pelan, hantaman tanah, embusan, lesatan, jetpack, dan sepatu magnet.", hu = "Szárnyak és légi kiegészítők: légugrások, rakéták, lassú esés, földbe csapódások, széllökések, rohamok, a rakétahátizsák és a mágnescsizma.", ru = "Крылья и воздушные аксессуары: прыжки в воздухе, ракеты, медленное падение, удары о землю, порывы, рывки, реактивный ранец и магнитные ботинки.", uk = "Крила й повітряні аксесуари: стрибки в повітрі, ракети, повільні падіння, удари згори, пориви, ривки, реактивний ранець і магнітні чоботи.", vi = "Đôi cánh và phụ kiện bay: nhảy trên không, tên lửa, rơi chậm, giáng xuống đất, luồng gió, lướt, ba lô phản lực và giày từ tính.", ja = "翼と空の装身具：空中ジャンプ、ロケット、ゆっくり落下、叩きつけ、突風、ダッシュ、ジェットパック、磁気ブーツ。", zh-Hans = "翅膀和空中饰品：空中跳、火箭、缓降、重砸、疾风、冲刺、喷气背包和磁力靴。", zh-Hant = "翅膀和空中飾品：空中跳、火箭、緩降、重砸、疾風、衝刺、噴氣揹包和磁力靴。", ko = "날개와 공중 장신구: 공중 점프, 로켓, 천천히 떨어지기, 내려찍기, 돌풍, 돌진, 제트팩, 자석 부츠." }
 files = []
-features = ["wings", "air_accessories"]
 requires = []
-default_enabled = true
 locked = false
 extra_keybinds = 2
 extra_hud_gauges = 2
@@ -287,9 +279,7 @@ id = "rustcraft:traversal"
 name = { en = "Traversal", fr = "Déplacements", pt = "Travessia", es = "Desplazamientos", de = "Fortbewegung", it = "Spostamenti", nl = "Verplaatsing", pl = "Przemieszczanie", tr = "Yer değiştirme", cs = "Přesuny", sv = "Förflyttning", id = "Penjelajahan", hu = "Közlekedés", ru = "Перемещение", uk = "Пересування", vi = "Băng đường", ja = "移動手段", zh-Hans = "移动道具", zh-Hant = "移動道具", ko = "이동 도구" }
 summary = { en = "Grapples, ziplines, bounce mushrooms, ice axes and rift pearls.", fr = "Grappins, tyroliennes, champignons rebondissants, piolets et perles de faille.", pt = "Arpéus, tirolesas, cogumelos elásticos, picaretas de gelo e pérolas de fenda.", es = "Ganchos, tirolinas, setas saltarinas, piolets y perlas de grieta.", de = "Enterhaken, Seilrutschen, Sprungpilze, Eispickel und Rissperlen.", it = "Rampini, teleferiche, funghi rimbalzanti, piccozze e perle della faglia.", nl = "Enterhaken, kabelbanen, stuiterpaddenstoelen, ijsbijlen en scheurparels.", pl = "Kotwiczki, tyrolki, grzyby-trampoliny, czekany i perły szczeliny.", tr = "Kancalar, teleferikler, zıplatan mantarlar, buz kazmaları ve yarık incileri.", cs = "Háky, lanovky, skákací houby, cepíny a perly trhliny.", sv = "Änterhakar, linbanor, studssvampar, isyxor och sprickpärlor.", id = "Kait, luncur tali, jamur pantul, kapak es, dan mutiara celah.", hu = "Csáklyák, kötélpályák, ugrógombák, jégcsákányok és hasadékgyöngyök.", ru = "Крюки, тросы, прыгучие грибы, ледорубы и жемчужины разлома.", uk = "Гаки, тролеї, гриби-стрибуни, льодоруби й перлини розлому.", vi = "Móc câu, dây trượt, nấm nảy, rìu băng và ngọc khe nứt.", ja = "グラップル、ジップライン、跳ねキノコ、ピッケル、裂け目の真珠。", zh-Hans = "抓钩、滑索、弹跳蘑菇、冰镐和裂隙珍珠。", zh-Hant = "抓鉤、滑索、彈跳蘑菇、冰鎬和裂隙珍珠。", ko = "갈고리, 짚라인, 튕김 버섯, 얼음 도끼, 균열 진주." }
 files = ["ziplines.ron"]
-features = ["grapple", "ziplines", "ice_axes", "rift_pearls"]
 requires = []
-default_enabled = true
 locked = false
 extra_keybinds = 1
 extra_hud_gauges = 0
@@ -348,9 +338,7 @@ id = "rustcraft:combat"
 name = { en = "Crossing Blades", fr = "Croiser le fer", pt = "Cruzar lâminas", es = "Hojas cruzadas", de = "Gekreuzte Klingen", it = "Lame incrociate", nl = "Gekruiste klingen", pl = "Skrzyżowane ostrza", tr = "Çapraz kılıçlar", cs = "Zkřížené čepele", sv = "Korsade klingor", id = "Pedang Bersilang", hu = "Keresztező pengék", ru = "Скрещённые клинки", uk = "Схрещені клинки", vi = "Kiếm Giao Nhau", ja = "交差する刃", zh-Hans = "刀光交错", zh-Hant = "刀光交錯", ko = "엇갈리는 칼날" }
 summary = { en = "The fencing combat: held blows, guard, posture and lunges.", fr = "Le combat d'escrime : coups tenus, garde, posture et fentes.", pt = "Combate de esgrima: golpes carregados, guarda, postura e estocadas.", es = "El combate de esgrima: golpes cargados, guardia, postura y estocadas.", de = "Der Fechtkampf: gehaltene Schläge, Deckung, Haltung und Ausfälle.", it = "Il combattimento di scherma: colpi trattenuti, guardia, postura e affondi.", nl = "Het schermgevecht: vastgehouden slagen, dekking, houding en uitvallen.", pl = "Walka szermiercza: przytrzymane ciosy, garda, postawa i wypady.", tr = "Eskrim dövüşü: tutulan darbeler, savunma, duruş ve hamleler.", cs = "Šermířský boj: držené údery, kryt, postoj a výpady.", sv = "Fäktstriden: hållna hugg, garde, hållning och utfall.", id = "Pertarungan anggar: pukulan tahan, tangkisan, sikap, dan tusukan.", hu = "A vívóharc: kitartott csapások, védés, tartás és kitörések.", ru = "Фехтовальный бой: удержанные удары, защита, стойка и выпады.", uk = "Фехтувальний бій: утримані удари, захист, стійка й випади.", vi = "Kiếm thuật: đòn giữ, thủ thế, tư thế và đâm tới.", ja = "剣術の戦い：溜め打ち、ガード、体勢、突き。", zh-Hans = "剑术战斗：蓄力攻击、格挡、架势和突刺。", zh-Hant = "劍術戰鬥：蓄力攻擊、格擋、架勢和突刺。", ko = "검술 전투: 모아 치기, 방어, 자세, 찌르기." }
 files = []
-features = ["fencing"]
 requires = []
-default_enabled = true
 locked = false
 extra_keybinds = 0
 extra_hud_gauges = 1
@@ -367,9 +355,7 @@ id = "rustcraft:engineering"
 name = { en = "Engineering", fr = "Ingénierie", pt = "Engenharia", es = "Ingeniería", de = "Technik", it = "Ingegneria", nl = "Techniek", pl = "Inżynieria", tr = "Mühendislik", cs = "Strojírenství", sv = "Teknik", id = "Teknik", hu = "Gépészet", ru = "Инженерия", uk = "Інженерія", vi = "Kỹ thuật", ja = "工学", zh-Hans = "工程", zh-Hant = "工程", ko = "공학" }
 summary = { en = "The signal, logistics, rails, minecarts and TNT.", fr = "Le signal, la logistique, les rails, les wagonnets et la TNT.", pt = "Sinais, logística, trilhos, carrinhos e TNT.", es = "La señal, la logística, los raíles, las vagonetas y la TNT.", de = "Das Signal, die Logistik, Schienen, Loren und TNT.", it = "Il segnale, la logistica, le rotaie, i carrelli da miniera e il TNT.", nl = "Het signaal, de logistiek, rails, mijnkarren en TNT.", pl = "Sygnał, logistyka, szyny, wagoniki i TNT.", tr = "Sinyal, lojistik, raylar, maden arabaları ve TNT.", cs = "Signál, logistika, koleje, důlní vozíky a TNT.", sv = "Signalen, logistiken, räls, gruvvagnar och TNT.", id = "Sinyal, logistik, rel, kereta tambang, dan TNT.", hu = "A jel, a logisztika, a sínek, a csillék és a TNT.", ru = "Сигнал, логистика, рельсы, вагонетки и динамит.", uk = "Сигнал, логістика, рейки, вагонетки й TNT.", vi = "Tín hiệu, hậu cần, đường ray, xe goòng và TNT.", ja = "信号、物流、レール、トロッコ、TNT。", zh-Hans = "信号、物流、铁轨、矿车和 TNT。", zh-Hant = "訊號、物流、鐵軌、礦車和 TNT。", ko = "신호, 물류, 레일, 광산 수레, TNT." }
 files = ["signal.ron", "logistics.ron", "rails.ron", "tnt.ron"]
-features = ["signal", "logistics", "rails", "explosives"]
 requires = []
-default_enabled = true
 locked = false
 extra_keybinds = 0
 extra_hud_gauges = 0
@@ -386,10 +372,8 @@ id = "rustcraft:enchanting"
 name = { en = "Enchanting", fr = "Enchantement", pt = "Encantamento", es = "Encantamiento", de = "Verzaubern", it = "Incantamento", nl = "Betoveren", pl = "Zaklinanie", tr = "Büyüleme", cs = "Očarování", sv = "Förtrollning", id = "Pesona", hu = "Bűvölés", ru = "Зачарование", uk = "Зачарування", vi = "Phù phép", ja = "エンチャント", zh-Hans = "附魔", zh-Hant = "附魔", ko = "마법 부여" }
 summary = { en = "The engraving table and the scrolls of the rare enchantments.", fr = "La table de gravure et les parchemins des enchantements rares.", pt = "A mesa de gravação e os pergaminhos dos encantamentos raros.", es = "La mesa de grabado y los pergaminos de los encantamientos raros.", de = "Der Gravurtisch und die Schriftrollen der seltenen Verzauberungen.", it = "Il tavolo d'incisione e le pergamene degli incantamenti rari.", nl = "De graveertafel en de perkamentrollen van de zeldzame betoveringen.", pl = "Stół grawerski i zwoje rzadkich zaklęć.", tr = "Oyma masası ve nadir büyülerin parşömenleri.", cs = "Rytecký stůl a svitky vzácných očarování.", sv = "Gravyrbordet och de sällsynta förtrollningarnas skriftrullar.", id = "Meja ukir dan gulungan pesona langka.", hu = "A vésőasztal és a ritka bűvölések tekercsei.", ru = "Гравировальный стол и свитки редких чар.", uk = "Гравірувальний стіл і сувої рідкісних чарів.", vi = "Bàn khắc và cuộn giấy của các phù phép hiếm.", ja = "彫刻台と、レアなエンチャントの巻物。", zh-Hans = "雕刻台和稀有附魔的卷轴。", zh-Hant = "雕刻臺和稀有附魔的卷軸。", ko = "조각대와 희귀한 마법 부여의 두루마리." }
 files = ["enchanting.ron"]
-features = ["enchanting"]
 requires = []
 settings = []
-default_enabled = true
 locked = false
 extra_keybinds = 0
 extra_hud_gauges = 0
@@ -399,10 +383,8 @@ id = "rustcraft:villages"
 name = { en = "Villages", fr = "Villages", pt = "Vilas", es = "Aldeas", de = "Dörfer", it = "Villaggi", nl = "Dorpen", pl = "Wioski", tr = "Köyler", cs = "Vesnice", sv = "Byar", id = "Desa", hu = "Falvak", ru = "Деревни", uk = "Села", vi = "Làng", ja = "村", zh-Hans = "村庄", zh-Hant = "村莊", ko = "마을" }
 summary = { en = "Living villages: professions, trades and order boards.", fr = "Des villages vivants : métiers, échanges et tableaux de commandes.", pt = "Vilas vivas: profissões, trocas e quadros de encomendas.", es = "Aldeas vivas: oficios, intercambios y tablones de encargos.", de = "Lebendige Dörfer: Berufe, Handel und Auftragstafeln.", it = "Villaggi vivi: mestieri, scambi e bacheche degli ordini.", nl = "Levende dorpen: beroepen, ruilhandel en opdrachtenborden.", pl = "Żywe wioski: zawody, handel i tablice zamówień.", tr = "Canlı köyler: meslekler, takaslar ve sipariş panoları.", cs = "Živé vesnice: řemesla, obchody a tabule zakázek.", sv = "Levande byar: yrken, byteshandel och beställningstavlor.", id = "Desa yang hidup: profesi, perdagangan, dan papan pesanan.", hu = "Élő falvak: mesterségek, cserék és rendelőtáblák.", ru = "Живые деревни: профессии, обмен и доски заказов.", uk = "Живі села: ремесла, обмін і дошки замовлень.", vi = "Làng sống động: nghề nghiệp, trao đổi và bảng đơn hàng.", ja = "生きた村：職業、取引、依頼掲示板。", zh-Hans = "有生气的村庄：职业、交易和订单板。", zh-Hant = "有生氣的村莊：職業、交易和訂單板。", ko = "살아 있는 마을: 직업, 거래, 주문 게시판." }
 files = ["villages.ron"]
-features = ["villages", "trades"]
 requires = []
 settings = []
-default_enabled = true
 locked = false
 extra_keybinds = 0
 extra_hud_gauges = 0
@@ -412,10 +394,8 @@ id = "rustcraft:bosses"
 name = { en = "Bosses", fr = "Boss", pt = "Chefes", es = "Jefes", de = "Bosse", it = "Boss", nl = "Eindbazen", pl = "Bossowie", tr = "Patronlar", cs = "Bossové", sv = "Bossar", id = "Bos", hu = "Főellenségek", ru = "Боссы", uk = "Боси", vi = "Trùm", ja = "ボス", zh-Hans = "首领", zh-Hant = "首領", ko = "보스" }
 summary = { en = "The guardians, the Ember Mother and the emberforged gear.", fr = "Les gardiens, la Mère des braises et l'équipement forgé-braise.", pt = "Os guardiões, a Mãe das Brasas e o equipamento forjado em brasa.", es = "Los guardianes, la Madre de las Brasas y el equipo forjabrasa.", de = "Die Wächter, die Glutmutter und die glutgeschmiedete Ausrüstung.", it = "I guardiani, la Madre delle Braci e l'equipaggiamento forgiabrace.", nl = "De bewakers, de Gloedmoeder en de gloedgesmede uitrusting.", pl = "Strażnicy, Matka Żaru i żarokuty ekwipunek.", tr = "Muhafızlar, Köz Ana ve köz dövme teçhizat.", cs = "Strážci, Matka žhavců a žárokovaná výstroj.", sv = "Väktarna, Glödmodern och den glödsmidda utrustningen.", id = "Para penjaga, Induk Bara, dan perlengkapan tempa bara.", hu = "Az őrzők, a Parázsanya és a parázskovácsolt felszerelés.", ru = "Стражи, Мать Углей и углекованое снаряжение.", uk = "Вартові, Мати Жару й жарокована екіпіровка.", vi = "Các vệ binh, Mẹ Than Hồng và trang bị rèn than hồng.", ja = "守護者、残り火の母、そして残り火鍛えの装備。", zh-Hans = "守护者、余烬之母和余烬锻造装备。", zh-Hant = "守護者、餘燼之母和餘燼鍛造裝備。", ko = "수호자, 잿불의 어머니, 잿불 단조 장비." }
 files = ["guardians.ron", "emberforged.ron"]
-features = ["guardians", "ember_mother"]
 requires = []
 settings = []
-default_enabled = true
 locked = false
 extra_keybinds = 0
 extra_hud_gauges = 1
@@ -425,9 +405,7 @@ id = "rustcraft:portals"
 name = { en = "Portals", fr = "Portails", pt = "Portais", es = "Portales", de = "Portale", it = "Portali", nl = "Portalen", pl = "Portale", tr = "Portallar", cs = "Portály", sv = "Portaler", id = "Portal", hu = "Portálok", ru = "Порталы", uk = "Портали", vi = "Cổng", ja = "ポータル", zh-Hans = "传送门", zh-Hant = "傳送門", ko = "포털" }
 summary = { en = "The portal gun and its portals.", fr = "Le pistolet à portails et ses portails.", pt = "A arma de portais e seus portais.", es = "La pistola de portales y sus portales.", de = "Die Portalkanone und ihre Portale.", it = "La pistola a portali e i suoi portali.", nl = "Het portaalgeweer en zijn portalen.", pl = "Pistolet portalowy i jego portale.", tr = "Portal tabancası ve portalları.", cs = "Portálová pistole a její portály.", sv = "Portalpistolen och dess portaler.", id = "Pistol portal dan portal-portalnya.", hu = "A portálfegyver és a portáljai.", ru = "Портальная пушка и её порталы.", uk = "Портальна гармата та її портали.", vi = "Súng cổng và các cổng của nó.", ja = "ポータルガンとそのポータル。", zh-Hans = "传送门枪和它的传送门。", zh-Hant = "傳送門槍和它的傳送門。", ko = "포털 건과 그 포털." }
 files = []
-features = ["portals"]
 requires = []
-default_enabled = true
 locked = false
 extra_keybinds = 0
 extra_hud_gauges = 0
@@ -444,10 +422,8 @@ id = "rustcraft:gravity"
 name = { en = "Gravity", fr = "Gravité", pt = "Gravidade", es = "Gravedad", de = "Schwerkraft", it = "Gravità", nl = "Zwaartekracht", pl = "Grawitacja", tr = "Yerçekimi", cs = "Gravitace", sv = "Gravitation", id = "Gravitasi", hu = "Gravitáció", ru = "Гравитация", uk = "Гравітація", vi = "Trọng lực", ja = "重力", zh-Hans = "重力", zh-Hant = "重力", ko = "중력" }
 summary = { en = "Gravity crystals and walking on walls.", fr = "Les cristaux de gravité et la marche sur les murs.", pt = "Cristais de gravidade e caminhada em paredes.", es = "Los cristales de gravedad y caminar por las paredes.", de = "Schwerkraftkristalle und das Gehen an Wänden.", it = "I cristalli di gravità e il camminare sui muri.", nl = "Zwaartekrachtkristallen en lopen over muren.", pl = "Kryształy grawitacji i chodzenie po ścianach.", tr = "Yerçekimi kristalleri ve duvarlarda yürümek.", cs = "Gravitační krystaly a chůze po stěnách.", sv = "Gravitationskristaller och att gå på väggar.", id = "Kristal gravitasi dan berjalan di dinding.", hu = "A gravitációs kristályok és a falon járás.", ru = "Кристаллы гравитации и ходьба по стенам.", uk = "Кристали гравітації та ходіння стінами.", vi = "Pha lê trọng lực và đi trên tường.", ja = "重力水晶と壁歩き。", zh-Hans = "重力晶体和在墙上行走。", zh-Hant = "重力晶體和在牆上行走。", ko = "중력 수정과 벽 걷기." }
 files = []
-features = ["gravity_crystals", "gravity_zones"]
 requires = []
 settings = []
-default_enabled = true
 locked = false
 extra_keybinds = 0
 extra_hud_gauges = 0
@@ -457,10 +433,8 @@ id = "rustcraft:minigames"
 name = { en = "Mini-games", fr = "Mini-jeux", pt = "Minijogos", es = "Minijuegos", de = "Minispiele", it = "Minigiochi", nl = "Minigames", pl = "Minigry", tr = "Mini oyunlar", cs = "Minihry", sv = "Minispel", id = "Minigim", hu = "Minijátékok", ru = "Мини-игры", uk = "Міні-ігри", vi = "Trò chơi nhỏ", ja = "ミニゲーム", zh-Hans = "小游戏", zh-Hant = "小遊戲", ko = "미니게임" }
 summary = { en = "The wares of the mini-games of the network.", fr = "Les marchandises des mini-jeux du réseau.", pt = "Os itens dos minijogos da rede.", es = "La mercancía de los minijuegos de la red.", de = "Die Waren der Minispiele des Netzwerks.", it = "Le merci dei minigiochi della rete.", nl = "De waren van de minigames van het netwerk.", pl = "Towary minigier sieci.", tr = "Ağın mini oyunlarının malları.", cs = "Zboží miniher sítě.", sv = "Varorna i nätverkets minispel.", id = "Barang dagangan minigim di jaringan.", hu = "A hálózat minijátékainak árui.", ru = "Товары мини-игр сети.", uk = "Товари міні-ігор мережі.", vi = "Hàng hóa của các trò chơi nhỏ trong mạng.", ja = "ネットワークのミニゲームの品々。", zh-Hans = "网络小游戏中的商品。", zh-Hant = "網路小遊戲中的商品。", ko = "네트워크 미니게임의 상품." }
 files = ["minigames.ron"]
-features = ["minigame_items"]
 requires = []
 settings = []
-default_enabled = true
 locked = false
 extra_keybinds = 0
 extra_hud_gauges = 0
@@ -470,10 +444,8 @@ id = "rustcraft:disasters"
 name = { en = "Natural disasters", fr = "Catastrophes naturelles", pt = "Desastres naturais", es = "Desastres naturales", de = "Naturkatastrophen", it = "Disastri naturali", nl = "Natuurrampen", pl = "Klęski żywiołowe", tr = "Doğal afetler", cs = "Přírodní katastrofy", sv = "Naturkatastrofer", id = "Bencana alam", hu = "Természeti katasztrófák", ru = "Стихийные бедствия", uk = "Стихійні лиха", vi = "Thiên tai", ja = "自然災害", zh-Hans = "自然灾害", zh-Hant = "自然災害", ko = "자연재해" }
 summary = { en = "Tornadoes, eruptions and tsunamis an operator unleashes with /disaster.", fr = "Tornades, éruptions et raz-de-marée qu'un opérateur déchaîne avec /disaster.", pt = "Tornados, erupções e tsunamis que um operador desencadeia com /disaster.", es = "Tornados, erupciones y tsunamis que un operador desata con /disaster.", de = "Tornados, Ausbrüche und Tsunamis, die ein Operator mit /disaster entfesselt.", it = "Tornado, eruzioni e tsunami che un operatore scatena con /disaster.", nl = "Tornado's, uitbarstingen en tsunami's die een beheerder ontketent met /disaster.", pl = "Tornada, erupcje i tsunami, które operator rozpętuje komendą /disaster.", tr = "Bir operatörün /disaster ile saldığı hortumlar, patlamalar ve tsunamiler.", cs = "Tornáda, erupce a tsunami, které operátor rozpoutá příkazem /disaster.", sv = "Tornados, utbrott och tsunamier som en operatör släpper lös med /disaster.", id = "Tornado, letusan, dan tsunami yang dilepaskan operator dengan /disaster.", hu = "Tornádók, kitörések és cunamik, amelyeket egy operátor szabadít el a /disaster paranccsal.", ru = "Торнадо, извержения и цунами, которые оператор насылает командой /disaster.", uk = "Торнадо, виверження й цунамі, які оператор насилає командою /disaster.", vi = "Lốc xoáy, núi lửa phun và sóng thần mà người điều hành gây ra bằng /disaster.", ja = "オペレーターが /disaster で起こす竜巻、噴火、津波。", zh-Hans = "管理员用 /disaster 释放的龙卷风、火山喷发和海啸。", zh-Hant = "管理員用 /disaster 釋放的龍捲風、火山噴發和海嘯。", ko = "운영자가 /disaster로 일으키는 토네이도, 분화, 쓰나미." }
 files = []
-features = ["disasters"]
 requires = []
 settings = []
-default_enabled = true
 locked = false
 extra_keybinds = 0
 extra_hud_gauges = 0
@@ -483,9 +455,7 @@ id = "rustcraft:electricity"
 name = { en = "Electricity", fr = "Électricité", pt = "Eletricidade", es = "Electricidad", de = "Elektrizität", it = "Elettricità", nl = "Elektriciteit", pl = "Elektryczność", tr = "Elektrik", cs = "Elektřina", sv = "Elektricitet", id = "Listrik", hu = "Elektromosság", ru = "Электричество", uk = "Електрика", vi = "Điện", ja = "電気", zh-Hans = "电力", zh-Hant = "電力", ko = "전기" }
 summary = { en = "Generators, batteries, cables, overhead lines and the machines they run.", fr = "Génératrices, batteries, câbles, lignes aériennes et les machines qu'ils font tourner.", pt = "Geradores, baterias, cabos, linhas aéreas e as máquinas que alimentam.", es = "Generadores, baterías, cables, líneas aéreas y las máquinas que alimentan.", de = "Generatoren, Batterien, Kabel, Freileitungen und die Maschinen, die sie antreiben.", it = "Generatori, batterie, cavi, linee aeree e le macchine che alimentano.", nl = "Generatoren, batterijen, kabels, bovenleidingen en de machines die ze aandrijven.", pl = "Generatory, baterie, kable, linie napowietrzne i maszyny, które zasilają.", tr = "Jeneratörler, bataryalar, kablolar, havai hatlar ve çalıştırdıkları makineler.", cs = "Generátory, baterie, kabely, venkovní vedení a stroje, které pohánějí.", sv = "Generatorer, batterier, kablar, luftledningar och maskinerna de driver.", id = "Generator, baterai, kabel, saluran udara, dan mesin yang mereka jalankan.", hu = "Generátorok, akkumulátorok, kábelek, légvezetékek és a gépek, amelyeket hajtanak.", ru = "Генераторы, батареи, кабели, воздушные линии и машины, которые они питают.", uk = "Генератори, батареї, кабелі, повітряні лінії та машини, які вони живлять.", vi = "Máy phát điện, pin, dây cáp, đường dây trên cao và các máy móc chúng vận hành.", ja = "発電機、バッテリー、ケーブル、架空線、そしてそれらが動かす機械。", zh-Hans = "发电机、电池、电缆、架空线路以及它们驱动的机器。", zh-Hant = "發電機、電池、電纜、架空線路以及它們驅動的機器。", ko = "발전기, 배터리, 케이블, 가공선, 그리고 그것들이 돌리는 기계." }
 files = ["electricity.ron"]
-features = ["electricity"]
 requires = ["rustcraft:engineering"]
-default_enabled = true
 locked = false
 extra_keybinds = 0
 extra_hud_gauges = 0
@@ -502,9 +472,7 @@ id = "rustcraft:space_living"
 name = { en = "Living in space", fr = "Vivre dans l'espace", pt = "Viver no espaço", es = "Vivir en el espacio", de = "Leben im All", it = "Vivere nello spazio", nl = "Leven in de ruimte", pl = "Życie w kosmosie", tr = "Uzayda yaşam", cs = "Život ve vesmíru", sv = "Leva i rymden", id = "Hidup di antariksa", hu = "Élet az űrben", ru = "Жизнь в космосе", uk = "Життя в космосі", vi = "Sống ngoài vũ trụ", ja = "宇宙での生活", zh-Hans = "太空生活", zh-Hant = "太空生活", ko = "우주 생활" }
 summary = { en = "The air that thins up in the sky, the space suit and its bottle of air, sealed rooms, air generators and pumps, and the respawn beacon.", fr = "L'air qui se raréfie dans le ciel, la combinaison spatiale et sa bouteille d'air, les pièces étanches, les générateurs et pompes à air, et la balise de réapparition.", pt = "O ar que se rarefaz no céu, o traje espacial e seu cilindro de ar, salas vedadas, geradores e bombas de ar e o farol de renascimento.", es = "El aire que escasea en lo alto del cielo, el traje espacial y su botella de aire, las salas estancas, los generadores y bombas de aire, y la baliza de reaparición.", de = "Die Luft, die oben im Himmel dünner wird, der Raumanzug und seine Luftflasche, dichte Räume, Luftgeneratoren und -pumpen und die Wiedereinstiegsbake.", it = "L'aria che si fa rara in alto nel cielo, la tuta spaziale e la sua bombola d'aria, le stanze stagne, i generatori e le pompe d'aria, e il faro di rinascita.", nl = "De lucht die hoog in de hemel ijler wordt, het ruimtepak en zijn luchtfles, afgesloten ruimtes, luchtgeneratoren en -pompen, en het respawnbaken.", pl = "Powietrze, które rzednie wysoko na niebie, skafander i jego butla z powietrzem, szczelne pomieszczenia, generatory i pompy powietrza oraz latarnia odrodzenia.", tr = "Gökyüzünde yukarı çıktıkça seyrelen hava, uzay giysisi ve hava tüpü, sızdırmaz odalar, hava jeneratörleri ve pompaları, ve yeniden doğma işareti.", cs = "Vzduch, který vysoko na nebi řídne, skafandr a jeho láhev se vzduchem, utěsněné místnosti, generátory a čerpadla vzduchu a maják oživení.", sv = "Luften som tunnas ut högt upp på himlen, rymddräkten och dess luftflaska, täta rum, luftgeneratorer och luftpumpar, och återuppståndelsefyren.", id = "Udara yang menipis tinggi di langit, baju antariksa dan tabung udaranya, ruang kedap, generator dan pompa udara, serta suar muncul.", hu = "A magasan az égen ritkuló levegő, az űrruha és a légpalackja, a zárt helyiségek, a levegőgenerátorok és légszivattyúk, meg az újraéledési jeladó.", ru = "Воздух, который редеет высоко в небе, скафандр и его баллон с воздухом, герметичные комнаты, генераторы и насосы воздуха, а также маяк возрождения.", uk = "Повітря, що рідшає високо в небі, скафандр і його балон повітря, герметичні кімнати, генератори й насоси повітря, а також маяк відродження.", vi = "Không khí loãng dần trên cao, bộ đồ vũ trụ và bình khí, phòng kín, máy tạo khí và bơm khí, cùng đèn hồi sinh.", ja = "空の高みで薄くなる空気、宇宙服とその空気ボンベ、密閉された部屋、空気発生器とポンプ、そしてリスポーンビーコン。", zh-Hans = "高空中变得稀薄的空气、宇航服和它的气瓶、密封房间、空气发生器和气泵，以及重生信标。", zh-Hant = "高空中變得稀薄的空氣、宇航服和它的氣瓶、密封房間、空氣發生器和氣泵，以及重生信標。", ko = "하늘 높이 올라갈수록 희박해지는 공기, 우주복과 공기통, 밀폐된 방, 공기 발생기와 펌프, 그리고 부활 신호기." }
 files = ["space_living.ron"]
-features = ["vacuum", "sealed_rooms"]
 requires = []
-default_enabled = true
 locked = false
 extra_keybinds = 0
 extra_hud_gauges = 1
@@ -521,10 +489,8 @@ id = "rustcraft:space_ships"
 name = { en = "Spaceflight", fr = "Vol spatial", pt = "Voo espacial", es = "Vuelo espacial", de = "Raumfahrt", it = "Volo spaziale", nl = "Ruimtevaart", pl = "Loty kosmiczne", tr = "Uzay uçuşu", cs = "Kosmické lety", sv = "Rymdfärd", id = "Penerbangan antariksa", hu = "Űrrepülés", ru = "Космические полёты", uk = "Космічні польоти", vi = "Bay vũ trụ", ja = "宇宙飛行", zh-Hans = "太空飞行", zh-Hant = "太空飛行", ko = "우주 비행" }
 summary = { en = "Rockets: nozzles burning ergol, tanks, the still, the cockpit, the magnetic landing gear and the parachute.", fr = "Les fusées : tuyères brûlant l'ergol, réservoirs, distillateur, cockpit, train magnétique et parachute.", pt = "Foguetes: bocais queimando ergol, tanques, destilador, cabine, trem de pouso magnético e paraquedas.", es = "Cohetes: toberas que queman ergol, depósitos, la destilería, la cabina, el tren de aterrizaje magnético y el paracaídas.", de = "Raketen: Düsen, die Ergol verbrennen, Tanks, die Brennblase, das Cockpit, das magnetische Fahrwerk und der Fallschirm.", it = "Razzi: ugelli che bruciano ergol, serbatoi, la distilleria, la cabina, il carrello magnetico e il paracadute.", nl = "Raketten: straalpijpen die ergol verbranden, tanks, de distilleerketel, de cockpit, het magnetische landingsgestel en de parachute.", pl = "Rakiety: dysze spalające ergol, zbiorniki, destylator, kokpit, magnetyczne podwozie i spadochron.", tr = "Roketler: ergol yakan nozullar, tanklar, damıtıcı, kokpit, manyetik iniş takımı ve paraşüt.", cs = "Rakety: trysky spalující ergol, nádrže, destilátor, kokpit, magnetický podvozek a padák.", sv = "Raketer: munstycken som bränner ergol, tankar, destillatorn, cockpiten, det magnetiska landstället och fallskärmen.", id = "Roket: nosel pembakar ergol, tangki, penyulingan, kokpit, roda pendarat magnet, dan parasut.", hu = "Rakéták: ergolt égető fúvókák, tartályok, a lepárló, a pilótafülke, a mágneses futómű és az ejtőernyő.", ru = "Ракеты: сопла, сжигающие эргол, баки, дистиллятор, кабина, магнитное шасси и парашют.", uk = "Ракети: сопла, що спалюють ергол, баки, перегінний куб, кабіна, магнітне шасі й парашут.", vi = "Tên lửa: vòi phun đốt ergol, thùng chứa, nồi cất, buồng lái, càng đáp từ tính và dù.", ja = "ロケット：エルゴールを燃やすノズル、タンク、蒸留装置、コックピット、磁気着陸脚、パラシュート。", zh-Hans = "火箭：燃烧推进剂的喷口、燃料罐、蒸馏器、驾驶舱、磁力起落架和降落伞。", zh-Hant = "火箭：燃燒推進劑的噴口、燃料槽、蒸餾器、駕駛艙、磁力起落架和降落傘。", ko = "로켓: 추진제를 태우는 노즐, 탱크, 증류 장치, 조종석, 자석 착륙 장치, 낙하산." }
 files = ["space_ships.ron"]
-features = ["rockets"]
 requires = []
 settings = []
-default_enabled = true
 locked = false
 extra_keybinds = 0
 extra_hud_gauges = 0

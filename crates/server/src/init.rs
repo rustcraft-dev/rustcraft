@@ -597,7 +597,6 @@ pub fn init_with_options(
     // After the content, whose names their registrations are checked against
     let packs_dir = match &mods_source {
         ModSource::Off => None,
-        // the mods of every pack run, the selection reading only their content
         ModSource::Packs | ModSource::SelectedPacks(_) => {
             content_folder(&game_folder_paths).and_then(|base| Some(base.parent()?.to_path_buf()))
         }
