@@ -17,27 +17,20 @@ use crate::ui::hud::round_hud::{RoundHud, RoundSeries};
 use crate::ui::hud::waiting_room::WaitingRoom;
 use crate::ui::settings::{DiscordStatusChoice, InterfaceSettings};
 
-// The tests drive the worker with a connector of their own, never the socket.
-#[cfg(all(
-    not(test),
-    not(any(target_arch = "wasm32", target_os = "android", target_os = "ios"))
-))]
+// The tests drive the worker with a connector of their own, and never open the socket
+#[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+#[cfg_attr(test, allow(dead_code))]
 mod ipc;
 mod worker;
 
 /// The application of the official bot, which the status is of.
-#[cfg_attr(test, allow(dead_code))]
 pub const APPLICATION_ID: &str = "1581064385202491584";
 /// The site, behind the first button of the status.
-#[cfg_attr(test, allow(dead_code))]
 pub const SITE_URL: &str = "https://rustcraft.dev/";
 /// The invitation behind the second button of the status: its own, to count who comes by it.
-#[cfg_attr(test, allow(dead_code))]
 pub const STATUS_INVITE: &str = "https://discord.gg/NstCRx3dqf";
 /// The labels of the two buttons: names, the same in every language.
-#[cfg_attr(test, allow(dead_code))]
 pub const SITE_BUTTON: &str = "rustcraft.dev";
-#[cfg_attr(test, allow(dead_code))]
 pub const DISCORD_BUTTON: &str = "discord";
 
 /// Whether this build can show a status: a desktop one.

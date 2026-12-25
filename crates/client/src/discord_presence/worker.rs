@@ -53,6 +53,11 @@ impl<C: Connector> Worker<C> {
         }
     }
 
+    /// Has the next step tell the status again: a Discord that quit is only found out so.
+    pub(super) fn tell_again(&mut self) {
+        self.shown = false;
+    }
+
     /// Does what is due at `now`.
     pub(super) fn step(&mut self, now: Instant) {
         if self.wanted.is_none() {
@@ -77,7 +82,11 @@ impl<C: Connector> Worker<C> {
             if !self.shown {
                 match link.set(self.wanted.as_ref()) {
                     Ok(()) => self.shown = true,
-                    Err(_) => self.link = None,
+                    Err(_) => {
+                        self.link = None;
+                        // at once, when it is due: Discord may have started again
+                        self.step(now);
+                    }
                 }
             }
         }
@@ -145,7 +154,7 @@ fn run<C: Connector>(
                     worker.want(activity);
                 }
             }
-            Err(RecvTimeoutError::Timeout) => {}
+            Err(RecvTimeoutError::Timeout) => worker.tell_again(),
             Err(RecvTimeoutError::Disconnected) => {
                 worker.want(None);
                 worker.step(Instant::now());
@@ -189,7 +198,6 @@ mod tests {
         fn set(&mut self, activity: Option<&Activity>) -> std::io::Result<()> {
             let mut discord = self.0.borrow_mut();
             if std::mem::take(&mut discord.quits) {
-                discord.running = false;
                 return Err(std::io::ErrorKind::BrokenPipe.into());
             }
             discord.shown.push(activity.cloned());
@@ -268,7 +276,10 @@ mod tests {
         let now = Instant::now();
         worker.want(Some(menus()));
         worker.step(now);
-        discord.0.borrow_mut().quits = true;
+        {
+            let mut discord = discord.0.borrow_mut();
+            (discord.running, discord.quits) = (false, true);
+        }
         let solo = Activity {
             details: "solo".into(),
             state: None,
@@ -279,5 +290,24 @@ mod tests {
         discord.0.borrow_mut().running = true;
         worker.step(now + RETRY);
         assert_eq!(discord.0.borrow().shown.last(), Some(&Some(solo)));
+    }
+
+    #[test]
+    fn a_discord_started_again_gets_the_status_though_nothing_changed() {
+        let discord = Fake::default();
+        discord.0.borrow_mut().running = true;
+        let mut worker = Worker::new(discord.clone());
+        let now = Instant::now();
+        worker.want(Some(menus()));
+        worker.step(now);
+        // it quits and starts again meanwhile: the link is dead, and nothing shows
+        *discord.0.borrow_mut() = Discord {
+            running: true,
+            quits: true,
+            ..Discord::default()
+        };
+        worker.tell_again();
+        worker.step(now + RETRY);
+        assert_eq!(discord.0.borrow().shown, [Some(menus())]);
     }
 }
