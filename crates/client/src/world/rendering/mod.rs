@@ -1,8 +1,6 @@
 pub mod adaptive_quality;
 #[cfg(test)]
 pub(crate) mod bench;
-#[cfg(test)]
-mod census;
 pub mod climate;
 #[cfg(test)]
 mod fill;

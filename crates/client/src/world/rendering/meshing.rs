@@ -1389,20 +1389,15 @@ impl FaceLayers {
             look.light = DARK;
         }
         let next_id = self.looks.len() as u32 + 1;
-        // The census's variants merge across what they ignore
-        let (block_id, tile) = match merge {
-            Merge::IgnoreLook | Merge::GeometryOnly if look.liquid => (BlockId::Water, 0),
-            Merge::IgnoreLook | Merge::GeometryOnly => (BlockId::Stone, 0),
-            _ => (block_id, look.tile),
-        };
-        let light = match merge {
-            Merge::IgnoreLight | Merge::GeometryOnly => [0; 4],
-            Merge::DarkAlike if is_dark(look.light) => [0; 4],
-            _ => look.light,
-        };
         let id = *self
             .ids
-            .entry((block_id, tile, face_index, look.height.to_bits(), light))
+            .entry((
+                block_id,
+                look.tile,
+                face_index,
+                look.height.to_bits(),
+                look.light,
+            ))
             .or_insert_with(|| {
                 self.looks.push(look);
                 next_id
@@ -1416,14 +1411,7 @@ impl FaceLayers {
     /// Merges the faces of each layer into rectangles of one look, and appends them to the
     /// solid or the liquid faces. A rectangle grows along v first, then along u as long as the
     /// next row matches, up to `longest` blocks.
-    fn merge_into<O: FaceObserver>(
-        &mut self,
-        solid: &mut MeshCreator,
-        liquid: &mut MeshCreator,
-        chunk_pos: IVec3,
-        longest: usize,
-        observer: &mut O,
-    ) {
+    fn merge_into(&mut self, solid: &mut MeshCreator, liquid: &mut MeshCreator, longest: usize) {
         let size = CHUNK_SIZE as usize;
         for (face_index, &[axis, along_u, along_v]) in CUBE.axes.iter().enumerate() {
             for across in 0..size {
@@ -1471,16 +1459,6 @@ impl FaceLayers {
                         };
                         let size = Vec2::new(width as f32, length as f32);
                         mesh_creator.push_rectangle(face_index, corner, size, look);
-                        if O::WATCHES {
-                            observer.rect(&RectEvent::new(
-                                chunk_pos,
-                                face_index,
-                                corner,
-                                size,
-                                look,
-                                width * length,
-                            ));
-                        }
                         v += length;
                     }
                 }
@@ -1489,125 +1467,16 @@ impl FaceLayers {
     }
 }
 
-/// How `chunk_faces` merges the faces of whole blocks: `On` in the game, `Off` to compare with
-/// it, and the census's variants (`census.rs`), which also merge across the light of the
-/// corners, across the look of the blocks, or both, to count what each keeps apart.
+/// How `chunk_faces` merges the faces of whole blocks: `On` in the game, `DarkAlike` there too
+/// when the lighting says so (`Lighting::merge_dark`), and `Off` to compare with them in the
+/// tests.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 #[cfg_attr(not(test), allow(dead_code))]
-pub(crate) enum Merge {
+enum Merge {
     Off,
     On,
-    IgnoreLight,
     /// Merges across the ambient occlusion of the faces lit by neither the sky nor a block.
     DarkAlike,
-    IgnoreLook,
-    GeometryOnly,
-}
-
-/// Why a face stays one square, the first reason in this order.
-// read by the census only (`census.rs`)
-#[cfg_attr(not(test), allow(dead_code))]
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(crate) enum Unmerged {
-    /// The faces are not merged at all (`Merge::Off`).
-    Off,
-    /// It lies inside its block: a plant, a cross.
-    Inset,
-    /// Its block is turned, or a part facing up or down.
-    Turned,
-    /// Its block is being broken.
-    Cracked,
-    /// A side or the top of a liquid that is not level.
-    SlopedLiquid,
-    /// It sways.
-    Sway,
-    /// Its corners are not lit alike (smooth light, ambient occlusion).
-    UnevenLight,
-}
-
-/// A face of a block `chunk_faces` draws, as a `FaceObserver` sees it.
-// read by the census only (`census.rs`)
-#[cfg_attr(not(test), allow(dead_code))]
-pub(crate) struct FaceEvent<'a> {
-    /// The block, in the world.
-    pub block: IVec3,
-    /// The side of the block it lies on, `None` inside it.
-    pub side: Option<IVec3>,
-    pub block_id: BlockId,
-    /// Its own, and its cracks' when drawn over it.
-    pub triangles: usize,
-    pub vertices: usize,
-    /// `LIGHT` of each of its corners.
-    pub lights: &'a [[u8; 4]],
-    /// Drawn with the liquids.
-    pub blended: bool,
-    /// Why it stays one square, `None` when it goes to be merged (into a `RectEvent`).
-    pub unmerged: Option<Unmerged>,
-    /// Whether its corners all lie on its side.
-    pub covers_side: bool,
-}
-
-/// A rectangle of merged faces `chunk_faces` draws.
-// read by the census only (`census.rs`)
-#[cfg_attr(not(test), allow(dead_code))]
-pub(crate) struct RectEvent {
-    /// The side it faces.
-    pub normal: IVec3,
-    /// The box it spans, in the world: flat across `normal`.
-    pub min: Vec3,
-    pub max: Vec3,
-    /// How many faces it merges.
-    pub faces: usize,
-    pub liquid: bool,
-    /// `LIGHT` of its corners.
-    pub light: [u8; 4],
-}
-
-impl RectEvent {
-    fn new(
-        chunk_pos: IVec3,
-        face_index: usize,
-        corner: IVec3,
-        size: Vec2,
-        look: &FaceLook,
-        faces: usize,
-    ) -> Self {
-        let face = &CUBE.faces[face_index];
-        let [_, along_u, along_v] = CUBE.axes[face_index];
-        let origin = (chunk_pos * CHUNK_SIZE + corner).as_vec3();
-        let (mut min, mut max) = (Vec3::MAX, Vec3::MIN);
-        // as `push_rectangle` places its corners
-        for vertex in &face.vertices {
-            let mut position = Vec3::from(*vertex);
-            if position.y == 1. {
-                position.y = look.height;
-            }
-            position[along_u] *= size.x;
-            position[along_v] *= size.y;
-            min = min.min(origin + position);
-            max = max.max(origin + position);
-        }
-        Self {
-            normal: face_normal(&face.direction).expect("a face of the cube"),
-            min,
-            max,
-            faces,
-            liquid: look.liquid,
-            light: look.light,
-        }
-    }
-}
-
-/// What sees each face `chunk_faces` draws: nothing in the game (`()`, which `WATCHES` nothing,
-/// so that no event is even made), the census of the terrain study in its tests.
-pub(crate) trait FaceObserver {
-    const WATCHES: bool = true;
-    fn face(&mut self, _face: &FaceEvent) {}
-    fn rect(&mut self, _rect: &RectEvent) {}
-}
-
-impl FaceObserver for () {
-    const WATCHES: bool = false;
 }
 
 /// The meshes of one chunk, for the tests: the game draws them by group (`GroupMeshes`).
@@ -1750,43 +1619,10 @@ pub(crate) fn chunk_faces_at(
         looks,
         lighting,
         Merge::On,
-        &mut (),
         WHOLE_CHUNK,
         unshown,
     );
     Some(ChunkFaces(solid, liquid, ambient.of_chunk(chunk_pos)))
-}
-
-/// The triangles and the vertices of the solid then the liquid faces of the chunk at
-/// `chunk_pos`, as `chunk_faces_at` makes them but merged as `merge` says, each face shown to
-/// `observer`: the census of the terrain study (`census.rs`). `None` when it is not loaded.
-#[cfg(test)]
-pub(super) fn observed_chunk_faces<O: FaceObserver>(
-    world_map: &ChunkMap,
-    chunk_pos: IVec3,
-    looks: &BlockLooks,
-    lighting: Lighting,
-    merge: Merge,
-    observer: &mut O,
-) -> Option<[usize; 4]> {
-    let chunk = world_map.chunk(chunk_pos)?;
-    let (solid, liquid, _) = chunk_faces(
-        world_map,
-        chunk,
-        &chunk_pos,
-        looks,
-        lighting,
-        merge,
-        observer,
-        WHOLE_CHUNK,
-        &Unshown::new(),
-    );
-    Some([
-        solid.indices.len() / 3,
-        solid.vertices.len(),
-        liquid.indices.len() / 3,
-        liquid.vertices.len(),
-    ])
 }
 
 /// The meshes of a group of chunks: its solid faces, by bucket (`BUCKETS`), and its liquid
@@ -1981,7 +1817,6 @@ pub(crate) fn coarse_group_mesh(
         looks,
         lighting,
         Merge::On,
-        &mut (),
         coarse.region,
         &Unshown::new(),
     );
@@ -2047,7 +1882,6 @@ fn mesh_chunk(
         looks,
         lighting,
         merge,
-        &mut (),
         WHOLE_CHUNK,
         &Unshown::new(),
     );
@@ -2065,17 +1899,16 @@ fn mesh_chunk(
 const WHOLE_CHUNK: (IVec3, IVec3) = (IVec3::ZERO, IVec3::splat(CHUNK_SIZE));
 
 /// The solid and the liquid faces of the blocks of `chunk` in `region` (local, from the first to
-/// past the last) that `mesh_chunk` draws, lit by `lighting`, merged as `merge` says, each shown
-/// to `observer` (`()` in the game), and its blocks heard by a loop, hidden or not.
+/// past the last) that `mesh_chunk` draws, lit by `lighting`, merged as `merge` says, and
+/// its blocks heard by a loop, hidden or not.
 #[allow(clippy::too_many_arguments)]
-fn chunk_faces<O: FaceObserver>(
+fn chunk_faces(
     world_map: &ChunkMap,
     chunk: &Chunk,
     chunk_pos: &IVec3,
     looks: &BlockLooks,
     lighting: Lighting,
     merge: Merge,
-    observer: &mut O,
     (first, end): (IVec3, IVec3),
     unshown: &Unshown,
 ) -> (MeshCreator, MeshCreator, AmbientCount) {
@@ -2266,8 +2099,7 @@ fn chunk_faces<O: FaceObserver>(
                 lighting.light_face(face, block_pos, side, turned, lights);
                 // A swaying face moves at each of its corners: it cannot stretch over several
                 let lit_alike = face.sway == Sway::None
-                    && (matches!(merge, Merge::IgnoreLight | Merge::GeometryOnly)
-                        || lights.iter().all(|l| *l == lights[0])
+                    && (lights.iter().all(|l| *l == lights[0])
                         || merge == Merge::DarkAlike && lights.iter().all(|l| is_dark(*l)));
                 let (merges, face_height) = match face.direction {
                     FaceDirection::Inset => (false, 1.),
@@ -2278,44 +2110,6 @@ fn chunk_faces<O: FaceObserver>(
                     // Below the surface of a liquid, a side is shorter than a block
                     _ => (mergeable && level_top == Some(1.), 1.),
                 };
-                if O::WATCHES {
-                    let level = match face.direction {
-                        FaceDirection::Top => level_top.is_some(),
-                        FaceDirection::Bottom | FaceDirection::Inset => true,
-                        _ => level_top == Some(1.),
-                    };
-                    let unmerged = if matches!(face.direction, FaceDirection::Inset) {
-                        Some(Unmerged::Inset)
-                    } else if merge == Merge::Off {
-                        Some(Unmerged::Off)
-                    } else if turned || vertical {
-                        Some(Unmerged::Turned)
-                    } else if cracks.is_some() {
-                        Some(Unmerged::Cracked)
-                    } else if !level {
-                        Some(Unmerged::SlopedLiquid)
-                    } else if face.sway != Sway::None {
-                        Some(Unmerged::Sway)
-                    } else if !lit_alike {
-                        Some(Unmerged::UnevenLight)
-                    } else {
-                        None
-                    };
-                    let copies = 1 + cracks.is_some() as usize;
-                    observer.face(&FaceEvent {
-                        block: block_pos,
-                        side,
-                        block_id: block.id,
-                        triangles: face.indices.len() / 3 * copies,
-                        vertices: face.vertices.len() * copies,
-                        lights,
-                        blended,
-                        unmerged,
-                        covers_side: side.is_some_and(|normal| {
-                            face.vertices.iter().all(|vertex| on_side(vertex, normal))
-                        }),
-                    });
-                }
                 // The face of the cube it is: the faces of a shape need not come in its order
                 if let Some(cube_face) = cube_face(&face.direction).filter(|_| merges && lit_alike)
                 {
@@ -2337,13 +2131,7 @@ fn chunk_faces<O: FaceObserver>(
         }
     }
 
-    layers.merge_into(
-        &mut solid,
-        &mut liquid,
-        *chunk_pos,
-        lighting.longest,
-        observer,
-    );
+    layers.merge_into(&mut solid, &mut liquid, lighting.longest);
     *cells = blocks.cells;
     *sizes = [
         solid.vertices.len(),
