@@ -12,7 +12,7 @@
 #   just bench-rim -n 3 -s "M64r J64 N64" lot1 A=$BENCH_DIR/bin/client-baseline B=$BENCH_DIR/bin/client-lot1
 # -e LABEL:VAR=VALUE sets VAR in the game's environment for LABEL's runs (run.sh's RUN_ENV), so
 # one binary can be measured with and without a switch:
-#   bench.sh -s "N64" -e pad:RUSTCRAFT_PERF_PAD=16 pad nopad=$BIN pad=$BIN
+#   bench.sh -s "N64" -e dry:RUSTCRAFT_PERF_HIDE=liquid hide wet=$BIN dry=$BIN
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
 runs=3; scenarios="M64r M48 M32 J64 N64 H64r"

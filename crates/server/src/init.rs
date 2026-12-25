@@ -292,8 +292,8 @@ pub struct ServerOptions {
     /// The packs of `network/` of the data folder whose mods run beside those of the packs of
     /// the content (`--network-pack`), by name and folder.
     pub network_packs: Vec<(String, PathBuf)>,
-    /// Nothing is written (`--ephemeral`): neither the world, nor its players, nor the states of
-    /// the mods; a world saved under its name is not read, and a player joins with nothing.
+    /// Nothing is written but the journal (`--ephemeral`): neither the world, nor its players, nor
+    /// the states of the mods; a world saved under its name is not read, and a player joins with nothing.
     pub ephemeral: bool,
     /// With a realm, the server sends its measures to the hub each minute (`perf::telemetry`):
     /// the `server` binary turns it on unless `RUSTCRAFT_TELEMETRY=0`.

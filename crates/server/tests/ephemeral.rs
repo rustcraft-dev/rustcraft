@@ -1,5 +1,5 @@
-//! A server of the official network (`--ephemeral --world-type void`): it writes nothing, and a
-//! player joins it with nothing, however often it comes back.
+//! A server of the official network (`--ephemeral --world-type void`): it writes nothing but its
+//! journal, and a player joins it with nothing, however often it comes back.
 
 use bevy_renet::netcode::{ClientAuthentication, NetcodeClientTransport};
 use bevy_renet::RenetClient;
@@ -23,13 +23,17 @@ use std::time::{Duration, Instant, SystemTime};
 const WAIT_TIMEOUT: Duration = Duration::from_secs(60);
 const PUMP_INTERVAL: Duration = Duration::from_millis(5);
 
-/// Every file and folder under `dir`, sorted.
+/// Every file and folder under `dir`, sorted, but for the journals, which an ephemeral server keeps
+/// (`docs/rfcs/reruns.md`, D1).
 fn files_under(dir: &Path) -> Vec<PathBuf> {
     let mut found = Vec::new();
     let mut left = vec![dir.to_path_buf()];
     while let Some(dir) = left.pop() {
         for entry in std::fs::read_dir(&dir).unwrap() {
             let path = entry.unwrap().path();
+            if path.ends_with("journals") {
+                continue;
+            }
             if path.is_dir() {
                 left.push(path.clone());
             }
