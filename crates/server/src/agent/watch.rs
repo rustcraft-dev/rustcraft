@@ -329,7 +329,7 @@ impl Watcher {
             }
         };
         self.routine_pending
-            .retain(|(pending, _, _)| *pending != name);
+            .retain(|(pending, _, _)| !pending.eq_ignore_ascii_case(&name));
         self.save()?;
         Ok(json!({ "done": done, "routines": self.view()["routines"] }))
     }
@@ -342,6 +342,7 @@ impl Watcher {
                 self.kept.off.push(*kind);
             }
             self.pending.remove(kind);
+            self.said.remove(kind);
         }
         self.kept.off.sort_unstable();
         self.save()?;
@@ -757,6 +758,41 @@ mod tests {
         again.attach(Some(dir.path()));
         assert!(!again.is_on(Kind::Hurt));
         assert!(again.is_on(Kind::Night));
+    }
+
+    /// The bug caught: a line that waited for the gap was told after its watch was turned off.
+    #[test]
+    fn a_line_that_waits_is_dropped_with_its_watch() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut watcher = Watcher::default();
+        watcher.attach(Some(dir.path()));
+        watcher.note_simple(Kind::Night, "night falls".into(), Vec::new());
+        assert_eq!(run_both(&mut watcher, 1, awake()).0.len(), 1);
+        run(&mut watcher, PROACTIVE_GAP / 2, awake());
+        hurt(&mut watcher, 20);
+        hurt(&mut watcher, 2);
+        watcher.set_watches(&[], &[Kind::Hurt]).unwrap();
+        let (said, _) = run_both(&mut watcher, PROACTIVE_GAP, awake());
+        assert!(said.is_empty(), "{said:?}");
+    }
+
+    /// The bug caught: a routine forgotten under another case than its own still ran once.
+    #[test]
+    fn a_routine_forgotten_while_it_waits_does_not_run() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut watcher = Watcher::default();
+        watcher.attach(Some(dir.path()));
+        let routine = Routine {
+            name: "Torches".into(),
+            when: Kind::Night,
+            act: "light the torches".into(),
+            asked: "each evening light the torches".into(),
+        };
+        watcher.set_routine("Torches", Some(routine)).unwrap();
+        watcher.note_simple(Kind::Night, "night falls".into(), Vec::new());
+        watcher.set_routine("torches", None).unwrap();
+        let wakes = run(&mut watcher, 1, awake());
+        assert!(wakes.is_empty(), "{wakes:?}");
     }
 
     /// The bug caught: a common ore was taken for a rare one.

@@ -144,10 +144,10 @@ pub fn terrain(
     }
     let side = |span: i64| (span + i64::from(step) - 1) / i64::from(step);
     let size = [side(span.x), side(span.y)];
-    if size[0] * size[1] > i64::from(TERRAIN_COLUMNS) {
+    let columns = size[0].saturating_mul(size[1]);
+    if columns > i64::from(TERRAIN_COLUMNS) {
         return error(format!(
-            "{} columns: read at most {TERRAIN_COLUMNS} at once, or every few blocks with step",
-            size[0] * size[1]
+            "{columns} columns: read at most {TERRAIN_COLUMNS} at once, or every few blocks with step"
         ));
     }
     let mut tops: HashMap<IVec2, i32> = HashMap::default();

@@ -5027,6 +5027,28 @@ done
         assert!(std::fs::read_dir(traces).unwrap().next().is_some());
     }
 
+    /// The bug caught: closing the world while Claude answered was written as the player
+    /// stopping it, and the request signalled that the player took over.
+    #[test]
+    fn closing_the_world_is_no_stop_of_the_player() {
+        let dir = tempfile::tempdir().unwrap();
+        let program = talking_claude(dir.path());
+        let desk = Desk::open(dir, program, "build a tower");
+        let blackbox = blackbox(&desk);
+        let session = blackbox.session_dir().unwrap();
+        let req = u64::from(blackbox.request_of(MAIN_THREAD).unwrap());
+        let _folder = desk.close();
+        let stopped = of(&session, req, "claude.jsonl")
+            .into_iter()
+            .any(|line| line["ev"] == "stopped" && line["by"] == "closing");
+        assert!(stopped, "it was answering");
+        let player = of(&session, req, "player.jsonl");
+        assert!(
+            !player.iter().any(|line| line["ev"] == "stop"),
+            "{player:?}"
+        );
+    }
+
     /// The lines of `file` of the request `req`.
     fn of(session: &Path, req: u64, file: &str) -> Vec<Value> {
         lines(&request_dir(session, req).join(file))

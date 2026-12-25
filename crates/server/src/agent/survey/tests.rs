@@ -79,6 +79,8 @@ fn terrain_read_every_few_blocks_is_the_same_land() {
     );
     let ends = terrain(&chunks, [i32::MIN, 0], [i32::MAX, 0], None, None);
     assert_eq!(ends["ok"], false);
+    let everywhere = terrain(&chunks, [i32::MIN; 2], [i32::MAX; 2], None, None);
+    assert_eq!(everywhere["ok"], false);
 }
 
 #[test]

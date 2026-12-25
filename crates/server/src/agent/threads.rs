@@ -949,7 +949,7 @@ impl Threads {
         self.set_state(id, ThreadState::Stopped);
         self.blackbox
             .record(Src::Claude, "stopped", Some(id), fields);
-        if by_player {
+        if by_player && !self.closing {
             self.blackbox
                 .record(Src::Player, "stop", Some(id), json!({}));
         }
