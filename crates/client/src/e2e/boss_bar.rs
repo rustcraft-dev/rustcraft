@@ -9,11 +9,11 @@ use std::path::Path;
 use bevy::input::keyboard::KeyCode;
 use shared::messages::BossBarColour;
 
-use super::harness::{Harness, Options, SERVER, STARTUP};
+use super::harness::SERVER;
+use super::helpers::join_server;
 use super::locator::Locator as L;
 use super::seed::GameFolder;
 use super::waiting_room::spawn_pack_server_at;
-use crate::state::GameState;
 use crate::ui::hud::boss::ModBossBar;
 
 #[test]
@@ -22,13 +22,7 @@ fn the_bar_of_the_boss_of_a_mod_shows_its_title_and_its_health() {
     let pack =
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../server/tests/fixtures/packs/bossroom");
     let addr = spawn_pack_server_at("bossroom", pack, &[]);
-    let folder =
-        GameFolder::new().with_servers(&[("Boss room", &format!("127.0.0.1:{}", addr.port()))]);
-    let mut h = Harness::start(folder, Options::default());
-    h.wait_for(&L::lang("home.multiplayer"), STARTUP);
-    h.click(&L::lang("home.multiplayer"));
-    h.join_server_card("Boss room");
-    h.wait_for_game_state(GameState::Game, SERVER);
+    let mut h = join_server(GameFolder::new(), "Boss room", addr);
 
     // alone and ready: the round starts 3 s later, and the bar of its boss shows
     h.wait_for(&L::text("[G] Ready"), SERVER);

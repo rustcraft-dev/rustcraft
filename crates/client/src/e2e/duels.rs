@@ -7,16 +7,14 @@ use web_time::Duration;
 
 use bevy::prelude::*;
 
-use super::harness::{Harness, Options, SERVER, STARTUP};
+use super::harness::{Harness, SERVER};
 use super::locator::Locator as L;
 use super::netcode::drawn;
 use super::places::settle_within;
 use super::raw_client::RawClient;
-use super::seed::GameFolder;
 use super::space_living::local_player;
-use super::waiting_room::{no_bots, spawn_pack_server_with_ops};
+use super::waiting_room::{join_pack, no_bots};
 use crate::camera::CameraController;
-use crate::state::GameState;
 use crate::ui::hud::round_hud::RoundHud;
 use crate::world::ClientWorldMap;
 
@@ -29,15 +27,7 @@ fn play(pack: &str, entries: usize) -> (Harness, RawClient) {
 /// [`play`], an option of the waiting room set first: `Some("variant breach")`.
 fn play_with(pack: &str, entries: usize, option: Option<&str>) -> (Harness, RawClient) {
     // the player an operator, to put itself where a picture needs it (`/tp`)
-    let addr = spawn_pack_server_with_ops(pack, &["Tester"]);
-    let folder = GameFolder::new()
-        .with_file("video.ron", "(render_distance: 6)")
-        .with_servers(&[("Duel", &format!("127.0.0.1:{}", addr.port()))]);
-    let mut h = Harness::start(folder, Options::default());
-    h.wait_for(&L::lang("home.multiplayer"), STARTUP);
-    h.click(&L::lang("home.multiplayer"));
-    h.join_server_card("Duel");
-    h.wait_for_game_state(GameState::Game, SERVER);
+    let (mut h, addr) = join_pack(pack, &["Tester"], 6);
     no_bots(&mut h);
     if let Some(option) = option {
         h.command(&format!("/option {option}"));

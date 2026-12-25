@@ -10,7 +10,7 @@ use bevy::prelude::*;
 
 use super::connecting::spawn_dedicated_server;
 use super::harness::{Harness, Options, SERVER, STARTUP};
-use super::helpers::is_in;
+use super::helpers::{is_in, join_server};
 use super::locator::Locator as L;
 use super::raw_client::RawClient;
 use super::seed::GameFolder;
@@ -51,12 +51,7 @@ fn hop(h: &Harness) -> Option<Hop> {
 fn a_transfer_outside_of_the_official_network_is_ignored() {
     let (addr, admin) = server_with_operator("plain");
     let other = spawn_dedicated_server("elsewhere", &[]);
-    let folder = GameFolder::new().with_servers(&[("Local test", &typed(addr))]);
-    let mut h = Harness::start(folder, Options::default());
-    h.wait_for(&L::lang("home.multiplayer"), STARTUP);
-    h.click(&L::lang("home.multiplayer"));
-    h.join_server_card("Local test");
-    h.wait_for_game_state(GameState::Game, SERVER);
+    let mut h = join_server(GameFolder::new(), "Local test", addr);
 
     let line = format!("/transfer Tester {}", typed(other));
     assert_eq!(

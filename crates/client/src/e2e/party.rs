@@ -5,11 +5,11 @@
 
 use shared::messages::{PartyPanelMember, PartyPanelPlace, PartyPanelView};
 
-use super::harness::{Harness, Options, SERVER, STARTUP};
+use super::harness::SERVER;
+use super::helpers::join_server;
 use super::locator::Locator as L;
 use super::seed::GameFolder;
 use super::waiting_room::spawn_pack_server;
-use crate::state::GameState;
 use crate::ui::hud::party::PartyPanel;
 
 fn member(name: &str, leader: bool, you: bool, place: PartyPanelPlace) -> PartyPanelMember {
@@ -26,13 +26,7 @@ fn member(name: &str, leader: bool, you: bool, place: PartyPanelPlace) -> PartyP
 #[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
 fn the_group_panel_shows_at_the_top_left_of_the_lobby() {
     let addr = spawn_pack_server("lobby");
-    let folder =
-        GameFolder::new().with_servers(&[("Lobby", &format!("127.0.0.1:{}", addr.port()))]);
-    let mut h = Harness::start(folder, Options::default());
-    h.wait_for(&L::lang("home.multiplayer"), STARTUP);
-    h.click(&L::lang("home.multiplayer"));
-    h.join_server_card("Lobby");
-    h.wait_for_game_state(GameState::Game, SERVER);
+    let mut h = join_server(GameFolder::new(), "Lobby", addr);
     // the lobby's side panel, its profile unavailable off the network
     h.wait_for(&L::text("Games (/play <game>):"), SERVER);
 

@@ -16,18 +16,16 @@ use web_time::{Duration, Instant};
 
 use bevy::prelude::*;
 
-use super::harness::{Harness, Options, SERVER, STARTUP};
+use super::harness::{Harness, SERVER};
 use super::locator::Locator as L;
 use super::netcode::drawn;
 use super::places::settle_within;
 use super::raw_client::RawClient;
-use super::seed::GameFolder;
-use super::waiting_room::spawn_pack_server_with_ops;
+use super::waiting_room::join_pack;
 use crate::camera::CameraController;
 use crate::mob::Mob;
 use crate::player::CurrentPlayerMarker;
 use crate::scenery::frost::Frozen;
-use crate::state::GameState;
 use crate::ui::hud::boss::ModBossBar;
 use crate::ui::hud::round_hud::RoundHud;
 use crate::ui::hud::round_intro::RoundIntro;
@@ -106,15 +104,7 @@ fn click(h: &mut Harness, button: MouseButton, held: usize) {
 #[ignore = "pictures for a human: UI_SNAPSHOTS=1 cargo test -p client e2e::minigame_shots -- --ignored"]
 fn snapshot_the_descent() {
     // the player an operator, to put itself where a picture needs it (`/tp`)
-    let addr = spawn_pack_server_with_ops("descent", &["Tester"]);
-    let folder = GameFolder::new()
-        .with_file("video.ron", "(render_distance: 8)")
-        .with_servers(&[("Descent", &format!("127.0.0.1:{}", addr.port()))]);
-    let mut h = Harness::start(folder, Options::default());
-    h.wait_for(&L::lang("home.multiplayer"), STARTUP);
-    h.click(&L::lang("home.multiplayer"));
-    h.join_server_card("Descent");
-    h.wait_for_game_state(GameState::Game, SERVER);
+    let (mut h, _) = join_pack("descent", &["Tester"], 8);
     h.wait_for(&L::text("[G] Ready"), SERVER);
     settle(&mut h);
     h.snapshot("descent_camp");
@@ -264,15 +254,7 @@ fn open_keeper(h: &mut Harness, kind: MobKind, near: Vec3) -> bool {
 /// Dream Defender called at the base, a dragon (from its egg) and the bed of the base across
 /// broken. Saved with `UI_SNAPSHOTS=1`, as `bedwars_<map>_*`.
 fn bed_wars_on(map: &str, all: bool) {
-    let addr = spawn_pack_server_with_ops("bedwars", &["Tester"]);
-    let folder = GameFolder::new()
-        .with_file("video.ron", "(render_distance: 10)")
-        .with_servers(&[("Game", &format!("127.0.0.1:{}", addr.port()))]);
-    let mut h = Harness::start(folder, Options::default());
-    h.wait_for(&L::lang("home.multiplayer"), STARTUP);
-    h.click(&L::lang("home.multiplayer"));
-    h.join_server_card("Game");
-    h.wait_for_game_state(GameState::Game, SERVER);
+    let (mut h, addr) = join_pack("bedwars", &["Tester"], 10);
     h.wait_for(&L::text("[G] Ready"), SERVER);
     h.command(&format!("/option map {map}"));
     h.frames(30);
@@ -542,15 +524,7 @@ fn glance(h: &mut Harness, from: Vec3, at: Vec3) {
 #[test]
 #[ignore = "pictures for a human: UI_SNAPSHOTS=1 cargo test -p client e2e::minigame_shots -- --ignored"]
 fn snapshot_bed_wars_moments() {
-    let addr = spawn_pack_server_with_ops("bedwars", &["Tester", "Friend", "Third"]);
-    let folder = GameFolder::new()
-        .with_file("video.ron", "(render_distance: 10)")
-        .with_servers(&[("Game", &format!("127.0.0.1:{}", addr.port()))]);
-    let mut h = Harness::start(folder, Options::default());
-    h.wait_for(&L::lang("home.multiplayer"), STARTUP);
-    h.click(&L::lang("home.multiplayer"));
-    h.join_server_card("Game");
-    h.wait_for_game_state(GameState::Game, SERVER);
+    let (mut h, addr) = join_pack("bedwars", &["Tester", "Friend", "Third"], 10);
     h.wait_for(&L::text("[G] Ready"), SERVER);
     // three alone, each its base, no bot
     h.command("/seats off");
@@ -716,15 +690,7 @@ fn skyblock_cell(side: f32, a: f32, b: f32, y: f32) -> Vec3 {
 #[test]
 #[ignore = "pictures for a human: UI_SNAPSHOTS=1 cargo test -p client e2e::minigame_shots -- --ignored"]
 fn snapshot_skyblock() {
-    let addr = spawn_pack_server_with_ops("skyblock", &["Tester"]);
-    let folder = GameFolder::new()
-        .with_file("video.ron", "(render_distance: 10)")
-        .with_servers(&[("Skyblock", &format!("127.0.0.1:{}", addr.port()))]);
-    let mut h = Harness::start(folder, Options::default());
-    h.wait_for(&L::lang("home.multiplayer"), STARTUP);
-    h.click(&L::lang("home.multiplayer"));
-    h.join_server_card("Skyblock");
-    h.wait_for_game_state(GameState::Game, SERVER);
+    let (mut h, addr) = join_pack("skyblock", &["Tester"], 10);
     h.wait_for(&L::text("[G] Ready"), SERVER);
     settle(&mut h);
     h.snapshot("skyblock_waiting");
@@ -870,15 +836,7 @@ fn skyway_stages() -> Vec<(IVec3, IVec3, Vec3)> {
 #[test]
 #[ignore = "pictures for a human: UI_SNAPSHOTS=1 cargo test -p client e2e::minigame_shots -- --ignored"]
 fn snapshot_the_skyway_advanced() {
-    let addr = spawn_pack_server_with_ops("skyway", &["Tester"]);
-    let folder = GameFolder::new()
-        .with_file("video.ron", "(render_distance: 16)")
-        .with_servers(&[("Skyway", &format!("127.0.0.1:{}", addr.port()))]);
-    let mut h = Harness::start(folder, Options::default());
-    h.wait_for(&L::lang("home.multiplayer"), STARTUP);
-    h.click(&L::lang("home.multiplayer"));
-    h.join_server_card("Skyway");
-    h.wait_for_game_state(GameState::Game, SERVER);
+    let (mut h, _) = join_pack("skyway", &["Tester"], 16);
     h.command("/option route advanced");
     h.wait_for(&L::text("[G] Ready"), SERVER);
     h.frames(30);
@@ -905,15 +863,7 @@ fn snapshot_the_skyway_advanced() {
 #[test]
 #[ignore = "pictures for a human: UI_SNAPSHOTS=1 cargo test -p client e2e::minigame_shots -- --ignored"]
 fn snapshot_the_orb() {
-    let addr = spawn_pack_server_with_ops("orb", &["Tester"]);
-    let folder = GameFolder::new()
-        .with_file("video.ron", "(render_distance: 8)")
-        .with_servers(&[("The Orb", &format!("127.0.0.1:{}", addr.port()))]);
-    let mut h = Harness::start(folder, Options::default());
-    h.wait_for(&L::lang("home.multiplayer"), STARTUP);
-    h.click(&L::lang("home.multiplayer"));
-    h.join_server_card("The Orb");
-    h.wait_for_game_state(GameState::Game, SERVER);
+    let (mut h, addr) = join_pack("orb", &["Tester"], 8);
     h.wait_for(&L::text("[G] Ready"), SERVER);
     // a friend, then the round of a duel, past its card
     let friend = RawClient::join(addr, 77, Some("Friend"));
@@ -971,15 +921,7 @@ fn snapshot_the_orb() {
 #[test]
 #[ignore = "pictures for a human: UI_SNAPSHOTS=1 cargo test -p client e2e::minigame_shots -- --ignored"]
 fn snapshot_the_room_without_up() {
-    let addr = spawn_pack_server_with_ops("weightless", &["Tester"]);
-    let folder = GameFolder::new()
-        .with_file("video.ron", "(render_distance: 8)")
-        .with_servers(&[("The Room", &format!("127.0.0.1:{}", addr.port()))]);
-    let mut h = Harness::start(folder, Options::default());
-    h.wait_for(&L::lang("home.multiplayer"), STARTUP);
-    h.click(&L::lang("home.multiplayer"));
-    h.join_server_card("The Room");
-    h.wait_for_game_state(GameState::Game, SERVER);
+    let (mut h, addr) = join_pack("weightless", &["Tester"], 8);
     h.wait_for(&L::lang("waiting_room.ready"), SERVER);
     // the room's window over the gallery
     settle(&mut h);
@@ -1175,17 +1117,9 @@ fn redline_strike(h: &mut Harness, z: i32, safe: Vec3) {
 #[test]
 #[ignore = "pictures for a human: UI_SNAPSHOTS=1 cargo test -p client e2e::minigame_shots -- --ignored"]
 fn snapshot_la_ligne_rouge_finished() {
-    let addr = spawn_pack_server_with_ops("redline", &["Tester"]);
-    let folder = GameFolder::new()
-        .with_file("video.ron", "(render_distance: 8)")
-        .with_servers(&[("Redline", &format!("127.0.0.1:{}", addr.port()))]);
-    let mut h = Harness::start(folder, Options::default());
+    let (mut h, _) = join_pack("redline", &["Tester"], 8);
     h.app.init_resource::<Teleports>();
     h.app.add_systems(Update, send_teleports);
-    h.wait_for(&L::lang("home.multiplayer"), STARTUP);
-    h.click(&L::lang("home.multiplayer"));
-    h.join_server_card("Redline");
-    h.wait_for_game_state(GameState::Game, SERVER);
     h.wait_for(&L::lang("waiting_room.ready"), SERVER);
     h.frames(30);
     h.press(KeyCode::KeyG);

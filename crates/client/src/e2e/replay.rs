@@ -21,6 +21,7 @@ use web_time::Duration;
 
 use super::connecting::spawn_dedicated_server;
 use super::harness::{Harness, Options, SERVER, STARTUP};
+use super::helpers::join_server;
 use super::locator::Locator as L;
 use super::raw_client::{Acts, RawClient};
 use super::seed::GameFolder;
@@ -193,15 +194,8 @@ fn looking(eye: Vec3, forward: Vec3) -> Transform {
 #[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
 fn a_replay_draws_at_each_tick_what_the_game_drew_at_that_tick() {
     let addr = spawn_dedicated_server("replay", &[(server::OPS_FILE, r#"["Tester", "Friend"]"#)]);
-    let ip = format!("127.0.0.1:{}", addr.port());
-    let folder = GameFolder::new()
-        .with_file("video.ron", "(render_distance: 6)")
-        .with_servers(&[("Replay", &ip)]);
-    let mut h = Harness::start(folder, Options::default());
-    h.wait_for(&L::lang("home.multiplayer"), STARTUP);
-    h.click(&L::lang("home.multiplayer"));
-    h.join_server_card("Replay");
-    h.wait_for_game_state(GameState::Game, SERVER);
+    let folder = GameFolder::new().with_file("video.ron", "(render_distance: 6)");
+    let mut h = join_server(folder, "Replay", addr);
     h.wait_until("the player on the ground", SERVER, |w| local(w).on_ground);
     let friend = RawClient::join(addr, 77, Some("Friend"));
     friend.wait_ready(SERVER);

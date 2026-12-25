@@ -12,14 +12,14 @@ use bevy::input::keyboard::KeyCode;
 use shared::world::{WorldGenSettings, WorldPreset};
 use shared::{GameFolderPaths, GameServerConfig, NewWorldSettings};
 
-use super::harness::{Harness, Options, SERVER, STARTUP};
+use super::harness::{Harness, SERVER};
+use super::helpers::join_server;
 use super::locator::Locator as L;
 use super::raw_client::RawClient;
 use super::seed::GameFolder;
 use bevy::prelude::*;
 use bevy::text::EditableText;
 
-use crate::state::GameState;
 use crate::ui::hud::chat::{ChatInput, ChatRoot};
 use crate::ui::hud::waiting_room::WaitingRoom;
 
@@ -52,6 +52,16 @@ pub(super) fn spawn_pack_server(name: &str) -> SocketAddr {
 pub(super) fn spawn_pack_server_with_ops(name: &str, ops: &[&str]) -> SocketAddr {
     let pack = shared::paths::source_games().join(name);
     spawn_pack_server_at(name, pack, ops)
+}
+
+/// A client in the game on a new server of the network pack `name`, the players named `ops` its
+/// operators, at that render distance, with the server's address.
+#[track_caller]
+pub(super) fn join_pack(name: &str, ops: &[&str], render_distance: u32) -> (Harness, SocketAddr) {
+    let addr = spawn_pack_server_with_ops(name, ops);
+    let video = format!("(render_distance: {render_distance})");
+    let folder = GameFolder::new().with_file("video.ron", &video);
+    (join_server(folder, name, addr), addr)
 }
 
 /// `spawn_pack_server_with_ops` of the network pack `name` in the folder `pack`, such as a pack
@@ -175,13 +185,7 @@ fn room(h: &Harness) -> Option<shared::messages::WaitingRoomView> {
 #[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
 fn the_waiting_room_shows_and_the_votes_of_both_players_start_the_round() {
     let (addr, clock) = spawn_floor_server_with_clock();
-    let folder =
-        GameFolder::new().with_servers(&[("Floor", &format!("127.0.0.1:{}", addr.port()))]);
-    let mut h = Harness::start(folder, Options::default());
-    h.wait_for(&L::lang("home.multiplayer"), STARTUP);
-    h.click(&L::lang("home.multiplayer"));
-    h.join_server_card("Floor");
-    h.wait_for_game_state(GameState::Game, SERVER);
+    let mut h = join_server(GameFolder::new(), "Floor", addr);
     no_bots(&mut h);
 
     // Alone, short of the 2 players of Collapse, no countdown runs: a slow machine has all the

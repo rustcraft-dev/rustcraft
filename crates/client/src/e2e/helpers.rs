@@ -1,5 +1,7 @@
 //! Steps shared by the tests of the screens.
 
+use std::net::SocketAddr;
+
 use accesskit::Role;
 use bevy::{
     a11y::AccessibilityNode,
@@ -11,7 +13,7 @@ use bevy::{
     ui::{ComputedNode, UiGlobalTransform},
 };
 
-use super::harness::{Harness, Options, SCREEN, STARTUP};
+use super::harness::{Harness, Options, SCREEN, SERVER, STARTUP};
 use super::locator::Locator as L;
 use super::netcode::drawn;
 use super::seed::GameFolder;
@@ -33,6 +35,19 @@ pub fn main_menu() -> Harness {
 pub fn main_menu_with(folder: GameFolder) -> Harness {
     let mut h = Harness::start(folder, Options::default());
     h.wait_for(&L::lang("home.singleplayer"), STARTUP);
+    h
+}
+
+/// A client with the game folder `folder` in the game on the local server at `addr`, joined from
+/// its server list as `name`.
+#[track_caller]
+pub fn join_server(folder: GameFolder, name: &str, addr: SocketAddr) -> Harness {
+    let folder = folder.with_servers(&[(name, &format!("127.0.0.1:{}", addr.port()))]);
+    let mut h = Harness::start(folder, Options::default());
+    h.wait_for(&L::lang("home.multiplayer"), STARTUP);
+    h.click(&L::lang("home.multiplayer"));
+    h.join_server_card(name);
+    h.wait_for_game_state(GameState::Game, SERVER);
     h
 }
 

@@ -31,7 +31,8 @@ use shared::players::{Held, Player, ViewMode, PLAYER_HEIGHT};
 use shared::world::BlockData;
 use web_time::{Duration, Instant};
 
-use super::harness::{scaled, Harness, Options, SERVER, STARTUP};
+use super::harness::{scaled, Harness, SERVER, STARTUP};
+use super::helpers::join_server;
 use super::locator::Locator as L;
 use super::mobs::look_at;
 use super::raw_client::{Acts, RawClient};
@@ -492,14 +493,8 @@ impl Duel {
             friend.run_command("/option bots off", SERVER);
             friend.run_command(&choice, SERVER);
         }
-        let folder = GameFolder::new()
-            .with_file("video.ron", "(render_distance: 6)")
-            .with_servers(&[("Duel", &format!("127.0.0.1:{}", addr.port()))]);
-        let mut h = Harness::start(folder, Options::default());
-        h.wait_for(&L::lang("home.multiplayer"), STARTUP);
-        h.click(&L::lang("home.multiplayer"));
-        h.join_server_card("Duel");
-        h.wait_for_game_state(GameState::Game, SERVER);
+        let folder = GameFolder::new().with_file("video.ron", "(render_distance: 6)");
+        let mut h = join_server(folder, "Duel", addr);
         let friend = there.unwrap_or_else(|| {
             no_bots(&mut h);
             h.command(&choice);

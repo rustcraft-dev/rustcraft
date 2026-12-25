@@ -6,17 +6,15 @@ use web_time::Instant;
 use bevy::ecs::system::RunSystemOnce;
 use bevy::prelude::*;
 
-use super::harness::{Harness, Options, SERVER, STARTUP};
+use super::harness::SERVER;
 use super::locator::Locator as L;
 use super::places::settle;
-use super::seed::GameFolder;
 use super::shaders::looking;
-use super::waiting_room::spawn_pack_server;
+use super::waiting_room::join_pack;
 use crate::camera::{underwater_fog_system, CameraController};
 use crate::player::PlayerBody;
 use crate::scenery::films::FilmSheet;
 use crate::scenery::labels::face_labels;
-use crate::state::GameState;
 
 /// The hub from the spawn (a panorama of four views), from above, each islet from the side of
 /// the Heart, a portal, the crystal, a waterfall, the cliffs of La Voie du Vertige, the Hall and
@@ -25,15 +23,7 @@ use crate::state::GameState;
 #[test]
 #[ignore = "pictures for a human: UI_SNAPSHOTS=1 cargo test -p client --release e2e::hub -- --ignored"]
 fn snapshot_the_hub() {
-    let addr = spawn_pack_server("lobby");
-    let folder = GameFolder::new()
-        .with_file("video.ron", "(render_distance: 12)")
-        .with_servers(&[("Lobby", &format!("127.0.0.1:{}", addr.port()))]);
-    let mut h = Harness::start(folder, Options::default());
-    h.wait_for(&L::lang("home.multiplayer"), STARTUP);
-    h.click(&L::lang("home.multiplayer"));
-    h.join_server_card("Lobby");
-    h.wait_for_game_state(GameState::Game, SERVER);
+    let (mut h, _) = join_pack("lobby", &[], 12);
     h.wait_for(&L::text("Games (/play <game>):"), SERVER);
     h.snapshot("hub_arrival");
 
@@ -228,15 +218,7 @@ fn snapshot_the_hub() {
 #[ignore = "pictures for a human: UI_SNAPSHOTS=1 cargo test -p client --release e2e::hub -- --ignored"]
 fn snapshot_a_pad_flight() {
     // an operator, who moves itself to the pad
-    let addr = super::waiting_room::spawn_pack_server_with_ops("lobby", &["Tester"]);
-    let folder = GameFolder::new()
-        .with_file("video.ron", "(render_distance: 10)")
-        .with_servers(&[("Lobby", &format!("127.0.0.1:{}", addr.port()))]);
-    let mut h = Harness::start(folder, Options::default());
-    h.wait_for(&L::lang("home.multiplayer"), STARTUP);
-    h.click(&L::lang("home.multiplayer"));
-    h.join_server_card("Lobby");
-    h.wait_for_game_state(GameState::Game, SERVER);
+    let (mut h, _) = join_pack("lobby", &["Tester"], 10);
     h.wait_for(&L::text("Games (/play <game>):"), SERVER);
     h.frames(240);
     // the pad of the Heart to Replica (`common::pads`), north of the crystal, facing north
@@ -274,15 +256,7 @@ fn snapshot_the_workshop() {
     use crate::player::cosmetics::PlayerLooks;
     use crate::ui::menus::workshop::Workshop;
 
-    let addr = spawn_pack_server("lobby");
-    let folder = GameFolder::new()
-        .with_file("video.ron", "(render_distance: 6)")
-        .with_servers(&[("Lobby", &format!("127.0.0.1:{}", addr.port()))]);
-    let mut h = Harness::start(folder, Options::default());
-    h.wait_for(&L::lang("home.multiplayer"), STARTUP);
-    h.click(&L::lang("home.multiplayer"));
-    h.join_server_card("Lobby");
-    h.wait_for_game_state(GameState::Game, SERVER);
+    let (mut h, _) = join_pack("lobby", &[], 6);
     h.wait_for(&L::text("Games (/play <game>):"), SERVER);
     h.frames(120);
 
@@ -357,15 +331,7 @@ fn snapshot_the_hall() {
     use crate::player::figures::Figures;
 
     // an operator, who moves itself to the Hall
-    let addr = super::waiting_room::spawn_pack_server_with_ops("lobby", &["Tester"]);
-    let folder = GameFolder::new()
-        .with_file("video.ron", "(render_distance: 6)")
-        .with_servers(&[("Lobby", &format!("127.0.0.1:{}", addr.port()))]);
-    let mut h = Harness::start(folder, Options::default());
-    h.wait_for(&L::lang("home.multiplayer"), STARTUP);
-    h.click(&L::lang("home.multiplayer"));
-    h.join_server_card("Lobby");
-    h.wait_for_game_state(GameState::Game, SERVER);
+    let (mut h, _) = join_pack("lobby", &["Tester"], 6);
     h.wait_for(&L::text("Games (/play <game>):"), SERVER);
 
     // at the entrance of the Hall (centre -26, 0), looking down its aisle to the west

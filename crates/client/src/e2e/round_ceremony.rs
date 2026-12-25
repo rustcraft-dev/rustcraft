@@ -9,14 +9,14 @@ use bevy::input::keyboard::KeyCode;
 use bevy::prelude::{With, World};
 use bevy::text::EditableText;
 
-use super::harness::{Harness, Options, SERVER, STARTUP};
+use super::harness::SERVER;
+use super::helpers::join_server;
 use super::locator::Locator as L;
 use super::raw_client::RawClient;
 use super::seed::GameFolder;
 use super::waiting_room::{no_bots, spawn_floor_server_with_clock, step_until};
 use crate::replay::hud::{ReplayAsk, ReplayButton};
 use crate::replay::{ReplaySent, Replays};
-use crate::state::GameState;
 use crate::ui::hud::chat::{ChatInput, ChatRoot};
 use crate::ui::hud::round_hud::RoundHud;
 use crate::ui::hud::round_intro::RoundIntro;
@@ -28,13 +28,7 @@ use crate::ui::menus::round_results::{RoundResults, RoundResultsRoot};
 #[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
 fn the_round_opens_with_its_card_ends_with_its_results_and_plays_again() {
     let (addr, clock) = spawn_floor_server_with_clock();
-    let folder =
-        GameFolder::new().with_servers(&[("Floor", &format!("127.0.0.1:{}", addr.port()))]);
-    let mut h = Harness::start(folder, Options::default());
-    h.wait_for(&L::lang("home.multiplayer"), STARTUP);
-    h.click(&L::lang("home.multiplayer"));
-    h.join_server_card("Floor");
-    h.wait_for_game_state(GameState::Game, SERVER);
+    let mut h = join_server(GameFolder::new(), "Floor", addr);
     no_bots(&mut h);
 
     // Both players ready: the intro card shows, its countdown beats

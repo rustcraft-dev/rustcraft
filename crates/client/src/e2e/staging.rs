@@ -13,14 +13,13 @@ use web_time::Duration;
 use bevy::prelude::*;
 use shared::players::{Player, PLAYER_HEIGHT};
 
-use super::harness::{Harness, Options, SERVER, STARTUP};
+use super::harness::{Harness, SERVER};
+use super::helpers::join_server;
 use super::locator::Locator as L;
 use super::raw_client::RawClient;
 use super::seed::GameFolder;
 use super::space_living::local_player;
-use super::waiting_room::{
-    no_bots, spawn_floor_server_with_clock, spawn_pack_server_with_ops, step_until,
-};
+use super::waiting_room::{join_pack, no_bots, spawn_floor_server_with_clock, step_until};
 use crate::camera::shot::{Shot, ShotSent};
 use crate::camera::staging::{CameraAway, Spectating, SpectatorCamera, WatchMode, FOLLOW_DISTANCE};
 use crate::camera::CameraController;
@@ -28,7 +27,7 @@ use crate::input::data::GameAction;
 use crate::player::CurrentPlayerMarker;
 use crate::replay::tape::DOUBLE;
 use crate::replay::Replays;
-use crate::state::{GameState, KeyMap};
+use crate::state::KeyMap;
 use crate::ui::hud::round_hud::RoundHud;
 use crate::ui::hud::UIMode;
 use crate::ui::menus::round_results::{RoundResults, RoundResultsRoot};
@@ -81,15 +80,7 @@ fn click(h: &mut Harness, button: MouseButton) {
 #[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
 fn out_of_the_round_the_player_follows_those_in_play_or_flies_free() {
     // the player an operator, to fall out of the cage (`/tp`)
-    let addr = spawn_pack_server_with_ops("arena", &["Tester"]);
-    let folder = GameFolder::new()
-        .with_file("video.ron", "(render_distance: 6)")
-        .with_servers(&[("Cage", &format!("127.0.0.1:{}", addr.port()))]);
-    let mut h = Harness::start(folder, Options::default());
-    h.wait_for(&L::lang("home.multiplayer"), STARTUP);
-    h.click(&L::lang("home.multiplayer"));
-    h.join_server_card("Cage");
-    h.wait_for_game_state(GameState::Game, SERVER);
+    let (mut h, addr) = join_pack("arena", &["Tester"], 6);
     no_bots(&mut h);
     let friends: Vec<RawClient> = [(77, "Friend"), (78, "Mate")]
         .into_iter()
@@ -185,14 +176,8 @@ fn the_camera_turns_about_the_arena_in_the_intro_and_about_the_winner_before_the
     // drawing slowly on a loaded machine falls behind: from the start of the round, the clock is
     // held, and let through a tick at a time until the client shows what is looked at
     let (addr, clock) = spawn_floor_server_with_clock();
-    let folder = GameFolder::new()
-        .with_file("video.ron", "(render_distance: 6)")
-        .with_servers(&[("Floor", &format!("127.0.0.1:{}", addr.port()))]);
-    let mut h = Harness::start(folder, Options::default());
-    h.wait_for(&L::lang("home.multiplayer"), STARTUP);
-    h.click(&L::lang("home.multiplayer"));
-    h.join_server_card("Floor");
-    h.wait_for_game_state(GameState::Game, SERVER);
+    let folder = GameFolder::new().with_file("video.ron", "(render_distance: 6)");
+    let mut h = join_server(folder, "Floor", addr);
     no_bots(&mut h);
     let friend = RawClient::join(addr, 77, Some("Friend"));
     friend.wait_ready(SERVER);

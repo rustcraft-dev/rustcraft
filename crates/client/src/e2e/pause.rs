@@ -17,8 +17,8 @@ use bevy::{
 
 use super::connecting::spawn_test_server;
 use super::game::{enter_world, enter_world_with};
-use super::harness::{scaled, Harness, Options, SCREEN, SERVER, STARTUP};
-use super::helpers::{is_in, main_menu_with};
+use super::harness::{scaled, Harness, Options, SCREEN, SERVER};
+use super::helpers::{is_in, join_server, main_menu_with};
 use super::locator::{is_inside, is_shown, Locator as L};
 use super::multi::selected_server;
 use super::seed::GameFolder;
@@ -443,13 +443,7 @@ fn save_now_says_when_the_world_is_saved(
 #[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
 fn the_pause_menu_of_a_server_disconnects_back_to_its_card() {
     let (addr, server) = spawn_test_server("Local test");
-    let ip = format!("127.0.0.1:{}", addr.port());
-    let folder = GameFolder::new().with_servers(&[("Local test", &ip)]);
-    let mut h = Harness::start(folder, Options::default());
-    h.wait_for(&L::lang("home.multiplayer"), STARTUP);
-    h.click(&L::lang("home.multiplayer"));
-    h.join_server_card("Local test");
-    h.wait_for_game_state(GameState::Game, SERVER);
+    let mut h = join_server(GameFolder::new(), "Local test", addr);
 
     // A server is not the player's to save
     h.press(KeyCode::Escape);
