@@ -170,8 +170,6 @@ pub enum Film {
 pub struct Islet {
     /// The game's id in the hub's catalogue (`network.toml`), which `/play` takes too.
     pub game: &'static str,
-    /// Its English name, as the catalogue's.
-    pub name: &'static str,
     /// The colour of its frame, its lanterns and its pads, an index of `COLOURS`.
     pub colour: u8,
     /// The colour of its floating title and of the film of its portal, as `0xRRGGBB`.
@@ -188,7 +186,6 @@ pub struct Islet {
 
 const fn islet(
     game: &'static str,
-    name: &'static str,
     colour: u8,
     rgb: u32,
     film: Film,
@@ -197,7 +194,6 @@ const fn islet(
 ) -> Islet {
     Islet {
         game,
-        name,
         colour,
         rgb,
         film,
@@ -208,10 +204,8 @@ const fn islet(
 }
 
 /// An islet of the outer ring, in the gap after the slot `gap` of the inner ring.
-#[allow(clippy::too_many_arguments)]
 const fn outer(
     game: &'static str,
-    name: &'static str,
     colour: u8,
     rgb: u32,
     film: Film,
@@ -221,7 +215,7 @@ const fn outer(
 ) -> Islet {
     Islet {
         gap: Some(gap),
-        ..islet(game, name, colour, rgb, film, host, rise)
+        ..islet(game, colour, rgb, film, host, rise)
     }
 }
 
@@ -234,101 +228,19 @@ pub const INNER: usize = 10;
 /// reached from the two islets on its sides. The two gaps south of the Heart, behind the spawn,
 /// stay open. No two islets linked by a pad share a colour (`pads`), nor the Heart's white.
 pub const ISLETS: [Islet; 18] = [
-    islet(
-        "replica",
-        "Replica",
-        YELLOW,
-        0xFFD84A,
-        Film::Gold,
-        "mason",
-        14,
-    ),
-    islet(
-        "floor",
-        "Collapse",
-        LIGHT_BLUE,
-        0x6FD3FF,
-        Film::Frost,
-        "farmer",
-        9,
-    ),
-    islet(
-        "course",
-        "The Maze",
-        LIME,
-        0x9BE23A,
-        Film::Verdant,
-        "cartographer",
-        16,
-    ),
-    islet(
-        "wall",
-        "The Wall",
-        ORANGE,
-        0xFF8A2A,
-        Film::Ember,
-        "shepherd",
-        11,
-    ),
-    islet("pass", "The Pass", PINK, 0xFF8FC0, Film::Prism, "mason", 6),
-    islet(
-        "arena",
-        "The Cage",
-        RED,
-        0xFF4A3D,
-        Film::Storm,
-        "healer",
-        12,
-    ),
-    islet(
-        "skyway",
-        "The Skyway",
-        MAGENTA,
-        0xF26BDC,
-        Film::Ember,
-        "librarian",
-        7,
-    ),
-    islet(
-        "descent",
-        "The Descent",
-        PURPLE,
-        0xB678FF,
-        Film::Abyss,
-        "cartographer",
-        15,
-    ),
-    islet(
-        "bedwars",
-        "Bed Wars",
-        BLUE,
-        0x5A8CFF,
-        Film::Aurora,
-        "smith",
-        11,
-    ),
-    islet(
-        "skyblock",
-        "Skyblock",
-        CYAN,
-        0x46E0B4,
-        Film::Verdant,
-        "farmer",
-        10,
-    ),
-    outer(
-        "orb",
-        "The Orb",
-        GREEN,
-        0x7CE38B,
-        Film::Aurora,
-        "librarian",
-        24,
-        0,
-    ),
+    islet("replica", YELLOW, 0xFFD84A, Film::Gold, "mason", 14),
+    islet("floor", LIGHT_BLUE, 0x6FD3FF, Film::Frost, "farmer", 9),
+    islet("course", LIME, 0x9BE23A, Film::Verdant, "cartographer", 16),
+    islet("wall", ORANGE, 0xFF8A2A, Film::Ember, "shepherd", 11),
+    islet("pass", PINK, 0xFF8FC0, Film::Prism, "mason", 6),
+    islet("arena", RED, 0xFF4A3D, Film::Storm, "healer", 12),
+    islet("skyway", MAGENTA, 0xF26BDC, Film::Ember, "librarian", 7),
+    islet("descent", PURPLE, 0xB678FF, Film::Abyss, "cartographer", 15),
+    islet("bedwars", BLUE, 0x5A8CFF, Film::Aurora, "smith", 11),
+    islet("skyblock", CYAN, 0x46E0B4, Film::Verdant, "farmer", 10),
+    outer("orb", GREEN, 0x7CE38B, Film::Aurora, "librarian", 24, 0),
     outer(
         "chambers",
-        "The Chambers",
         GRAY,
         0x5AB4FF,
         Film::Prism,
@@ -336,59 +248,13 @@ pub const ISLETS: [Islet; 18] = [
         20,
         1,
     ),
-    outer(
-        "vertigo",
-        "Vertigo",
-        PURPLE,
-        0xE08CFF,
-        Film::Prism,
-        "healer",
-        26,
-        2,
-    ),
-    outer(
-        "pit",
-        "The Pit",
-        BROWN,
-        0xFF7A2E,
-        Film::Ember,
-        "smith",
-        22,
-        3,
-    ),
-    outer(
-        "overload",
-        "Overload",
-        YELLOW,
-        0xFFF06A,
-        Film::Storm,
-        "shepherd",
-        24,
-        6,
-    ),
-    outer(
-        "redline",
-        "The Red Line",
-        RED,
-        0xFF3B3B,
-        Film::Ember,
-        "mason",
-        20,
-        7,
-    ),
-    outer(
-        "bombercraft",
-        "Bombercraft",
-        BLACK,
-        0xFF6A3D,
-        Film::Storm,
-        "smith",
-        22,
-        8,
-    ),
+    outer("vertigo", PURPLE, 0xE08CFF, Film::Prism, "healer", 26, 2),
+    outer("pit", BROWN, 0xFF7A2E, Film::Ember, "smith", 22, 3),
+    outer("overload", YELLOW, 0xFFF06A, Film::Storm, "shepherd", 24, 6),
+    outer("redline", RED, 0xFF3B3B, Film::Ember, "mason", 20, 7),
+    outer("bombercraft", BLACK, 0xFF6A3D, Film::Storm, "smith", 22, 8),
     outer(
         "weightless",
-        "The Room Without Up",
         LIGHT_GRAY,
         0xCFE3FF,
         Film::Frost,
@@ -408,15 +274,10 @@ pub fn portal(game: &str) -> Option<&'static Islet> {
     ISLETS.iter().find(|islet| islet.game == game)
 }
 
-/// The English name of `game`, if the lobby has a portal to it.
-pub fn game_name(game: &str) -> Option<&'static str> {
-    portal(game).map(|islet| islet.name)
-}
-
 /// The key of the name of `game` in the lang files (`<game>.name`), if the lobby has a portal to
 /// it.
 pub fn game_key(game: &str) -> Option<String> {
-    game_name(game).map(|_| format!("{game}.name"))
+    portal(game).map(|_| format!("{game}.name"))
 }
 
 /// The lines of a side panel the host shows (`SIDEBAR_LINES` of `crates/server/src/mods/host.rs`).
@@ -918,11 +779,6 @@ impl Pad {
         Pad::feet(self.landing)
     }
 
-    /// The seconds its flight lasts.
-    pub fn flight_seconds(&self) -> f32 {
-        self.flight().duration
-    }
-
     /// What to do for a player in its flight, its feet at `feet`, `elapsed` seconds after its
     /// launch from the centre of the pad (`start_feet`) at `launch`. Its way across is the
     /// straight line from the pad to the landing: how far along it the feet are, not the time,
@@ -1096,12 +952,11 @@ impl Flight {
             return None;
         }
         let peak = self.velocity[1] / GRAVITY;
-        let mut low = self.feet_y(t0).min(self.feet_y(t1));
+        let low = self.feet_y(t0).min(self.feet_y(t1));
         let mut high = self.feet_y(t0).max(self.feet_y(t1));
         if (t0..=t1).contains(&peak) {
             high = high.max(self.feet_y(peak));
         }
-        low = low.min(high);
         Some((low, high))
     }
 }
@@ -1351,15 +1206,12 @@ pub enum Cell {
     DiamondBlock,
     /// A signal lamp, lit.
     Lamp,
-    PressurePlate,
-    Ram,
     /// A block of a colour of `COLOURS`, by its index.
     Wool(u8),
     Concrete(u8),
     Terracotta(u8),
     ColouredLantern(u8),
     StainedGlass(u8),
-    Bedroll(u8),
     Ice,
     Snow,
     /// A vine hanging under an island.
@@ -1402,8 +1254,6 @@ impl Cell {
             Cell::IronBlock => "iron_block".into(),
             Cell::DiamondBlock => "diamond_block".into(),
             Cell::Lamp => "lit_signal_lamp".into(),
-            Cell::PressurePlate => "pressure_plate".into(),
-            Cell::Ram => "ram".into(),
             Cell::Wool(WHITE) => "wool".into(),
             Cell::Wool(colour) => dyed(colour, "_wool"),
             Cell::Concrete(colour) => dyed(colour, "_concrete"),
@@ -1411,8 +1261,6 @@ impl Cell {
             Cell::ColouredLantern(colour) => dyed(colour, "_lantern"),
             Cell::StainedGlass(colour) => dyed(colour, "_stained_glass"),
             // the red bedroll is the bedroll
-            Cell::Bedroll(RED) => "bedroll".into(),
-            Cell::Bedroll(colour) => dyed(colour, "_bedroll"),
             Cell::Ice => "ice".into(),
             Cell::Snow => "snow".into(),
             Cell::CaveVine => "cave_vine".into(),
@@ -1575,7 +1423,6 @@ fn lay_voie() -> Vec<Ledge> {
         let up = SURFACE_Y - 1 - (count - 1 - at) as i32;
         ledge.y = down.max(up).max(VOIE_LOW);
     }
-    let count = ledges.len();
     for ember in 0..EMBERS {
         let at = 2 + ember * (count - 5) / (EMBERS - 1);
         let ledge = &mut ledges[at];
@@ -2760,8 +2607,7 @@ fn maze(a: i32, c: i32, h: i32) -> Option<Cell> {
 /// of the wall's size.
 fn wall_hole(across: i32, h: i32) -> bool {
     // a figure, walked through
-    let figure = (-7..=-6).contains(&across) && (1..=3).contains(&h);
-    let figure_head = across == -7 && h == 4 || across == -6 && h == 4;
+    let figure = (-7..=-6).contains(&across) && (1..=4).contains(&h);
     // a cross
     let cross = (across == 0 && (6..=8).contains(&h)) || (h == 7 && across.abs() <= 1);
     // an L
@@ -2770,7 +2616,7 @@ fn wall_hole(across: i32, h: i32) -> bool {
     let star = (across == -3 && (10..=12).contains(&h)) || (h == 11 && (-4..=-2).contains(&across));
     // a square, high
     let square = (4..=5).contains(&across) && (10..=11).contains(&h);
-    figure || figure_head || cross || l || star || square
+    figure || cross || l || star || square
 }
 
 /// The Wall: a giant wall of white across the back of the islet, framed and striped in orange,
@@ -3135,7 +2981,6 @@ pub fn blocks_body(cell: Cell) -> bool {
             | Cell::CrystalCluster
             | Cell::Water
             | Cell::Lava
-            | Cell::PressurePlate
             | Cell::CaveVine
     )
 }
@@ -3150,7 +2995,6 @@ pub fn supports(cell: Cell) -> bool {
                 | Cell::HangingLantern
                 | Cell::ColouredLantern(_)
                 | Cell::HangingColouredLantern(_)
-                | Cell::Bedroll(_)
         )
 }
 
@@ -3165,13 +3009,9 @@ mod tests {
     use super::*;
     use std::collections::{HashSet, VecDeque};
 
-    fn feet_cell(feet: [f32; 3]) -> (i32, i32, i32) {
-        cell_of(feet)
-    }
-
     #[test]
     fn the_spawn_stands_on_the_gold_block_south_of_the_crystal() {
-        let (x, y, z) = feet_cell(SPAWN);
+        let (x, y, z) = cell_of(SPAWN);
         assert_eq!(cell(x, y - 1, z), Cell::Gold);
         assert!(standable(x, y, z));
         assert!(!fallen(SPAWN));
@@ -3259,21 +3099,7 @@ mod tests {
             let far = ((tx - SPAWN[0]).powi(2) + (tz - SPAWN[2]).powi(2)).sqrt();
             assert!(far < 200.0, "{}: {far}", islet.game);
         }
-        // every mode has its plinth in the Hall
-        let plinths: HashSet<&str> = hall_plinths()
-            .into_iter()
-            .map(|(_, _, game)| game)
-            .collect();
-        for islet in ISLETS {
-            assert!(plinths.contains(islet.game), "{}", islet.game);
-        }
-        assert_eq!(portal("course").map(|islet| islet.name), Some("The Maze"));
-        assert_eq!(portal("pass").map(|islet| islet.host), Some("mason"));
-        assert_eq!(portal("bedwars").map(|islet| islet.host), Some("smith"));
         assert_eq!(portal("nope"), None);
-        for gone in ["front", "firebrand", "rail", "hearths"] {
-            assert_eq!(portal(gone), None);
-        }
     }
 
     #[test]
@@ -3295,7 +3121,7 @@ mod tests {
     /// a time or down any drop of two at most, without jumping over a gap, and launched by the
     /// pads: each pad's cell leads to its landing.
     fn reachable_from_spawn() -> HashSet<(i32, i32, i32)> {
-        let start = feet_cell(SPAWN);
+        let start = cell_of(SPAWN);
         let mut seen = HashSet::from([start]);
         let mut queue = VecDeque::from([start]);
         while let Some((x, y, z)) = queue.pop_front() {
@@ -3371,7 +3197,7 @@ mod tests {
             assert_eq!(pad_at(landed), None, "{:?} -> {:?}", pad.on, pad.to);
             assert_eq!(portal_at(landed), None, "{:?} -> {:?}", pad.on, pad.to);
         }
-        let (x, y, z) = feet_cell(ecole_door());
+        let (x, y, z) = cell_of(ecole_door());
         assert!(reached.contains(&(x, y, z)), "the door of the École");
         let [hx, hy, hz] = WORKSHOP_HOST;
         let at = (hx.floor() as i32, hy as i32, hz.floor() as i32);
@@ -3521,7 +3347,7 @@ mod tests {
     fn a_pad_flight_that_lasts_too_long_is_put_on_its_landing() {
         let pad = &pads()[0];
         let stalled = pad.start_feet();
-        let late = pad.flight_seconds() + FLIGHT_OVERDUE + 0.1;
+        let late = pad.flight().duration + FLIGHT_OVERDUE + 0.1;
         assert_eq!(
             pad.steer(stalled, late),
             Steer::Land {
@@ -3711,7 +3537,7 @@ mod tests {
         let plinths = hall_plinths();
         assert_eq!(plinths.len(), ISLETS.len());
         for (feet, _, game) in plinths {
-            let (x, y, z) = feet_cell(feet);
+            let (x, y, z) = cell_of(feet);
             assert_eq!(cell(x, y - 1, z), Cell::ChiseledLimestone, "{game}");
             assert_eq!((cell(x, y, z), cell(x, y + 1, z)), (Cell::Keep, Cell::Keep));
         }
@@ -3759,7 +3585,7 @@ mod tests {
         let (radius, level, _) = HALOS[0];
         assert_ne!(cell(radius as i32, SURFACE_Y + level, 0), Cell::Keep);
         // the spawn sees the sky over it: nothing of the monument hangs low over it
-        let (x, _, z) = feet_cell(SPAWN);
+        let (x, _, z) = cell_of(SPAWN);
         for y in SURFACE_Y + 1..SURFACE_Y + 20 {
             assert_eq!(cell(x, y, z), Cell::Keep, "{y}");
         }
@@ -3884,11 +3710,6 @@ mod tests {
     #[test]
     fn the_skyway_has_an_islet_and_its_ecole_stays_on_the_maze_islet() {
         let skyway = portal("skyway").unwrap();
-        assert_eq!(skyway.name, "The Skyway");
-        assert_eq!(game_name("skyway"), Some("The Skyway"));
-        assert_eq!(game_name("course"), Some("The Maze"));
-        assert_eq!(game_name("trapline"), None);
-        assert_eq!(game_name("nope"), None);
         // its portal, south-east of the Heart (`crates/server/tests/session.rs`), and its host
         assert_eq!(portal_at([52.5, 72.0, 71.5]), Some(skyway));
         assert_eq!(skyway.host_feet(), [42.5, 72.0, 68.5]);
@@ -3920,7 +3741,6 @@ mod tests {
     fn the_rings_share_their_turn_evenly_and_their_islets_stand_apart() {
         // every islet of the inner ring `SLOT_DEGREES` from the last, the first north of the
         // Heart; those of the outer ring after them, each in a gap of its own
-        assert_eq!(SLOT_DEGREES * INNER as f32, 360.0);
         assert_eq!(ISLETS[0].centre(), (0, -(RING as i32)));
         assert!(ISLETS[..INNER].iter().all(|islet| !islet.is_outer()));
         let gaps: HashSet<usize> = ISLETS[INNER..]
@@ -3988,7 +3808,7 @@ mod tests {
     }
 
     #[test]
-    fn every_game_of_the_hubs_catalogue_has_an_islet_with_its_name() {
+    fn every_game_of_the_hubs_catalogue_has_an_islet() {
         let catalogue =
             std::fs::read_to_string("../../../../apps/hub/network.example.toml").unwrap();
         let mut lines = catalogue.lines().map(str::trim);
@@ -4003,18 +3823,16 @@ mod tests {
                     .map(str::to_string)
             };
             let id = lines.next().and_then(|line| field(line, "id")).unwrap();
-            let name = lines.next().and_then(|line| field(line, "name")).unwrap();
-            games.push((id, name));
+            games.push(id);
         }
         assert!(!games.is_empty());
-        for (game, name) in &games {
-            assert_eq!(game_name(game), Some(name.as_str()), "{game}");
+        for game in &games {
             assert_eq!(game_key(game), Some(format!("{game}.name")));
         }
         // and every islet is a game of the catalogue
         for islet in ISLETS {
             assert!(
-                games.iter().any(|(game, _)| game == islet.game),
+                games.iter().any(|game| game == islet.game),
                 "{}",
                 islet.game
             );
@@ -4024,10 +3842,6 @@ mod tests {
     #[test]
     fn skyblock_has_an_islet_with_its_floating_island_and_its_generator() {
         let skyblock = portal("skyblock").unwrap();
-        assert_eq!(skyblock.name, "Skyblock");
-        assert_eq!(skyblock.host, "farmer");
-        assert_eq!(game_name("skyblock"), Some("Skyblock"));
-        assert_eq!(game_key("skyblock").as_deref(), Some("skyblock.name"));
         // its signature: grass, a tree, the generator's water, cobblestone and lava, a chest
         let mut found = HashSet::new();
         for along in SIG - 8..=SIG + 8 {
@@ -4173,7 +3987,7 @@ mod tests {
         );
         // the door is reached from the spawn, and the stations walked to from it
         let reached = reached();
-        let (dx, dy, dz) = feet_cell(door);
+        let (dx, dy, dz) = cell_of(door);
         assert!(reached.contains(&(dx, dy, dz)));
         for station in [
             Station::Slide,

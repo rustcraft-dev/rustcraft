@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     heart_edge, in_ecole, maze_steps, pad_at, pads, portal, portal_at, standable, voie, Isle,
-    Ledge, FALL_Y, HALL, HEART, ISLET, ISLETS, SIG, SURFACE_Y,
+    Islet, Ledge, FALL_Y, HALL, HEART, ISLET, ISLETS, SIG, SURFACE_Y,
 };
 
 /// The most habitants the lobby holds at once: the server's bots share 1600 nodes of path search
@@ -38,16 +38,15 @@ pub fn wanted(humans: usize, enabled: bool, factor: f32) -> usize {
     (target.round() as usize).min(MAX_HABITANTS)
 }
 
-/// The ticks after which the habitant of rank `rank` leaves, of those sent away at once (the
-/// admins turned them off, or the hub gave their persona to another server): one by one, 1 to 4
-/// seconds apart, as people who log off, never on the same tick.
-pub fn departure(rank: usize, seed: u64) -> u64 {
+/// The ticks after which each of the habitants sent away at once leaves (the admins turned them
+/// off, or the hub gave their persona to another server): one by one, 1 to 4 seconds apart, as
+/// people who log off, never on the same tick.
+pub fn departures(seed: u64) -> impl Iterator<Item = u64> {
     let mut rng = Rng::new(seed);
-    let mut at = u64::from(rng.range_u32(SECOND / 2, 2 * SECOND));
-    for _ in 0..rank {
-        at += u64::from(rng.range_u32(SECOND, 4 * SECOND));
-    }
-    at
+    let first = u64::from(rng.range_u32(SECOND / 2, 2 * SECOND));
+    std::iter::successors(Some(first), move |at| {
+        Some(at + u64::from(rng.range_u32(SECOND, 4 * SECOND)))
+    })
 }
 
 /// What a habitant does in the lobby, for a while.
@@ -433,24 +432,18 @@ fn run_voie(rng: &mut Rng, skill: f32, steps: &mut Vec<Step>) {
     });
 }
 
-/// The feet on the step `(a, c, h)` of the parkour of The Maze.
-fn maze_feet((a, c, h): (i32, i32, i32)) -> Option<[f32; 3]> {
-    let islet = portal("course")?;
+/// The feet on the step `(a, c, h)` of the parkour of `islet`, The Maze's.
+fn maze_feet(islet: &Islet, (a, c, h): (i32, i32, i32)) -> [f32; 3] {
     let (x, z) = islet.world(SIG + a, c);
-    Some(feet_at(x, islet.top() + h + 1, z))
+    feet_at(x, islet.top() + h + 1, z)
 }
 
-/// The steps of a try of the parkour of The Maze: from the ground by its first step, up as far
-/// as it goes (all the way, likelier for a good player), each jump missing as its `skill` says;
-/// then off, a jump down to the islet.
-fn run_maze(rng: &mut Rng, skill: f32, steps: &mut Vec<Step>) {
-    let Some(islet) = portal("course") else {
-        return;
-    };
+/// The steps of a try of the parkour of `islet`, The Maze's: from the ground by its first step,
+/// up as far as it goes (all the way, likelier for a good player), each jump missing as its
+/// `skill` says; then off, a jump down to the islet.
+fn run_maze(islet: &Islet, rng: &mut Rng, skill: f32, steps: &mut Vec<Step>) {
     let parkour = maze_steps();
-    let Some(first) = parkour.first().copied().and_then(maze_feet) else {
-        return;
-    };
+    let first = maze_feet(islet, parkour[0]);
     let (fx, fy, fz) = (
         first[0].floor() as i32,
         islet.top() + 1,
@@ -476,9 +469,7 @@ fn run_maze(rng: &mut Rng, skill: f32, steps: &mut Vec<Step>) {
     let column = (cx as f32 + 0.5, cz as f32 + 0.5);
     let mut last = start;
     for &step in &parkour[..count] {
-        let Some(mut to) = maze_feet(step) else {
-            return;
-        };
+        let mut to = maze_feet(islet, step);
         last = to;
         if rng.chance(miss_chance(skill)) {
             to = missed(to, column, 1.5);
@@ -644,7 +635,7 @@ pub fn plan(activity: Activity, persona: &Persona, feet: [f32; 3], seed: u64) ->
         Activity::Maze => {
             if let Some(course) = portal("course") {
                 travel(isle, Isle::Islet(course.slot()), &mut steps, sprint);
-                run_maze(&mut rng, skill, &mut steps);
+                run_maze(course, &mut rng, skill, &mut steps);
             }
         }
         Activity::Embers => {
@@ -844,9 +835,7 @@ mod tests {
     #[test]
     fn habitants_sent_away_at_once_leave_one_by_one() {
         for seed in 0..50 {
-            let ticks: Vec<u64> = (0..MAX_HABITANTS)
-                .map(|rank| departure(rank, seed))
-                .collect();
+            let ticks: Vec<u64> = departures(seed).take(MAX_HABITANTS).collect();
             assert!(ticks[0] >= u64::from(SECOND / 2) && ticks[0] <= u64::from(2 * SECOND));
             for pair in ticks.windows(2) {
                 let gap = pair[1] - pair[0];
@@ -941,37 +930,20 @@ mod tests {
     #[test]
     fn the_run_of_the_voie_takes_every_ember_and_climbs_back() {
         let persona = by_name("Zeyrox").unwrap();
-        let mut good = None;
-        for seed in 0..50 {
-            let steps = plan(Activity::Embers, persona, crate::SPAWN, seed);
-            let hops: Vec<[f32; 3]> = steps
+        let hops = |seed| -> Vec<[f32; 3]> {
+            plan(Activity::Embers, persona, crate::SPAWN, seed)
                 .iter()
                 .filter_map(|s| match s {
                     Step::Hop { to, .. } => Some(*to),
                     _ => None,
                 })
-                .collect();
-            if hops
-                .iter()
-                .all(|&to| standable(cell(to).0, cell(to).1, cell(to).2))
-            {
-                good = Some(hops);
-                break;
-            }
-        }
-        let hops = good.unwrap_or_else(|| {
-            let steps = plan(Activity::Embers, persona, crate::SPAWN, 0);
-            let bad: Vec<_> = steps
-                .iter()
-                .filter_map(|s| match s {
-                    Step::Hop { to, .. } if !standable(cell(*to).0, cell(*to).1, cell(*to).2) => {
-                        Some(*to)
-                    }
-                    _ => None,
-                })
-                .collect();
-            panic!("no run without a miss: {bad:?}")
-        });
+                .collect()
+        };
+        let lands = |&to: &[f32; 3]| standable(cell(to).0, cell(to).1, cell(to).2);
+        let hops = (0..50)
+            .map(hops)
+            .find(|hops| hops.iter().all(lands))
+            .expect("a run without a miss");
         assert_eq!(hops.len(), voie().len() + 1);
         let taken: std::collections::BTreeSet<usize> = hops
             .iter()

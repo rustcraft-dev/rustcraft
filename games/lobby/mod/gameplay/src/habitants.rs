@@ -20,7 +20,7 @@
 use std::collections::{BTreeMap, VecDeque};
 
 use common::habitants::{
-    self as plans, departure, isle_of, wanted, Activity, Answer, Asks, Listener, Look, Situation,
+    self as plans, departures, isle_of, wanted, Activity, Answer, Asks, Listener, Look, Situation,
     Step, NEAR, SECOND,
 };
 use rustcraft_habitants::rng::{mix, Rng};
@@ -30,6 +30,8 @@ use rustcraft_habitants::{
 };
 use rustcraft_modapi::prelude::*;
 use rustcraft_modapi::{bots, network};
+
+use super::vec3;
 
 /// The seed of the lobby's habitants: who is online, and every draw of theirs.
 const SEED: u64 = 0x4C4F_4242_5900_0001;
@@ -56,10 +58,6 @@ fn unix_now() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |since| since.as_secs())
-}
-
-fn vec3([x, y, z]: [f32; 3]) -> Vec3 {
-    Vec3 { x, y, z }
 }
 
 fn flat(a: [f32; 3], b: [f32; 3]) -> f32 {
@@ -110,10 +108,6 @@ struct Habitant {
 }
 
 impl Habitant {
-    fn persona(&self, id: u32) -> Option<&'static Persona> {
-        by_id(id)
-    }
-
     fn seed(&mut self, id: u32, now: u64) -> u64 {
         self.draws += 1;
         mix(SEED, &[u64::from(id), now, self.draws])
@@ -180,7 +174,7 @@ impl Habitants {
             let Some(mut h) = self.here.remove(&id) else {
                 continue;
             };
-            let Some(persona) = h.persona(id) else {
+            let Some(persona) = by_id(id) else {
                 bots::remove(h.bot);
                 removed.push(h.bot);
                 continue;
@@ -244,8 +238,8 @@ impl Habitants {
             .collect();
         if !sent_away.is_empty() {
             let seed = mix(SEED, &[now, 0x5345_4E54]);
-            for (rank, id) in sent_away.into_iter().enumerate() {
-                self.leave(id, now, now + departure(rank, mix(seed, &[rank as u64])));
+            for (id, wait) in sent_away.into_iter().zip(departures(seed)) {
+                self.leave(id, now, Some(now + wait));
             }
         }
         // those in a game come back no more
@@ -278,7 +272,7 @@ impl Habitants {
             Some(Change::Leave(id)) => {
                 self.last_change = unix;
                 if self.away.remove(&id).is_none() {
-                    self.leave(id, now, now);
+                    self.leave(id, now, None);
                 }
             }
             None => {}
@@ -352,9 +346,10 @@ impl Habitants {
         self.here.insert(id, h);
     }
 
-    /// The habitant `id` leaves from the tick `from`: maybe a goodbye, then the chat says it
-    /// left.
-    fn leave(&mut self, id: u32, now: u64, from: u64) {
+    /// The habitant `id` leaves at the tick `at`, or in a few seconds: maybe a goodbye, then the
+    /// chat says it left.
+    fn leave(&mut self, id: u32, now: u64, at: Option<u64>) {
+        let from = at.unwrap_or(now);
         let recent = self.recent(now);
         let Some(h) = self.here.get_mut(&id) else {
             return;
@@ -368,9 +363,12 @@ impl Habitants {
         if !h.afk {
             maybe_say(h, id, persona, Trigger::Leave, None, recent, from);
         }
-        let mut rng = Rng::new(h.seed(id, now));
+        let wait = match at {
+            Some(_) => 0,
+            None => Rng::new(h.seed(id, now)).range_u32(SECOND, 3 * SECOND),
+        };
         let last = h.outbox.back().map_or(from, |&(at, _)| at.max(from));
-        h.leaving = Some(last + u64::from(rng.range_u32(SECOND, 3 * SECOND)));
+        h.leaving = Some(last + u64::from(wait));
     }
 
     /// A minute of `h`'s session went by: its mood, its hand, and maybe it has had enough.

@@ -74,10 +74,6 @@ fn play_choices() -> String {
     format!("/play <{}>", games.join("|"))
 }
 
-/// The answer of a command used wrong: its usage, in the language of each client.
-fn usage(usage: &str) -> String {
-    lang_line("minigame.command.usage", &[usage])
-}
 /// The gold of Le Brasier, for the marks and the labels of the places.
 const GOLD: u32 = 0xFFC14D;
 /// The colour of the label of the crystal.
@@ -134,10 +130,8 @@ struct Visitor {
     /// Whether its feet were in the École at the last tick: a fall puts it back at its door.
     in_ecole: bool,
     /// Whether the École lent it its accessories (`common::loadout`), its slots locked.
-    #[serde(default)]
     lent: bool,
     /// The flight of the jump pad that last launched it, while it flies and just after.
-    #[serde(default)]
     flight: Option<PadFlight>,
 }
 
@@ -200,7 +194,6 @@ pub struct Lobby {
     #[serde(skip)]
     subtitles: BTreeMap<String, Option<rustcraft_modapi::LangText>>,
     /// The habitants who live in the lobby (`habitants`).
-    #[serde(default)]
     habitants: habitants::Habitants,
 }
 
@@ -548,14 +541,11 @@ impl Lobby {
             }
             return;
         }
-        let portal = common::portal_at(feet).map(|islet| (islet.game, islet.name));
+        let portal = common::portal_at(feet).map(|islet| islet.game);
         let visitor = self.visitors.entry(player).or_default();
-        let entered = match portal {
-            Some((game, name)) if visitor.inside.as_deref() != Some(game) => Some((game, name)),
-            _ => None,
-        };
-        visitor.inside = portal.map(|(game, _)| game.to_string());
-        if let Some((game, _)) = entered {
+        let entered = portal.filter(|&game| visitor.inside.as_deref() != Some(game));
+        visitor.inside = portal.map(str::to_string);
+        if let Some(game) = entered {
             if visitor.gear != 0 {
                 take_back(player, visitor);
             }
@@ -1015,7 +1005,7 @@ impl Gameplay for Lobby {
 
     fn command(&mut self, _: &str, args: &[String], player: PlayerId) -> Result<String, String> {
         let Some(game) = args.first() else {
-            return Err(usage(PLAY_USAGE));
+            return Err(lang_line("minigame.command.usage", &[PLAY_USAGE]));
         };
         if common::game_key(game).is_none() {
             return Err(lang_line("lobby.command.no_game", &[game, PLAY_USAGE]));

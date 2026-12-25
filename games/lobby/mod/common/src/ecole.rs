@@ -272,17 +272,7 @@ const fn part(along: (i32, i32), across: (i32, i32), h: (i32, i32), cell: Cell) 
 const TRIM: Cell = Cell::Concrete(MAGENTA);
 
 /// The parts of the École, the first that holds a cell giving it.
-const PARTS: [Part; 32] = [
-    // the targets, gold
-    part((6, 6), (21, 21), (0, 0), Cell::Gold),
-    part((6, 6), (25, 25), (2, 2), Cell::Gold),
-    part((9, 9), (20, 20), (0, 0), Cell::Gold),
-    part((13, 13), (27, 27), (4, 4), Cell::Gold),
-    part((11, 11), (34, 34), (6, 6), Cell::Gold),
-    part((-4, -4), (28, 28), (0, 0), Cell::Gold),
-    part((11, 11), (20, 20), (5, 5), Cell::Gold),
-    part((12, 12), (7, 7), (0, 0), Cell::Gold),
-    part((6, 6), (23, 23), (0, 0), Cell::Gold),
+const PARTS: [Part; 23] = [
     // the ring of the glide's landing
     part((5, 7), (22, 24), (0, 0), TRIM),
     // the slide: a trench of four, two deep, across the path
@@ -327,6 +317,12 @@ pub(crate) fn ecole_cell(along: i32, across: i32, h: i32) -> Option<Cell> {
     if terrace_rim(along, across) < 0.0 {
         // nothing of the École off the terrace but its path, on the islet's
         return path_cell(along, across, h);
+    }
+    if Station::ALL
+        .iter()
+        .any(|station| station.target() == (along, across, h))
+    {
+        return Some(Cell::Gold);
     }
     let held = |part: &&Part| {
         (part.along.0..=part.along.1).contains(&along)
