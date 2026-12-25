@@ -159,7 +159,11 @@ impl Blueprint {
         let mut layers = vec![vec![vec![' '; size.x as usize]; size.z as usize]; size.y as usize];
         for (cell, block) in blocks {
             let name = name_of_block(block);
-            let next = KEYS.chars().nth(keys.len()).unwrap_or('?');
+            let next = KEYS
+                .chars()
+                .chain('\u{100}'..)
+                .nth(keys.len())
+                .unwrap_or('?');
             let key = *keys.entry(name.clone()).or_insert_with(|| {
                 palette.insert(next, name);
                 next
@@ -269,6 +273,20 @@ mod tests {
         read.sort_by_key(|(c, _)| c.to_array());
         expected.sort_by_key(|(c, _)| c.to_array());
         assert_eq!(read, expected, "{text}");
+    }
+
+    #[test]
+    fn a_blueprint_of_more_kinds_of_blocks_than_printable_keys_reads_back_the_same_blocks() {
+        let blocks: Vec<(IVec3, BlockData)> = BlockId::ENGINE
+            .into_iter()
+            .zip(0..)
+            .map(|(id, x)| (IVec3::X * x, BlockData::new(id, BlockDirection::Front)))
+            .collect();
+        let text = Blueprint::of_blocks(&blocks).to_ron();
+        let mut read = Blueprint::parse(&text).unwrap().blocks().unwrap();
+        read.sort_by_key(|(c, _)| c.to_array());
+        let other = read.iter().zip(&blocks).find(|(read, block)| read != block);
+        assert_eq!((read.len(), other), (blocks.len(), None));
     }
 
     #[test]

@@ -14,7 +14,7 @@ use bevy::math::{IVec3, Vec3};
 use super::modules::{self, Module};
 use serde::{Deserialize, Serialize};
 
-use super::parts::{facing, is_cockpit, parts_of, PartKind};
+use super::parts::{facing, parts_of, PartKind};
 use super::{joined, Vehicle};
 use crate::world::{BlockData, BlockId};
 
@@ -82,7 +82,7 @@ fn dropped_by(blocks: &HashSet<IVec3>, cockpit: IVec3, ring: &HashSet<IVec3>) ->
 fn next_drop(vehicle: &Vehicle) -> Option<(Vec<IVec3>, HashSet<IVec3>, HashSet<IVec3>)> {
     let cockpit = vehicle
         .blocks()
-        .find(|(_, block)| is_cockpit(block.id) || block.id == BlockId::VehicleHelm)?
+        .find(|(_, block)| PartKind::of(block.id) == Some(PartKind::Helm))?
         .0;
     let blocks: HashSet<IVec3> = vehicle.blocks().map(|(cell, _)| cell).collect();
     let mut drops: Vec<(IVec3, HashSet<IVec3>, Vec<IVec3>)> = Vec::new();
@@ -195,7 +195,7 @@ pub fn stages_left(vehicle: &Vehicle) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::vehicles::parts::facing_block;
+    use crate::vehicles::parts::{facing_block, is_cockpit};
     use crate::vehicles::VehiclePose;
 
     /// A capsule on a tank, on a decoupler, on a tank with an engine, and a booster hung from
@@ -269,6 +269,34 @@ mod tests {
         assert!(ship.len() + cut < whole, "the rings went");
         assert!((ship.ergol() + stage[0].ergol() - ergol).abs() < 1.0);
         assert_eq!(next_stage(&mut ship).0, Staged::Nothing);
+    }
+
+    /// The bug caught: only some of the blocks a pilot flies from known as the part to keep.
+    #[test]
+    fn a_ship_drops_its_stage_from_any_of_the_helms() {
+        let helms = BlockId::ENGINE
+            .into_iter()
+            .filter(|id| PartKind::of(*id) == Some(PartKind::Helm));
+        for helm in helms {
+            let core = facing_block(helm, IVec3::NEG_Z);
+            let cells = Module::of(helm).map_or(vec![IVec3::ZERO], |module| {
+                module.cells_at(IVec3::ZERO, &core)
+            });
+            let under = *cells.iter().min_by_key(|cell| cell.y).unwrap();
+            let plank = facing_block(BlockId::OakPlanks, IVec3::NEG_Z);
+            let ring = facing_block(BlockId::SlimDecoupler, IVec3::NEG_Y);
+            let blocks = [
+                (IVec3::ZERO, core),
+                (under - IVec3::Y, plank),
+                (under - IVec3::Y * 2, ring),
+                (under - IVec3::Y * 3, plank),
+            ];
+            let mut ship = Vehicle::from_blocks(blocks, VehiclePose::default());
+            assert!(ship.clone().split_off().is_empty(), "{helm:?}");
+            let (did, dropped) = next_stage(&mut ship);
+            assert_eq!((did, dropped.len()), (Staged::Dropped, 1), "{helm:?}");
+            assert_eq!(ship.block(IVec3::ZERO).map(|block| block.id), Some(helm));
+        }
     }
 
     #[test]

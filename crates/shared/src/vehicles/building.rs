@@ -417,8 +417,11 @@ pub fn preview(player: &Player, world: &ChunkMap, action: &PlayerFrameInput) -> 
             ..BlockData::new(id, direction)
         }
     };
+    // The ray follows the finger, the block turns by the camera, as when it is placed
+    let finger = pointed(player, action);
     let Some(frame) = aims_at_grid(player, world, action) else {
-        let hit = raycast::raycast(world, &action.camera, &player.position, action.view_mode)?;
+        let aim = turned_to(&action.camera, finger);
+        let hit = raycast::raycast(world, &aim, &player.position, action.view_mode)?;
         let face = hit.face.to_ivec3();
         let at = if hit.block.id.is_replaceable() {
             hit.position
@@ -439,7 +442,8 @@ pub fn preview(player: &Player, world: &ChunkMap, action: &PlayerFrameInput) -> 
     let vehicle = world.vehicles().get(frame.vehicle)?;
     let position = frame.pose.to_local(player.position);
     let camera = frame.camera_to_local(&action.camera);
-    let hit = raycast::raycast(&vehicle.grid, &camera, &position, action.view_mode)?;
+    let aim = turned_to(&camera, finger);
+    let hit = raycast::raycast(&vehicle.grid, &aim, &position, action.view_mode)?;
     let face = hit.face.to_ivec3();
     let placed = (hit.position + face, laid(face, &camera));
     let (at, block) = if action.is_pressed(NetworkAction::SneakOrFlyDown) {
@@ -523,7 +527,7 @@ fn place_twin(
 #[cfg(test)]
 mod tests {
     use bevy::platform::collections::HashSet;
-    use bevy::prelude::Transform;
+    use bevy::prelude::{Quat, Transform};
 
     use super::*;
     use crate::players::blocks::{simulate_player_block_interactions, CallerType};
@@ -794,7 +798,8 @@ mod tests {
     }
 
     /// The bug caught: a preview that shows a module elsewhere, or turned otherwise, than where the
-    /// click puts it, or says that it has room where it is refused.
+    /// click puts it, or says that it has room where it is refused; and one shown where the
+    /// crosshair is, not the finger that points.
     #[test]
     fn a_module_goes_where_its_preview_shows_it_with_its_twin() {
         use crate::vehicles::parts::facing_block;
@@ -814,7 +819,11 @@ mod tests {
             (BlockId::SolarWing, Vec3::new(2.9, 1.5, 0.5), Vec3::X, 2),
             (BlockId::SlimTank, Vec3::new(2.9, 1.5, 0.5), Vec3::X, 2),
         ];
-        for (id, face, out, count) in aims {
+        let fingers = [None, Some(Vec3::new(0.6, 0.0, -0.8))];
+        let cases = aims
+            .into_iter()
+            .flat_map(|aim| fingers.map(|finger| (aim, finger)));
+        for ((id, face, out, count), finger) in cases {
             let mut world = ChunkMap::default();
             let ship = Vehicle::from_blocks(hull, VehiclePose::at(Vec3::new(0.0, 64.0, 0.0)));
             world.vehicles_mut().insert(VehicleId(1), ship);
@@ -822,7 +831,11 @@ mod tests {
             let target = Vec3::Y * 64.0 + face;
             let position = target + out * 3.5 + Vec3::Z * 0.1;
             let up = if out.y == 0.0 { Vec3::Y } else { Vec3::Z };
-            let camera = Transform::from_translation(position).looking_at(target, up);
+            let mut camera = Transform::from_translation(position).looking_at(target, up);
+            if let Some(finger) = finger {
+                // the finger on the target, the crosshair beside it
+                camera.rotation *= Quat::from_rotation_arc(finger, Vec3::NEG_Z);
+            }
             let mut player = Player::new(1, "tester".to_string(), position, camera);
             player.game_mode = GameMode::Creative;
             let item_id = id.picked_item().expect("an item");
@@ -832,6 +845,7 @@ mod tests {
             let input = PlayerFrameInput {
                 inputs: [NetworkAction::RightClick, NetworkAction::Mirror].into(),
                 camera,
+                pointed: finger,
                 deck_frame: Some(frame),
                 ..Default::default()
             };
