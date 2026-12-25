@@ -83,7 +83,7 @@ impl Default for AuthTimeout {
 pub struct ServerKey(pub [u8; 32]);
 
 /// A key of its own, for the servers of the tests: a dedicated server reads its file instead
-/// (`init::run`).
+/// (`init::init_with_options`).
 impl Default for ServerKey {
     fn default() -> Self {
         Self(new_key().verifying_key().to_bytes())

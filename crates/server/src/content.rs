@@ -65,13 +65,10 @@ impl ContentFiles {
     /// Reads the files of `source` and installs them, then watches them if `source` says so.
     /// `None` for the content of the process (`ContentSource::Initial`), which reads no file.
     /// Without a folder of files, the server keeps the content of the process.
-    pub fn start(paths: &GameFolderPaths, source: ContentSource) -> Option<Self> {
-        Self::start_with_packs(paths, source, None, None)
-    }
-
-    /// `start`, reading the content of the packs `enabled_packs` names only (by id or folder
+    ///
+    /// The content of the packs is that of those `enabled_packs` names only (by id or folder
     /// name), at start and on each `/reload`; that of every pack when `None`.
-    pub fn start_with_packs(
+    pub fn start(
         paths: &GameFolderPaths,
         source: ContentSource,
         enabled_packs: Option<Vec<String>>,
@@ -88,9 +85,9 @@ impl ContentFiles {
             return None;
         };
         let mut untold = None;
-        let extra: Vec<PathBuf> = world_pack.iter().cloned().collect();
+        let extra = world_pack.as_slice();
         let enabled = enabled_packs.as_deref();
-        match Content::load_selected_packs_and(&folder, enabled, &extra, Some(content())) {
+        match Content::load_selected_packs_and(&folder, enabled, extra, Some(content())) {
             Ok((new, new_names, replaced)) => {
                 tell_new_names(&new_names);
                 tell_replaced(&replaced);
@@ -225,9 +222,7 @@ impl ContentFiles {
             .as_deref()
             .map(crate::agent::invent::pack_textures)
             .unwrap_or_default();
-        if textures != self.pack_textures || !textures.is_empty() {
-            self.textures_changed = true;
-        }
+        self.textures_changed = true;
         self.pack_textures = textures;
     }
 
@@ -371,11 +366,10 @@ pub fn reload_content_system(
         return;
     }
     let mut told = Vec::new();
-    let extra: Vec<PathBuf> = files.world_pack.iter().cloned().collect();
     let loaded = Content::load_selected_packs_and(
         &files.folder,
         files.enabled_packs(),
-        &extra,
+        files.world_pack.as_slice(),
         Some(content()),
     );
     match loaded {
@@ -429,7 +423,6 @@ pub fn pack_textures_system(
     }
     told.retain(|id| lobby.players.contains_key(id));
     if files.pack_textures.is_empty() {
-        told.extend(lobby.players.keys().copied());
         return;
     }
     let news = ClaudeNews::Textures(files.pack_textures.clone());
@@ -502,7 +495,7 @@ mod tests {
             game_folder_path: PathBuf::from("/nowhere"),
             assets_folder_path: PathBuf::from("/nowhere"),
         };
-        assert!(ContentFiles::start(&paths, ContentSource::Initial).is_none());
+        assert!(ContentFiles::start(&paths, ContentSource::Initial, None, None).is_none());
     }
 
     /// The files a game started on when its assets have none, the source tree's, are those the
@@ -513,7 +506,7 @@ mod tests {
             game_folder_path: PathBuf::from("/nowhere"),
             assets_folder_path: PathBuf::from("/nowhere"),
         };
-        let files = ContentFiles::start(&paths, ContentSource::Files).unwrap();
+        let files = ContentFiles::start(&paths, ContentSource::Files, None, None).unwrap();
         let started =
             shared::content::start(&shared::content::folder(&paths.assets_folder_path)).unwrap();
         assert_eq!(files.folder, started);
@@ -533,7 +526,7 @@ mod tests {
         std::fs::create_dir_all(&folder).unwrap();
         std::fs::write(folder.join("broken.ron"), "(blocks: {").unwrap();
 
-        let files = ContentFiles::start(&paths, ContentSource::Files).unwrap();
+        let files = ContentFiles::start(&paths, ContentSource::Files, None, None).unwrap();
 
         let untold = files.untold.unwrap();
         assert!(untold.starts_with("Content files not used: "), "{untold}");
@@ -557,7 +550,7 @@ mod tests {
             std::fs::write(folder.join(format!("{pack}_broken.ron")), "(blocks: {").unwrap();
         }
 
-        let files = ContentFiles::start_with_packs(
+        let files = ContentFiles::start(
             &paths,
             ContentSource::Files,
             Some(vec!["zzz".to_string()]),
@@ -570,7 +563,7 @@ mod tests {
         assert!(!untold.contains("aaa_broken.ron"), "{untold}");
         // `/reload` reads the same packs
         assert_eq!(files.enabled_packs(), Some(&["zzz".to_string()][..]));
-        let every = ContentFiles::start(&paths, ContentSource::Files).unwrap();
+        let every = ContentFiles::start(&paths, ContentSource::Files, None, None).unwrap();
         assert_eq!(every.enabled_packs(), None);
         assert!(every.untold.unwrap().contains("aaa_broken.ron"));
     }

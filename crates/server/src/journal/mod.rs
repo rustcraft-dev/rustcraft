@@ -259,11 +259,6 @@ impl Rerun {
     }
 }
 
-/// How the server of the journal `path` started.
-pub fn read_header(path: &Path) -> Result<Header, String> {
-    file::open(path).map(|(header, _)| header)
-}
-
 /// Plays the journal `path` again on the thread that calls this, with the content and the mods of
 /// the folder `assets`, until its end or a crash. Its world is saved beside the journal, in
 /// `<the journal>.rerun/`, removed at the end.
@@ -298,18 +293,15 @@ fn rerun_in(paths: GameFolderPaths, path: &Path) -> Result<Rerun, String> {
         file::copy_world(&world, &world_dir(&paths, &header.world)?)
             .map_err(|err| format!("{}: {err}", world.display()))?;
     }
-    let mut options =
-        ServerOptions::network_packs(&paths, &header.network_packs).map(|network_packs| {
-            ServerOptions {
-                network_packs,
-                ephemeral: !header.saved,
-                bench: header.bench,
-                habitants: header.habitants,
-                vehicle_showground: header.vehicle_showground,
-                ..Default::default()
-            }
-        })?;
-    options.spawn_at_rim.clone_from(&header.spawn_at_rim);
+    let options = ServerOptions {
+        network_packs: ServerOptions::network_packs(&paths, &header.network_packs)?,
+        ephemeral: !header.saved,
+        bench: header.bench,
+        habitants: header.habitants,
+        spawn_at_rim: header.spawn_at_rim.clone(),
+        vehicle_showground: header.vehicle_showground,
+        ..Default::default()
+    };
     let config = GameServerConfig {
         world_name: header.world.clone(),
         is_solo: header.solo,

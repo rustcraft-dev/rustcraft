@@ -26,14 +26,6 @@ struct Clock {
     done: AtomicU64,
 }
 
-impl PartialEq for ServerClock {
-    fn eq(&self, other: &Self) -> bool {
-        Arc::ptr_eq(&self.0, &other.0)
-    }
-}
-
-impl Eq for ServerClock {}
-
 impl ServerClock {
     /// Stops the ticks of the server, after the one under way.
     pub fn hold(&self) {

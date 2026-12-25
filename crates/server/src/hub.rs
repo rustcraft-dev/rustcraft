@@ -271,10 +271,7 @@ enum RealmError {
 fn fetch_realm_config(link: &RealmLink) -> Result<RealmConfig, RealmError> {
     let answer = agent()
         .get(format!("{}/v1/realms/{}/config", link.url, link.id))
-        .header(
-            "Authorization",
-            format!("{REALM_AUTH_SCHEME} {}", link.token),
-        )
+        .header("Authorization", realm_auth(link))
         .call();
     match answer {
         Ok(mut response) => response
@@ -342,10 +339,7 @@ pub enum ReportOutcome {
 pub fn send_report(link: &RealmLink, report: &ReportRequest) -> ReportOutcome {
     let answer = agent()
         .post(format!("{}/v1/network/reports", link.url))
-        .header(
-            "Authorization",
-            format!("{REALM_AUTH_SCHEME} {}", link.token),
-        )
+        .header("Authorization", realm_auth(link))
         .send_json(report);
     match answer {
         Ok(_) => ReportOutcome::Sent,
@@ -409,6 +403,23 @@ fn error_text(status: u16, body: &str) -> (Option<ErrorCode>, String) {
         Ok(error) => (Some(error.error), error.message),
         Err(_) => (None, format!("the hub answered {status}")),
     }
+}
+
+/// The body of a call the hub took, or the reason it did not.
+fn network_answer(
+    request: Result<ureq::http::Response<ureq::Body>, ureq::Error>,
+) -> Result<String, String> {
+    match network_call(request)? {
+        (200..=299, body) => Ok(body),
+        (status, body) => Err(error_text(status, &body).1),
+    }
+}
+
+/// `network_answer`, read from its JSON.
+fn network_json<T: serde::de::DeserializeOwned>(
+    request: Result<ureq::http::Response<ureq::Body>, ureq::Error>,
+) -> Result<T, String> {
+    serde_json::from_str(&network_answer(request)?).map_err(|err| err.to_string())
 }
 
 fn realm_auth(link: &RealmLink) -> String {
@@ -495,10 +506,7 @@ pub fn send_phase(link: &RealmLink, request: &PhaseRequest) -> Result<(), String
         .put(format!("{}/v1/network/phase", link.url))
         .header("Authorization", realm_auth(link))
         .send_json(request);
-    match network_call(request)? {
-        (200..=299, _) => Ok(()),
-        (status, body) => Err(error_text(status, &body).1),
-    }
+    network_answer(request).map(drop)
 }
 
 /// Sends the results of the round of the game instance `link` (`POST /v1/network/results`). It
@@ -531,10 +539,7 @@ pub fn network_profile(link: &RealmLink, account: Uuid) -> Result<NetworkProfile
         .get(format!("{}/v1/network/profiles/{account}", link.url))
         .header("Authorization", realm_auth(link))
         .call();
-    match network_call(request)? {
-        (200..=299, body) => serde_json::from_str(&body).map_err(|err| err.to_string()),
-        (status, body) => Err(error_text(status, &body).1),
-    }
+    network_json(request)
 }
 
 /// The Hall of Records of the network (`GET /v1/network/hall`): the holder of the record of each
@@ -544,10 +549,7 @@ pub fn network_hall(link: &RealmLink) -> Result<HallView, String> {
         .get(format!("{}/v1/network/hall", link.url))
         .header("Authorization", realm_auth(link))
         .call();
-    match network_call(request)? {
-        (200..=299, body) => serde_json::from_str(&body).map_err(|err| err.to_string()),
-        (status, body) => Err(error_text(status, &body).1),
-    }
+    network_json(request)
 }
 
 /// The games of the network's catalogue (`GET /v1/network/games`). It blocks for as long as the
@@ -557,10 +559,7 @@ pub fn network_games(link: &RealmLink) -> Result<Vec<NetworkGameInfo>, String> {
         .get(format!("{}/v1/network/games", link.url))
         .header("Authorization", realm_auth(link))
         .call();
-    match network_call(request)? {
-        (200..=299, body) => serde_json::from_str(&body).map_err(|err| err.to_string()),
-        (status, body) => Err(error_text(status, &body).1),
-    }
+    network_json(request)
 }
 
 /// Tells the hub that `accounts` are connected to the server of the network `link`, and no
@@ -574,10 +573,7 @@ pub fn party_presence(
         .put(format!("{}/v1/network/parties", link.url))
         .header("Authorization", realm_auth(link))
         .send_json(PartyPresence { accounts });
-    match network_call(request)? {
-        (200..=299, body) => serde_json::from_str(&body).map_err(|err| err.to_string()),
-        (status, body) => Err(error_text(status, &body).1),
-    }
+    network_json(request)
 }
 
 /// Tells the hub that `habitants` are the personas the server of the network `link` runs now
@@ -588,10 +584,7 @@ pub fn report_habitants(link: &RealmLink, habitants: Vec<u32>) -> Result<Habitan
         .put(format!("{}/v1/network/habitants", link.url))
         .header("Authorization", realm_auth(link))
         .send_json(HabitantsReport { habitants });
-    match network_call(request)? {
-        (200..=299, body) => serde_json::from_str(&body).map_err(|err| err.to_string()),
-        (status, body) => Err(error_text(status, &body).1),
-    }
+    network_json(request)
 }
 
 /// Tells the hub that `accounts` are the players connected to the hosted world `link` now, and
@@ -602,10 +595,7 @@ pub fn realm_players(link: &RealmLink, accounts: Vec<Uuid>) -> Result<(), String
         .put(format!("{}/v1/realms/{}/players", link.url, link.id))
         .header("Authorization", realm_auth(link))
         .send_json(PartyPresence { accounts });
-    match network_call(request)? {
-        (200..=299, _) => Ok(()),
-        (status, body) => Err(error_text(status, &body).1),
-    }
+    network_answer(request).map(drop)
 }
 
 /// Tells the hub of the server of the network `link` that it showed the warnings `ids` of its
@@ -616,10 +606,7 @@ pub fn warnings_delivered(link: &RealmLink, ids: Vec<i64>) -> Result<(), String>
         .post(format!("{}/v1/network/warnings/delivered", link.url))
         .header("Authorization", realm_auth(link))
         .send_json(WarningsDelivered { ids });
-    match network_call(request)? {
-        (200..=299, _) => Ok(()),
-        (status, body) => Err(error_text(status, &body).1),
-    }
+    network_answer(request).map(drop)
 }
 
 /// Runs the `/party` of `account` on the hub of the server of the network `link` (`POST
@@ -633,12 +620,7 @@ pub fn party_command(
         .post(format!("{}/v1/network/parties/command", link.url))
         .header("Authorization", realm_auth(link))
         .send_json(PartyCommandRequest { account, command });
-    match network_call(request)? {
-        (200..=299, body) => serde_json::from_str::<PartyCommandResponse>(&body)
-            .map(|answer| answer.lines)
-            .map_err(|err| err.to_string()),
-        (status, body) => Err(error_text(status, &body).1),
-    }
+    network_json::<PartyCommandResponse>(request).map(|answer| answer.lines)
 }
 
 /// Does what `account` asks of the Workshop on the hub of the server of the network `link`
@@ -653,10 +635,7 @@ pub fn network_workshop(
         .post(format!("{}/v1/network/workshop", link.url))
         .header("Authorization", realm_auth(link))
         .send_json(WorkshopRequest { account, action });
-    match network_call(request)? {
-        (200..=299, body) => serde_json::from_str(&body).map_err(|err| err.to_string()),
-        (status, body) => Err(error_text(status, &body).1),
-    }
+    network_json(request)
 }
 
 /// Keeps a run of `account` on `course` with its ghost on the hub of the game instance `link`
@@ -672,10 +651,7 @@ pub fn save_ghost(
         .put(format!("{}/v1/network/ghosts/{course}/{account}", link.url))
         .header("Authorization", realm_auth(link))
         .send_json(upload);
-    match network_call(request)? {
-        (200..=299, body) => serde_json::from_str(&body).map_err(|err| err.to_string()),
-        (status, body) => Err(error_text(status, &body).1),
-    }
+    network_json(request)
 }
 
 /// The best run of `account` on `course` of the game of the instance `link`, or the record of
@@ -716,21 +692,7 @@ mod tests {
     /// A hub that answers each of its first connections with the next of `answers`: a status
     /// line and a JSON body.
     fn hub_answering(answers: Vec<(&'static str, String)>) -> String {
-        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-        let url = format!("http://{}", listener.local_addr().unwrap());
-        std::thread::spawn(move || {
-            for (status, body) in answers {
-                let (mut stream, _) = listener.accept().unwrap();
-                let mut request = [0u8; 4096];
-                let _ = stream.read(&mut request);
-                let response = format!(
-                    "HTTP/1.1 {status}\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
-                    body.len()
-                );
-                stream.write_all(response.as_bytes()).unwrap();
-            }
-        });
-        url
+        hub_recording(answers).0
     }
 
     /// A URL where nothing answers.

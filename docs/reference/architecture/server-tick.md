@@ -36,7 +36,7 @@ has come. A request to join brings the next tick forward to the turn it arrives 
    `GET /v1/profiles?name=` in a thread (`network/profiles.rs`, `ProfileLookups`, polled by
    `finish_lookups_system`, which runs the command and answers its author); `--op` asks it
    at start (`hub::resolve_names`). Tests replace the question with `set_profile_lookup`.
-   A hosted world (`--realm`, `init_hosted`) has `Permissions::hosted`: the members of
+   A hosted world (`--realm`, `init_with_options` with a `RealmWatch`) has `Permissions::hosted`: the members of
    `GET /v1/realms/{id}/config` (`hub::watch_realm`, read at start and every minute by a thread
    that sends `RealmEvent`s) as the whitelist, its operator members and its owner as the
    operators, nothing read from or written to files, and `Permissions::refuses` answers the

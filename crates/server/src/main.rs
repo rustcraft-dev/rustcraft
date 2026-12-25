@@ -438,21 +438,21 @@ fn main() -> ExitCode {
     }) {
         warn!("Could not catch the stop signals, the world will not be saved on them: {err}");
     }
-    let new_world = match args.new_world() {
-        Ok(new_world) => new_world,
+    match serve(args) {
+        Ok(()) => ExitCode::SUCCESS,
         Err(err) => {
             error!("{err}");
-            return ExitCode::FAILURE;
+            ExitCode::FAILURE
         }
-    };
+    }
+}
+
+/// Runs the server `args` ask for until it stops; why it could not start or go on.
+fn serve(args: Args) -> Result<(), String> {
+    let new_world = args.new_world()?;
     let ip = Ipv4Addr::UNSPECIFIED.into();
-    let socket = match acquire_socket_by_port(ip, args.port) {
-        Ok(socket) => socket,
-        Err(err) => {
-            error!("Could not listen on UDP port {}: {err}", args.port);
-            return ExitCode::FAILURE;
-        }
-    };
+    let socket = acquire_socket_by_port(ip, args.port)
+        .map_err(|err| format!("Could not listen on UDP port {}: {err}", args.port))?;
     // The port actually bound, which `--port 0` leaves to the system
     let game_port = socket.local_addr().map_or(args.port, |addr| addr.port());
     // Without a status port the server still runs: the server list shows it offline
@@ -472,18 +472,15 @@ fn main() -> ExitCode {
 
     let game_folder_paths = get_game_folder_paths(args.game_folder_path, args.assets_folder_path);
     let content_folder = shared::content::folder(&game_folder_paths.assets_folder_path);
-    match shared::content::start(&content_folder) {
-        Ok(folder) => info!("Reading the content files of {}", folder.display()),
-        Err(err) => {
-            error!("The content files cannot be read: {err}");
-            return ExitCode::FAILURE;
-        }
-    }
+    let folder = shared::content::start(&content_folder)
+        .map_err(|err| format!("The content files cannot be read: {err}"))?;
+    info!("Reading the content files of {}", folder.display());
     let auth = match args.auth {
         AuthFlag::Offline => ServerAuth::Offline,
         AuthFlag::Hub if args.public_addresses.is_empty() => {
-            error!("--auth hub needs --public-address: the address players join this server at");
-            return ExitCode::FAILURE;
+            return Err(
+                "--auth hub needs --public-address: the address players join this server at".into(),
+            );
         }
         AuthFlag::Hub => {
             let local = local_beside_public(&args.public_addresses);
@@ -493,42 +490,28 @@ fn main() -> ExitCode {
                     local.join(", ")
                 );
             }
-            match server::hub::hub_trust(
+            let trust = server::hub::hub_trust(
                 &args.hub,
                 args.public_addresses.clone(),
                 &game_folder_paths.game_folder_path,
-            ) {
-                Ok(trust) => {
-                    server::hub::watch_revocations(&trust);
-                    ServerAuth::Hub(trust)
-                }
-                Err(err) => {
-                    error!("{err}");
-                    return ExitCode::FAILURE;
-                }
-            }
+            )?;
+            server::hub::watch_revocations(&trust);
+            ServerAuth::Hub(trust)
         }
     };
     // A hosted world reads its members now: it does not start without them
     let realm = match (args.realm, &auth) {
         (None, _) => None,
         (Some(id), ServerAuth::Hub(trust)) => {
-            let Ok(token) = std::env::var(REALM_TOKEN_VARIABLE) else {
-                error!("--realm needs the token of the world in {REALM_TOKEN_VARIABLE}");
-                return ExitCode::FAILURE;
-            };
-            match watch_realm(RealmLink::new(&trust.url, id, token), REALM_EVERY) {
-                Ok(watch) => Some(watch),
-                Err(err) => {
-                    error!("{err}");
-                    return ExitCode::FAILURE;
-                }
-            }
+            let token = std::env::var(REALM_TOKEN_VARIABLE).map_err(|_| {
+                format!("--realm needs the token of the world in {REALM_TOKEN_VARIABLE}")
+            })?;
+            Some(watch_realm(
+                RealmLink::new(&trust.url, id, token),
+                REALM_EVERY,
+            )?)
         }
-        (Some(_), ServerAuth::Offline) => {
-            error!("--realm needs --auth hub");
-            return ExitCode::FAILURE;
-        }
+        (Some(_), ServerAuth::Offline) => return Err("--realm needs --auth hub".into()),
     };
     let config = GameServerConfig {
         world_name: args.world,
@@ -546,62 +529,31 @@ fn main() -> ExitCode {
         let folder = &game_folder_paths.game_folder_path;
         // In hub mode an operator is an account: the hub tells which
         let players = match &config.auth {
-            ServerAuth::Offline => Ok(args.ops.iter().map(server::Entry::named).collect()),
-            ServerAuth::Hub(trust) => server::hub::resolve_names(&trust.url, &args.ops),
+            ServerAuth::Offline => args.ops.iter().map(server::Entry::named).collect(),
+            ServerAuth::Hub(trust) => server::hub::resolve_names(&trust.url, &args.ops)?,
         };
-        let added =
-            players.and_then(|players| server::Permissions::add_operators(folder, &players));
-        if let Err(err) = added {
-            error!("{err}");
-            return ExitCode::FAILURE;
-        }
+        server::Permissions::add_operators(folder, &players)?;
     }
     if args.bench {
         let [game] = args.network_packs.as_slice() else {
-            error!("--bench plays one game: give one --network-pack");
-            return ExitCode::FAILURE;
+            return Err("--bench plays one game: give one --network-pack".into());
         };
         if !matches!(config.auth, ServerAuth::Offline) {
-            error!("--bench needs --auth offline: its hub has no accounts");
-            return ExitCode::FAILURE;
+            return Err("--bench needs --auth offline: its hub has no accounts".into());
         }
-        let result =
-            server::bench::run_with_status(socket, status, config, game_folder_paths, game);
-        return match result {
-            Ok(()) => ExitCode::SUCCESS,
-            Err(err) => {
-                error!("{err}");
-                ExitCode::FAILURE
-            }
-        };
+        return server::bench::run_with_status(socket, status, config, game_folder_paths, game);
     }
-    let options =
-        match server::ServerOptions::network_packs(&game_folder_paths, &args.network_packs) {
-            Ok(network_packs) => server::ServerOptions {
-                network_packs,
-                ephemeral: args.ephemeral,
-                telemetry: server::perf::telemetry::wanted(),
-                clock: Default::default(),
-                bench: false,
-                spawn_at_rim: None,
-                vehicle_showground: false,
-                park: None,
-                habitants: true,
-            },
-            Err(err) => {
-                error!("{err}");
-                return ExitCode::FAILURE;
-            }
-        };
-    let result =
-        server::init_with_options(socket, status, config, game_folder_paths, realm, options);
-    match result {
-        Ok(()) => ExitCode::SUCCESS,
-        Err(err) => {
-            error!("{err}");
-            ExitCode::FAILURE
-        }
-    }
+    let options = server::ServerOptions {
+        network_packs: server::ServerOptions::network_packs(
+            &game_folder_paths,
+            &args.network_packs,
+        )?,
+        ephemeral: args.ephemeral,
+        telemetry: server::perf::telemetry::wanted(),
+        habitants: true,
+        ..Default::default()
+    };
+    server::init_with_options(socket, status, config, game_folder_paths, realm, options)
 }
 
 #[cfg(test)]

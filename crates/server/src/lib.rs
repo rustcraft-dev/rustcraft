@@ -26,8 +26,7 @@ mod world_edit;
 pub use clock::ServerClock;
 pub use init::{
     acquire_local_ephemeral_udp_socket, acquire_local_socket_pair, acquire_socket_by_port, init,
-    init_hosted, init_parked, init_with_options, init_with_status, network_folder, ServerOptions,
-    ServerTime,
+    init_parked, init_with_options, init_with_status, network_folder, ServerOptions, ServerTime,
 };
 pub use mob::fireball;
 pub use network::join;

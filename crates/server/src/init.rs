@@ -47,7 +47,6 @@ use shared::{
     GameFolderPaths, GameServerConfig, ModSource, NewWorldSettings, ServerAuth, ServerPark,
     REALTIME_TICK, WORLD_TICK_RATIO,
 };
-use std::fmt::Debug;
 use std::net::IpAddr;
 use std::path::PathBuf;
 use std::sync::{atomic::AtomicU32, Arc};
@@ -287,7 +286,7 @@ fn set_fixed_timestep(app: &mut App) {
 
 /// What a server runs beyond its config, for the official network: its network packs and
 /// whether it writes anything. A resource of the server.
-#[derive(Resource, Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Resource, Clone, Debug, Default)]
 pub struct ServerOptions {
     /// The packs of `network/` of the data folder whose mods run beside those of the packs of
     /// the content (`--network-pack`), by name and folder.
@@ -375,7 +374,7 @@ pub fn init(
     config: GameServerConfig,
     game_folder_paths: GameFolderPaths,
 ) -> Result<(), String> {
-    run(socket, None, config, game_folder_paths, None)
+    init_with_options(socket, None, config, game_folder_paths, None, default())
 }
 
 /// Like `init`, and answers status requests on `status` while the server runs.
@@ -385,7 +384,14 @@ pub fn init_with_status(
     config: GameServerConfig,
     game_folder_paths: GameFolderPaths,
 ) -> Result<(), String> {
-    run(socket, Some(status), config, game_folder_paths, None)
+    init_with_options(
+        socket,
+        Some(status),
+        config,
+        game_folder_paths,
+        None,
+        default(),
+    )
 }
 
 /// Like `init`, for a solo world prepared while its player is in the menus (`ServerPark`): the
@@ -397,7 +403,7 @@ pub fn init_parked(
     game_folder_paths: GameFolderPaths,
     park: ServerPark,
 ) -> Result<(), String> {
-    run_with(
+    init_with_options(
         socket,
         None,
         config,
@@ -410,49 +416,10 @@ pub fn init_parked(
     )
 }
 
-/// Like `init_with_status` (or `init` without a status socket), for a hosted world: its members
-/// are those of `realm`, which the hub keeps up to date, instead of the lists of its folder.
-pub fn init_hosted(
-    socket: UdpSocket,
-    status: Option<UdpSocket>,
-    config: GameServerConfig,
-    game_folder_paths: GameFolderPaths,
-    realm: RealmWatch,
-) -> Result<(), String> {
-    run(socket, status, config, game_folder_paths, Some(realm))
-}
-
-/// Like `init_with_status` (`status` may be none), or `init_hosted` with a `realm`, with the
-/// `options` of the official network.
+/// Like `init_with_status` (`status` may be none), with the `options` of the official network;
+/// with a `realm`, a hosted world, whose members the hub keeps up to date, instead of the lists
+/// of its folder.
 pub fn init_with_options(
-    socket: UdpSocket,
-    status: Option<UdpSocket>,
-    config: GameServerConfig,
-    game_folder_paths: GameFolderPaths,
-    realm: Option<RealmWatch>,
-    options: ServerOptions,
-) -> Result<(), String> {
-    run_with(socket, status, config, game_folder_paths, realm, options)
-}
-
-fn run(
-    socket: UdpSocket,
-    status: Option<UdpSocket>,
-    config: GameServerConfig,
-    game_folder_paths: GameFolderPaths,
-    realm: Option<RealmWatch>,
-) -> Result<(), String> {
-    run_with(
-        socket,
-        status,
-        config,
-        game_folder_paths,
-        realm,
-        ServerOptions::default(),
-    )
-}
-
-fn run_with(
     socket: UdpSocket,
     status: Option<UdpSocket>,
     mut config: GameServerConfig,
@@ -567,7 +534,7 @@ fn run_with(
 
     let park = options.park.clone();
     let discarded = || park.as_ref().is_some_and(ServerPark::is_discarded);
-    let (world_map, seed, generation, time, weather, saved_version) =
+    let (mut world_map, seed, generation, time, weather, saved_version) =
         load_world(&world_name, &game_folder_paths, &new_world, ephemeral)?;
     if discarded() {
         if let Some(journal) = journal {
@@ -575,7 +542,6 @@ fn run_with(
         }
         return Ok(());
     }
-    let mut world_map = world_map;
     if ephemeral {
         world_map.kept_at_spawn =
             max_render_distance.min(crate::world::data::MOST_KEPT_AT_SPAWN) as i32;
@@ -620,7 +586,7 @@ fn run_with(
     app.insert_resource(weather);
 
     // Before the first player joins, who is sent the content
-    if let Some(files) = ContentFiles::start_with_packs(
+    if let Some(files) = ContentFiles::start(
         &game_folder_paths,
         content_source,
         enabled_packs.clone(),
@@ -718,7 +684,6 @@ fn run_with(
         }
     }
 
-    // Create save folder if does not already exist
     let players_dir = world_dir.join("players");
     if ephemeral {
         info!("The world {world_name} is ephemeral: nothing of it is written");
@@ -1202,7 +1167,6 @@ mod tests {
             .filter(|&tick| RealtimeTick(tick).is_world_tick())
             .collect();
         assert_eq!(world, [0, 3, 6]);
-        assert_eq!(WORLD_TICK_RATIO, 3);
     }
 
     #[test]

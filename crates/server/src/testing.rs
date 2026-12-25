@@ -61,7 +61,7 @@ pub fn realtime_tick_app(world_map: ServerWorldMap, time: u64) -> App {
 }
 
 /// Runs the systems of `app` one after the other on the thread that updates it, as a server does
-/// (`init::run`): in the same order each time, all drawing from the dice of that thread.
+/// (`init::init_with_options`): in the same order each time, all drawing from the dice of that thread.
 pub fn on_one_thread(app: &mut App) {
     crate::init::on_one_thread(app);
 }

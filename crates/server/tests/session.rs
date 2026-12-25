@@ -244,14 +244,9 @@ impl TestServer {
                 ModSource::Off
             },
         };
-        let handle = thread::spawn(move || match (realm, status) {
-            (Some(realm), status) => {
-                server::init_hosted(socket, status, config, paths, realm).unwrap()
-            }
-            (None, Some(status)) => {
-                server::init_with_status(socket, status, config, paths).unwrap()
-            }
-            (None, None) => server::init(socket, config, paths).unwrap(),
+        let handle = thread::spawn(move || {
+            server::init_with_options(socket, status, config, paths, realm, Default::default())
+                .unwrap()
         });
         Self {
             tmp,
