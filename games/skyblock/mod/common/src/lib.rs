@@ -6,7 +6,7 @@
 //! stall and the marks of its team's colour on its edge. The map is a saved map of the pack
 //! (`maps/skyblock.ron`), which [`saved_map`] writes from [`map`] and the tests check; the
 //! gameplay lays it with the kit's `Arena` and puts it back before each round. Pure, with no
-//! dependency but serde: tested natively.
+//! dependency but the kit and serde: tested natively.
 //!
 //! The islands are laid out in a frame of their own (`a` out from the middle, `b` to its side),
 //! turned by quarter turns: an island on a diagonal of the ring takes the turn of the one before
@@ -14,6 +14,7 @@
 
 use std::collections::BTreeMap;
 
+pub use rustcraft_minigame_kit::sidebar::lang;
 use serde::{Deserialize, Serialize};
 
 pub mod bots;
@@ -971,18 +972,6 @@ pub fn roman(level: u32) -> &'static str {
         .get(level as usize)
         .copied()
         .unwrap_or("")
-}
-
-/// A line of the side panel that each client shows in its language: the text of `key`, its
-/// `{0}`, `{1}`... replaced by `args`, each translated when it is a key too (the kit's
-/// `sidebar::lang`, which this crate, without the kit, writes the same way).
-pub fn lang(key: &str, args: &[&str]) -> String {
-    let mut line = format!("\u{1F}{key}");
-    for arg in args {
-        line.push('\u{1F}');
-        line.push_str(arg);
-    }
-    line
 }
 
 /// An island as the side panel shows it.

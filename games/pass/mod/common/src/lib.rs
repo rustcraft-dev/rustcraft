@@ -16,6 +16,7 @@
 //! A plain library with no import of the game, tested natively: its tests check the map, the
 //! goals, the falls, the corridor and its zones, the starts and the scoring.
 
+pub use rustcraft_minigame_kit::sidebar::lang;
 use serde::{Deserialize, Serialize};
 
 pub mod road;
@@ -556,18 +557,6 @@ pub fn placements(keys: [u32; 2]) -> [u32; 2] {
 /// Whether the side of place `placement` among `placements` won the game: first, and alone.
 pub fn won(placement: u32, placements: [u32; 2]) -> bool {
     placement == 1 && placements.iter().filter(|&&p| p == 1).count() == 1
-}
-
-/// A line of the side panel that each client shows in its language: the text of `key`, its
-/// `{0}`, `{1}`... replaced by `args`, each translated when it is a key too (the kit's
-/// `sidebar::lang`, which this crate, without the kit, writes the same way).
-pub fn lang(key: &str, args: &[&str]) -> String {
-    let mut line = format!("\u{1F}{key}");
-    for arg in args {
-        line.push('\u{1F}');
-        line.push_str(arg);
-    }
-    line
 }
 
 /// A player as the side panel lists it.

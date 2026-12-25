@@ -27,6 +27,7 @@
 //! CEILING_Y` on y, the shell around them. A plain library with no import of the game, tested
 //! natively.
 
+pub use rustcraft_minigame_kit::sidebar::lang;
 use serde::{Deserialize, Serialize};
 
 /// The lowest row of air of the cube, which the players stand in on the floor: the height a new
@@ -1096,17 +1097,6 @@ pub fn halo(spot: &Spot) -> ([f32; 3], [f32; 3]) {
         }
     }
     (min, max)
-}
-
-/// A line of the language files with its arguments, as the side panel and the chat take it
-/// (`client::lang_line`).
-pub fn lang(key: &str, args: &[&str]) -> String {
-    let mut line = format!("\u{1F}{key}");
-    for arg in args {
-        line.push('\u{1F}');
-        line.push_str(arg);
-    }
-    line
 }
 
 /// A player as the side panel lists it.

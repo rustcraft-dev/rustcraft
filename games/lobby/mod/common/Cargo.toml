@@ -5,4 +5,5 @@ edition = "2021"
 
 [dependencies]
 rustcraft-habitants.workspace = true
+rustcraft-modapi.workspace = true
 serde.workspace = true

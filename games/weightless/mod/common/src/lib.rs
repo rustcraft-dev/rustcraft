@@ -15,6 +15,8 @@
 //!
 //! A plain library with no import of the game, tested natively.
 
+pub use rustcraft_minigame_kit::sidebar::lang;
+
 pub mod tactics;
 
 /// The inner cells of the room: `-HALF..HALF` on x and on z, `INNER_LOW..=INNER_HIGH` on y; the
@@ -420,18 +422,6 @@ pub fn push(at: [f32; 3], from: Option<[f32; 3]>) -> [f32; 3] {
         return [0.0; 3];
     }
     d.map(|v| v / length * HIT_PUSH)
-}
-
-/// A line of the side panel that each client shows in its language: the text of `key`, its
-/// `{0}`, `{1}`... replaced by `args`, each translated when it is a key too (the kit's
-/// `sidebar::lang`, which this crate, without the kit, writes the same way).
-pub fn lang(key: &str, args: &[&str]) -> String {
-    let mut line = format!("\u{1F}{key}");
-    for arg in args {
-        line.push('\u{1F}');
-        line.push_str(arg);
-    }
-    line
 }
 
 /// `ticks` as `m:ss`.

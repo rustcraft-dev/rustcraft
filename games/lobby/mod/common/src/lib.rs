@@ -32,9 +32,11 @@
 //! The Heart's top is at `SURFACE_Y`, the height of the block a new player of a void world
 //! stands on (`server::world::generation::VOID_SPAWN_HEIGHT`). The plans of the habitants who
 //! live in the lobby walk its ways (`habitants`). Pure, with no dependency but the habitants'
-//! crate (`rustcraft-habitants`) and `serde`: tested natively.
+//! crate (`rustcraft-habitants`), the mod API and `serde`: tested natively.
 
 use std::sync::OnceLock;
+
+pub use rustcraft_modapi::client::lang_line as lang;
 
 mod ecole;
 pub mod habitants;
@@ -409,18 +411,6 @@ pub fn portal(game: &str) -> Option<&'static Islet> {
 /// The English name of `game`, if the lobby has a portal to it.
 pub fn game_name(game: &str) -> Option<&'static str> {
     portal(game).map(|islet| islet.name)
-}
-
-/// A line of the side panel that each client shows in its language: the text of `key`, its
-/// `{0}`, `{1}`... replaced by `args`, each translated when it is a key too (the kit's
-/// `sidebar::lang`, which this crate, without the kit, writes the same way).
-pub fn lang(key: &str, args: &[&str]) -> String {
-    let mut line = format!("\u{1F}{key}");
-    for arg in args {
-        line.push('\u{1F}');
-        line.push_str(arg);
-    }
-    line
 }
 
 /// The key of the name of `game` in the lang files (`<game>.name`), if the lobby has a portal to

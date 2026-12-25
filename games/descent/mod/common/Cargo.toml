@@ -5,4 +5,5 @@ edition = "2021"
 
 
 [dependencies]
+rustcraft-minigame-kit.workspace = true
 serde.workspace = true

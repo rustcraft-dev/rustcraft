@@ -10,6 +10,7 @@
 //! stratum of every seed lets a diver through, that the ceiling never reaches the bottom, and
 //! the combo, the medals and the rankings.
 
+pub use rustcraft_minigame_kit::sidebar::lang;
 use serde::{Deserialize, Serialize};
 
 pub mod tactics;
@@ -918,18 +919,6 @@ pub fn won(mode: Mode, diver: &Diver, placement: u32) -> bool {
 pub fn clock(ticks: u64) -> String {
     let tenths = ticks / 2;
     format!("{}:{:02}.{}", tenths / 600, tenths / 10 % 60, tenths % 10)
-}
-
-/// A line of the side panel that each client shows in its language: the text of `key`, its
-/// `{0}`, `{1}`... replaced by `args`, each translated when it is a key too (the kit's
-/// `sidebar::lang`, which this crate, without the kit, writes the same way).
-pub fn lang(key: &str, args: &[&str]) -> String {
-    let mut line = format!("\u{1F}{key}");
-    for arg in args {
-        line.push('\u{1F}');
-        line.push_str(arg);
-    }
-    line
 }
 
 /// A diver as the side panel lists it.

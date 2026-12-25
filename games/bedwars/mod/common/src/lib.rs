@@ -8,13 +8,14 @@
 //! from a death. Each map is a saved map of the pack (`maps/<name>.ron`), which
 //! [`maps::saved_map`] writes from [`maps::build`] and the tests check; the gameplay lays the
 //! map of the round with the kit's `Arena` and puts it back before each round. Pure, with no
-//! dependency but serde: tested natively.
+//! dependency but the kit and serde: tested natively.
 //!
 //! A round lays only the bases of the teams playing: team `t` holds the slot `t` of the map
 //! ([`maps::MapDef::bases`]), whose first two face each other across the middle (a duel) and
 //! whose first four make a square, whose first six turn into themselves by a half turn (six
 //! teams of three); the gameplay takes the bases nobody holds away for the round.
 
+pub use rustcraft_minigame_kit::sidebar::lang;
 use serde::{Deserialize, Serialize};
 
 pub mod items;
@@ -1574,18 +1575,6 @@ pub fn placements(scores: &[TeamScore]) -> Vec<u32> {
         .iter()
         .map(|score| 1 + scores.iter().filter(|o| key(o) > key(score)).count() as u32)
         .collect()
-}
-
-/// A line of the side panel that each client shows in its language: the text of `key`, its
-/// `{0}`, `{1}`... replaced by `args`, each translated when it is a key too (the kit's
-/// `sidebar::lang`, which this crate, without the kit, writes the same way).
-pub fn lang(key: &str, args: &[&str]) -> String {
-    let mut line = format!("\u{1F}{key}");
-    for arg in args {
-        line.push('\u{1F}');
-        line.push_str(arg);
-    }
-    line
 }
 
 /// A team as the side panel shows it: `name` the key of its name in the lang files.

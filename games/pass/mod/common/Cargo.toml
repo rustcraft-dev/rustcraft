@@ -4,8 +4,5 @@ version = "0.0.0"
 edition = "2021"
 
 [dependencies]
-serde.workspace = true
-
-[dev-dependencies]
-# the side panel's tests cut its lines as the kit sends them
 rustcraft-minigame-kit.workspace = true
+serde.workspace = true

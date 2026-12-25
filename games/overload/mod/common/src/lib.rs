@@ -16,6 +16,7 @@
 
 use std::collections::HashMap;
 
+pub use rustcraft_minigame_kit::sidebar::lang;
 use serde::{Deserialize, Serialize};
 
 #[cfg(test)]
@@ -1061,17 +1062,6 @@ pub fn next_medal(score: u64) -> Option<Medal> {
 
 // ---------------------------------------------------------------------------------------------
 // What the players read
-
-/// A line of the language files with its arguments, as the clients translate it
-/// (`client::lang_line`).
-pub fn lang(key: &str, args: &[&str]) -> String {
-    let mut line = format!("\u{1F}{key}");
-    for arg in args {
-        line.push('\u{1F}');
-        line.push_str(arg);
-    }
-    line
-}
 
 /// The colour of a clock, as a tag of the markup: frost with time, gold getting short, red in
 /// its last seconds, pulsing with white every quarter of a second (`tick` of the round).

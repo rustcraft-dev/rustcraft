@@ -5,8 +5,5 @@ edition = "2021"
 
 
 [dependencies]
-serde.workspace = true
-
-# the bots' constructions and walks, tested on the maps (`tactics`)
-[dev-dependencies]
 rustcraft-minigame-kit.workspace = true
+serde.workspace = true

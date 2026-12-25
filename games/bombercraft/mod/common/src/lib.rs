@@ -15,6 +15,7 @@
 //! minute ([`shrink_order`]); and the arcade, alone or together against waves of mobs
 //! ([`wave`]), for points, until the clock runs out.
 
+pub use rustcraft_minigame_kit::sidebar::lang;
 use serde::{Deserialize, Serialize};
 
 /// The ticks of a second.
@@ -821,17 +822,6 @@ pub fn arcade_places(entries: &[Entry], time_up: bool) -> Vec<(u32, bool)> {
             (place, entry.alive && time_up)
         })
         .collect()
-}
-
-/// A text of the language files as a line of the side panel: `"\u{1F}key\u{1F}arg0..."`, as
-/// `client::lang_line` makes it.
-pub fn lang(key: &str, args: &[&str]) -> String {
-    let mut line = format!("\u{1F}{key}");
-    for arg in args {
-        line.push('\u{1F}');
-        line.push_str(arg);
-    }
-    line
 }
 
 /// `ticks` as a clock, `m:ss`, the seconds begun counted.

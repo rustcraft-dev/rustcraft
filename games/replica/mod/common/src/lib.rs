@@ -7,6 +7,8 @@
 //! A plain library with no import of the game, tested natively: its tests check that every model
 //! fits its pad, shows each of its blocks and can be built from the ground up.
 
+pub use rustcraft_minigame_kit::sidebar::lang;
+
 pub mod memory;
 
 /// The height of the glass floor of the box the players wait and watch from: the block a new
@@ -671,18 +673,6 @@ pub enum Stage {
     Build(u64),
     /// The scores of the round show.
     Scores,
-}
-
-/// A line of the side panel that each client shows in its language: the text of `key`, its
-/// `{0}`, `{1}`... replaced by `args`, each translated when it is a key too (the kit's
-/// `sidebar::lang`, which this crate, without the kit, writes the same way).
-pub fn lang(key: &str, args: &[&str]) -> String {
-    let mut line = format!("\u{1F}{key}");
-    for arg in args {
-        line.push('\u{1F}');
-        line.push_str(arg);
-    }
-    line
 }
 
 /// A player as the side panel lists it.

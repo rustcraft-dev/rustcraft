@@ -15,6 +15,7 @@
 //!
 //! A plain library with no import of the game, tested natively.
 
+pub use rustcraft_minigame_kit::sidebar::lang;
 use serde::{Deserialize, Serialize};
 
 /// The height of the pitch's grass, the block the players stand on: the height a new player of a
@@ -508,18 +509,6 @@ pub fn scorer(touches: &[Touch], conceding: usize) -> Option<(Touch, Option<Touc
         .find(|touch| touch.side == last.side && touch.player != last.player)
         .copied();
     Some((last, assist))
-}
-
-/// A line of the side panel that each client shows in its language: the text of `key`, its
-/// `{0}`, `{1}`... replaced by `args`, each translated when it is a key too (the kit's
-/// `sidebar::lang`, which this crate, without the kit, writes the same way).
-pub fn lang(key: &str, args: &[&str]) -> String {
-    let mut line = format!("\u{1F}{key}");
-    for arg in args {
-        line.push('\u{1F}');
-        line.push_str(arg);
-    }
-    line
 }
 
 /// A player as the side panel lists it.
