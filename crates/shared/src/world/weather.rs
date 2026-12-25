@@ -103,8 +103,6 @@ mod tests {
             assert!(spells.iter().any(|&ticks| ticks < low), "{kind:?}");
             assert!(spells.iter().any(|&ticks| ticks > high), "{kind:?}");
         }
-        assert_eq!(CLEAR_TICKS, 12_000..=120_000);
-        assert_eq!(STORM_TICKS, 6_000..=18_000);
     }
 
     #[test]

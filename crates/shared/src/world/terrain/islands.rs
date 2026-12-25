@@ -9,9 +9,10 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use bevy::math::IVec2;
 
+use super::coast::{square_hash, unit};
 use super::{
-    lerp, smoothstep, splitmix64, Seabed, Spot, TerrainNoises, BOUNDS_SEA, SALT_SEAMOUNTS,
-    SEA_LEVEL,
+    kept_corner, lerp, smoothstep, splitmix64, SeaRelief, Seabed, Spot, TerrainNoises, BOUNDS_SEA,
+    SALT_SEAMOUNTS, SEA_LEVEL,
 };
 
 /// A seamount may rise from the plain in each square of `SEAMOUNT_CELL` blocks, by
@@ -123,11 +124,6 @@ pub(super) struct Seamount {
     hash: u64,
 }
 
-/// 16 bits of `bits` from `shift`, in `[0, 1)`.
-fn unit(bits: u64, shift: u32) -> f64 {
-    (bits >> shift & 0xffff) as f64 / 65536.0
-}
-
 /// The numbers given to the noises of the terrain, so that a cache tells them apart.
 static TERRAINS: AtomicU64 = AtomicU64::new(0);
 
@@ -136,14 +132,10 @@ pub(super) fn terrain_number() -> u64 {
     TERRAINS.fetch_add(1, Ordering::Relaxed)
 }
 
-/// How many seamounts each thread keeps the temperature of: the columns of a chunk read one or
-/// two.
-const KEPT_MOUNTS: usize = 8;
-
 thread_local! {
-    /// The temperature at the middle of the seamounts read last, by terrain and square.
-    static MOUNT_TEMPERATURES: RefCell<[(u64, i32, i32, f64); KEPT_MOUNTS]> =
-        const { RefCell::new([(u64::MAX, 0, 0, 0.0); KEPT_MOUNTS]) };
+    /// The temperature at the middle of the seamounts read last (`kept_corner`).
+    static MOUNT_TEMPERATURES: RefCell<Vec<(u64, i32, i32, f64)>> =
+        const { RefCell::new(Vec::new()) };
 }
 
 impl TerrainNoises {
@@ -151,10 +143,7 @@ impl TerrainNoises {
     /// None in a square an edge of the sheets cuts, nor near the Bounds.
     pub(super) fn seamount_of(&self, cx: i32, cz: i32) -> Option<Seamount> {
         let cell = SEAMOUNT_CELL;
-        let hash = splitmix64(
-            splitmix64(splitmix64(self.seed as u64 ^ SALT_SEAMOUNTS) ^ cx as u32 as u64)
-                ^ cz as u32 as u64,
-        );
+        let hash = square_hash(self.seed, SALT_SEAMOUNTS, cx, cz);
         if unit(hash, 0) >= SEAMOUNT_CHANCE {
             return None;
         }
@@ -190,18 +179,8 @@ impl TerrainNoises {
     /// The temperature of the sea at `middle`, the middle of the seamount of the square
     /// `(cx, cz)`, kept for the next columns.
     fn mount_temperature(&self, cx: i32, cz: i32, middle: (f64, f64)) -> f64 {
-        let slot =
-            (splitmix64((cx as u32 as u64) << 32 | cz as u32 as u64) % KEPT_MOUNTS as u64) as usize;
-        let kept = MOUNT_TEMPERATURES.with(|kept| {
-            let (number, x, z, temperature) = kept.borrow()[slot];
-            (number == self.number && x == cx && z == cz).then_some(temperature)
-        });
-        kept.unwrap_or_else(|| {
-            let temperature = self.climate(middle.0, middle.1).temperature;
-            MOUNT_TEMPERATURES.with(|kept| {
-                kept.borrow_mut()[slot] = (self.number, cx, cz, temperature);
-            });
-            temperature
+        kept_corner(&MOUNT_TEMPERATURES, self.number, (cx, cz), || {
+            self.climate(middle.0, middle.1).temperature
         })
     }
 
@@ -210,6 +189,7 @@ impl TerrainNoises {
     /// stands whole from the outer shelf out): its height, and the part of the sea floor it is.
     pub(super) fn seamount(
         &self,
+        relief: &SeaRelief,
         (x, z): (i32, i32),
         spot: Spot,
         plain: f64,
@@ -232,10 +212,7 @@ impl TerrainNoises {
         if reach >= 1.0 {
             return None;
         }
-        let ragged = || {
-            let isles = self.sea.as_ref().map_or(0.0, |sea| sea.isles.get(spot));
-            1.0 + ISLES_RAGGED * isles
-        };
+        let ragged = || 1.0 + ISLES_RAGGED * relief.isles.get(spot);
         let sea = SEA_LEVEL as f64;
         let hash = mount.hash;
         let (height, part) = match mount.kind {
@@ -251,7 +228,7 @@ impl TerrainNoises {
             }
             Kind::Volcano => self.volcano(&mount, distance * lobes.sqrt() * ragged(), plain),
             Kind::Atoll => atoll(&mount, distance * lobes.sqrt() * ragged(), plain, || {
-                self.sea.as_ref().map_or(0.0, |sea| sea.isles.get(spot))
+                relief.isles.get(spot)
             }),
             Kind::Archipelago => archipelago(&mount, (dx, dz), reach, plain, ragged()),
         };

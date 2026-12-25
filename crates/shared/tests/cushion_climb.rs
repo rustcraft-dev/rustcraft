@@ -10,7 +10,7 @@ use shared::messages::{NetworkAction, PlayerFrameInput};
 use shared::players::game_mode::{fall_damage, GameMode};
 use shared::players::movement::simulate_player_movement;
 use shared::players::Player;
-use shared::world::{BlockData, BlockDirection, BlockId, Chunk, ChunkMap};
+use shared::world::{BlockData, BlockDirection, BlockId, ChunkMap};
 
 /// `probe_cushion`, a stone that cushions a fall, `probe_rope`, a block that is climbed, and
 /// `probe_plain`, one that is not (all three the ladder's shape: no collision), added to the
@@ -56,15 +56,7 @@ fn probes() -> (BlockId, BlockId, BlockId) {
 
 /// Empty chunks around the origin, from y = -16 to y = 63.
 fn world() -> ChunkMap {
-    let mut world = ChunkMap::default();
-    for x in -1..=0 {
-        for y in -1..=3 {
-            for z in -1..=0 {
-                world.insert_chunk(IVec3::new(x, y, z), Chunk::new());
-            }
-        }
-    }
-    world
+    ChunkMap::with_loaded_region(IVec3::splat(-16), IVec3::new(15, 63, 15))
 }
 
 fn put(world: &mut ChunkMap, pos: IVec3, id: BlockId) {

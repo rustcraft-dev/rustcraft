@@ -184,13 +184,6 @@ impl Zones {
         &self.0
     }
 
-    /// The gravity the zones give a body whose centre is at `point` and whose gravity is
-    /// `current`: that of the first zone holding it that has one (`Zone::gravity_at`), none out
-    /// of them.
-    pub fn gravity(&self, point: Vec3, current: Gravity) -> Option<Gravity> {
-        self.pull(point, current).map(|pull| pull.gravity)
-    }
-
     /// What pulls a body whose centre is at `point` and whose gravity is `current`: that of the
     /// first zone holding it that has a gravity (`Zone::pull_at`), none out of them.
     pub fn pull(&self, point: Vec3, current: Gravity) -> Option<Pull> {
@@ -230,6 +223,11 @@ mod tests {
         }
     }
 
+    /// The gravity the zones give a body at `point` whose gravity is `current`.
+    fn gravity(zones: &Zones, point: Vec3, current: Gravity) -> Option<Gravity> {
+        zones.pull(point, current).map(|pull| pull.gravity)
+    }
+
     #[test]
     fn a_zone_holds_the_cells_whose_centres_are_within_its_radius_and_heights() {
         let z = zone(None, 3);
@@ -267,22 +265,22 @@ mod tests {
         };
         let zones = Zones::new(vec![look, window, forest]);
         assert_eq!(
-            zones.gravity(Vec3::new(10.5, -400.0, -3.5), Gravity::Down),
+            gravity(&zones, Vec3::new(10.5, -400.0, -3.5), Gravity::Down),
             Some(Gravity::Down)
         );
         assert_eq!(
-            zones.gravity(Vec3::new(30.5, -400.0, -3.5), Gravity::Down),
+            gravity(&zones, Vec3::new(30.5, -400.0, -3.5), Gravity::Down),
             Some(Gravity::Up)
         );
         assert_eq!(
-            zones.gravity(Vec3::new(30.5, -300.0, -3.5), Gravity::Down),
+            gravity(&zones, Vec3::new(30.5, -300.0, -3.5), Gravity::Down),
             None
         );
         assert_eq!(
-            zones.gravity(Vec3::new(130.5, -400.0, -3.5), Gravity::Down),
+            gravity(&zones, Vec3::new(130.5, -400.0, -3.5), Gravity::Down),
             None
         );
-        assert_eq!(Zones::default().gravity(Vec3::ZERO, Gravity::Down), None);
+        assert_eq!(gravity(&Zones::default(), Vec3::ZERO, Gravity::Down), None);
         let (_, depth) = zones
             .look(Vec3::new(10.0, -395.0, -4.0))
             .expect("in the look's zone");
@@ -299,7 +297,7 @@ mod tests {
         let zones = Zones::new(vec![hole]);
         // the axis is the column (10, -4), its centre (10.5, -3.5)
         let at = |dx: f32, dz: f32, current: Gravity| {
-            zones.gravity(Vec3::new(10.5 + dx, -400.0, -3.5 + dz), current)
+            gravity(&zones, Vec3::new(10.5 + dx, -400.0, -3.5 + dz), current)
         };
         assert_eq!(at(20.0, 3.0, Gravity::Down), Some(Gravity::East));
         assert_eq!(at(-20.0, 3.0, Gravity::Down), Some(Gravity::West));
@@ -328,7 +326,7 @@ mod tests {
             let pull = zones.pull(inside, current).expect("in the zone");
             assert_eq!(pull.gravity, current);
             assert_eq!(pull.weight, 0.0);
-            assert_eq!(zones.gravity(inside, current), Some(current));
+            assert_eq!(gravity(&zones, inside, current), Some(current));
         }
         assert_eq!(
             zones.pull(Vec3::new(60.5, -400.0, -3.5), Gravity::Down),

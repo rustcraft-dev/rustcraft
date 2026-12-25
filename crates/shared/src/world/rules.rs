@@ -158,7 +158,7 @@ pub enum CombatStyle {
     /// hit, a knockback that overwrites the speed, a shield an axe knocks down.
     Classic,
     /// Crossing blades (`docs/rfcs/combat.md`): the duel's cadence, held blows, guard,
-    /// posture and hitstun (`players::fencing`); the living knockback comes in a later lot.
+    /// posture, hitstun and the living knockback (`players::fencing`).
     #[default]
     Crossed,
 }
@@ -279,47 +279,48 @@ impl Default for WorldRules {
     }
 }
 
+/// The rules that are switches: their names, and each by its name.
+macro_rules! switches {
+    ($($rule:ident)*) => {
+        /// The names of the rules, as `/gamerule` and the mods write them.
+        pub const NAMES: [&'static str; [$(stringify!($rule)),*].len()] = [$(stringify!($rule)),*];
+
+        /// The rule named `name`, for reading and writing.
+        fn rule_mut(&mut self, name: &str) -> Option<&mut bool> {
+            Some(match name {
+                $(stringify!($rule) => &mut self.$rule,)*
+                _ => return None,
+            })
+        }
+    };
+}
+
+/// The rules of the moves: their names, and the moves they forbid.
+macro_rules! moves {
+    ($($rule:ident)*) => {
+        /// The names of the rules of the moves (`ForbiddenMoves`), one per family, as `NAMES`
+        /// spells them.
+        pub const MOVE_NAMES: [&'static str; [$(stringify!($rule)),*].len()] =
+            [$(stringify!($rule)),*];
+
+        /// The moves these rules forbid.
+        pub fn forbidden_moves(&self) -> ForbiddenMoves {
+            ForbiddenMoves {
+                $($rule: !self.$rule,)*
+            }
+        }
+    };
+}
+
 impl WorldRules {
-    /// The names of the rules, as `/gamerule` and the mods write them.
-    pub const NAMES: [&'static str; 37] = [
-        "pvp",
-        "hunger",
-        "mob_spawning",
-        "natural_regen",
-        "fall_damage",
-        "item_drops",
-        "keep_inventory",
-        "daylight_cycle",
-        "weather",
-        "sliding",
-        "mantling",
-        "wall_kicking",
-        "gliding",
-        "flapping",
-        "grappling",
-        "ziplining",
-        "bouncing",
-        "blinking",
-        "climbing",
-        "blast_breaking",
-        "giant_breaking",
-        "derailing",
-        "drilling",
-        "rift_pearls",
-        "air_jumping",
-        "rocketing",
-        "slow_falling",
-        "charged_jumping",
-        "slamming",
-        "gusting",
-        "dashing",
-        "photography",
-        "jetpacking",
-        "magnetising",
-        "auto_stepping",
-        "finger_aiming",
-        "vacuum",
-    ];
+    switches! {
+        pvp hunger mob_spawning natural_regen fall_damage item_drops keep_inventory
+        daylight_cycle weather sliding mantling wall_kicking gliding flapping grappling
+        ziplining bouncing blinking climbing blast_breaking giant_breaking derailing
+        drilling rift_pearls air_jumping rocketing slow_falling charged_jumping slamming
+        gusting dashing photography jetpacking magnetising auto_stepping finger_aiming
+        vacuum
+    }
 
     /// The names of the rules that hold a number, as the mods write them (`get_number`).
     pub const NUMBER_NAMES: [&'static str; 4] = [
@@ -380,103 +381,10 @@ impl WorldRules {
         }
     }
 
-    /// The names of the rules of the moves (`ForbiddenMoves`), one per family, as `NAMES`
-    /// spells them.
-    pub const MOVE_NAMES: [&'static str; 22] = [
-        "sliding",
-        "mantling",
-        "wall_kicking",
-        "gliding",
-        "flapping",
-        "grappling",
-        "ziplining",
-        "bouncing",
-        "blinking",
-        "climbing",
-        "rift_pearls",
-        "air_jumping",
-        "rocketing",
-        "slow_falling",
-        "charged_jumping",
-        "slamming",
-        "gusting",
-        "dashing",
-        "jetpacking",
-        "magnetising",
-        "auto_stepping",
-        "finger_aiming",
-    ];
-
-    /// The moves these rules forbid.
-    pub fn forbidden_moves(&self) -> ForbiddenMoves {
-        ForbiddenMoves {
-            sliding: !self.sliding,
-            mantling: !self.mantling,
-            wall_kicking: !self.wall_kicking,
-            gliding: !self.gliding,
-            flapping: !self.flapping,
-            grappling: !self.grappling,
-            ziplining: !self.ziplining,
-            bouncing: !self.bouncing,
-            blinking: !self.blinking,
-            climbing: !self.climbing,
-            rift_pearls: !self.rift_pearls,
-            air_jumping: !self.air_jumping,
-            rocketing: !self.rocketing,
-            slow_falling: !self.slow_falling,
-            charged_jumping: !self.charged_jumping,
-            slamming: !self.slamming,
-            gusting: !self.gusting,
-            dashing: !self.dashing,
-            jetpacking: !self.jetpacking,
-            magnetising: !self.magnetising,
-            auto_stepping: !self.auto_stepping,
-            finger_aiming: !self.finger_aiming,
-        }
-    }
-
-    /// The rule named `name`, for reading and writing.
-    fn rule_mut(&mut self, name: &str) -> Option<&mut bool> {
-        Some(match name {
-            "pvp" => &mut self.pvp,
-            "hunger" => &mut self.hunger,
-            "mob_spawning" => &mut self.mob_spawning,
-            "natural_regen" => &mut self.natural_regen,
-            "fall_damage" => &mut self.fall_damage,
-            "item_drops" => &mut self.item_drops,
-            "keep_inventory" => &mut self.keep_inventory,
-            "daylight_cycle" => &mut self.daylight_cycle,
-            "weather" => &mut self.weather,
-            "sliding" => &mut self.sliding,
-            "mantling" => &mut self.mantling,
-            "wall_kicking" => &mut self.wall_kicking,
-            "gliding" => &mut self.gliding,
-            "flapping" => &mut self.flapping,
-            "grappling" => &mut self.grappling,
-            "ziplining" => &mut self.ziplining,
-            "bouncing" => &mut self.bouncing,
-            "blinking" => &mut self.blinking,
-            "climbing" => &mut self.climbing,
-            "blast_breaking" => &mut self.blast_breaking,
-            "giant_breaking" => &mut self.giant_breaking,
-            "derailing" => &mut self.derailing,
-            "drilling" => &mut self.drilling,
-            "rift_pearls" => &mut self.rift_pearls,
-            "air_jumping" => &mut self.air_jumping,
-            "rocketing" => &mut self.rocketing,
-            "slow_falling" => &mut self.slow_falling,
-            "charged_jumping" => &mut self.charged_jumping,
-            "slamming" => &mut self.slamming,
-            "gusting" => &mut self.gusting,
-            "dashing" => &mut self.dashing,
-            "photography" => &mut self.photography,
-            "jetpacking" => &mut self.jetpacking,
-            "magnetising" => &mut self.magnetising,
-            "auto_stepping" => &mut self.auto_stepping,
-            "finger_aiming" => &mut self.finger_aiming,
-            "vacuum" => &mut self.vacuum,
-            _ => return None,
-        })
+    moves! {
+        sliding mantling wall_kicking gliding flapping grappling ziplining bouncing
+        blinking climbing rift_pearls air_jumping rocketing slow_falling charged_jumping
+        slamming gusting dashing jetpacking magnetising auto_stepping finger_aiming
     }
 
     /// The points a fall that hurts `damage` by default takes under `fall_damage_percent`,

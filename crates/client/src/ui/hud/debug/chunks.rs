@@ -50,7 +50,7 @@ pub fn chunk_ghost_update_system(
         return;
     };
 
-    let mut chunk = shared::world::block_vec3_to_chunk_v3_coord(player.translation);
+    let mut chunk = shared::world::world_position_to_chunk_position(player.translation).as_vec3();
     // the column of 16 chunks the player is in: from 0 on the ground, lower in the Abyss
     chunk.y = (chunk.y / GHOST_CHUNKS).floor() * GHOST_CHUNKS;
     // Written only when they change, as a write marks them changed for the frame

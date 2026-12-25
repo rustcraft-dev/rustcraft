@@ -230,33 +230,19 @@ pub(super) struct Rock {
 }
 
 /// The hash of the square `(cx, cz)` of the world of `seed`, salted.
-fn square_hash(seed: u32, salt: u64, cx: i32, cz: i32) -> u64 {
+pub(super) fn square_hash(seed: u32, salt: u64, cx: i32, cz: i32) -> u64 {
     splitmix64(splitmix64(splitmix64(seed as u64 ^ salt) ^ cx as u32 as u64) ^ cz as u32 as u64)
 }
 
 /// 16 bits of `bits` from `shift`, in `[0, 1)`.
-fn unit(bits: u64, shift: u32) -> f64 {
+pub(super) fn unit(bits: u64, shift: u32) -> f64 {
     (bits >> shift & 0xffff) as f64 / 65536.0
 }
 
 impl TerrainNoises {
     /// The continentalness of the place `(x, z)` of the map, as `climate` reads it.
     pub(super) fn continentalness_at(&self, x: f64, z: f64) -> f64 {
-        let mut spot = self.spot(x, z) * self.climate_scale;
-        for (warp_x, warp_z, amplitude) in &self.warps {
-            let (dx, dz) = (amplitude * warp_x.get(spot), amplitude * warp_z.get(spot));
-            spot = match spot {
-                Spot::Flat(x, z) => Spot::Flat(x + dx, z + dz),
-                Spot::Ball(at) => Spot::Ball(at + bevy::math::DVec3::new(dx, 0.0, dz)),
-            };
-        }
-        let continentalness =
-            (self.continentalness.get(spot) - self.continentalness_shift).clamp(-1.0, 1.0);
-        let sunk = self.land.as_ref().map_or(0.0, |land| {
-            let gap = land.corner_gap(x as f32, z as f32).0;
-            smoothstep(super::BOUNDS_SEA.1, super::BOUNDS_SEA.0, f64::from(gap))
-        });
-        lerp(continentalness, -1.0, sunk)
+        self.continentalness_in(self.warped(x, z), x, z)
     }
 
     /// The continentalness of the corner `(i, j)` of the grid of `COAST_GRID` blocks.
@@ -353,13 +339,12 @@ impl TerrainNoises {
         })
     }
 
-    /// Whether the squares of `cell` blocks from `min` to `max` (in squares), and `reach`
-    /// blocks around them, lie on one sheet of a round world: the shapes of the coast stand
-    /// only in such, as the spires do.
-    fn on_one_sheet(&self, min: IVec2, max: IVec2, cell: i32, reach: i32) -> bool {
+    /// Whether the square `square` of `cell` blocks and those around it lie on one sheet of a round
+    /// world: the shapes of the coast stand only in such, as the spires do.
+    fn on_one_sheet(&self, square: IVec2, cell: i32) -> bool {
         self.land
             .as_ref()
-            .is_none_or(|land| land.keeps(min * cell - reach, (max + 1) * cell - 1 + reach))
+            .is_none_or(|land| land.keeps((square - 1) * cell, (square + 2) * cell - 1))
     }
 
     /// The stacks off the cliff `cliff` over the column `(x, z)` (its one place), whose way
@@ -386,12 +371,7 @@ impl TerrainNoises {
         let across = inland.perp();
         let at = DVec2::new(f64::from(x) + 0.5, f64::from(z) + 0.5);
         let (cx, cz) = (x.div_euclid(STACK_CELL), z.div_euclid(STACK_CELL));
-        if !self.on_one_sheet(
-            IVec2::new(cx - 1, cz - 1),
-            IVec2::new(cx + 1, cz + 1),
-            STACK_CELL,
-            0,
-        ) {
+        if !self.on_one_sheet(IVec2::new(cx, cz), STACK_CELL) {
             return None;
         }
         let mut best: Option<Rock> = None;
@@ -495,12 +475,7 @@ impl TerrainNoises {
         let across = inland.perp();
         let at = DVec2::new(f64::from(x) + 0.5, f64::from(z) + 0.5);
         let (cx, cz) = (x.div_euclid(CAVE_CELL), z.div_euclid(CAVE_CELL));
-        if !self.on_one_sheet(
-            IVec2::new(cx - 1, cz - 1),
-            IVec2::new(cx + 1, cz + 1),
-            CAVE_CELL,
-            0,
-        ) {
+        if !self.on_one_sheet(IVec2::new(cx, cz), CAVE_CELL) {
             return None;
         }
         for (sx, sz) in (-1..=1).flat_map(|dz| (-1..=1).map(move |dx| (cx + dx, cz + dz))) {

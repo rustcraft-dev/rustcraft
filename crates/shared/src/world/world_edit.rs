@@ -17,7 +17,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::features::FeatureCodec;
 use crate::world::decor::{bed_head_step, BED_HEAD};
-use crate::world::{BlockData, BlockDirection, BlockId};
+use crate::world::{BlockData, BlockId};
 
 pub const WORLD_EDIT_FEATURE: &str = "rustcraft:world_edit";
 
@@ -111,10 +111,6 @@ impl Shape {
     /// Their names in the chat commands, in the order of `ALL`.
     pub const NAMES: [&'static str; 3] = ["cuboid", "cylinder", "sphere"];
 
-    pub fn name(self) -> &'static str {
-        Self::NAMES[self as usize]
-    }
-
     pub fn from_name(name: &str) -> Option<Self> {
         Self::NAMES
             .iter()
@@ -162,10 +158,6 @@ impl Fill {
     pub const ALL: [Fill; 4] = [Fill::Solid, Fill::Hollow, Fill::Walls, Fill::Outline];
     /// Their names in the chat commands, in the order of `ALL`.
     pub const NAMES: [&'static str; 4] = ["solid", "hollow", "walls", "outline"];
-
-    pub fn name(self) -> &'static str {
-        Self::NAMES[self as usize]
-    }
 
     pub fn from_name(name: &str) -> Option<Self> {
         Self::NAMES
@@ -423,12 +415,6 @@ impl FeatureCodec for EditNews {
     const FEATURE: &'static str = WORLD_EDIT_FEATURE;
 }
 
-/// The block an edit puts for `id` from the hand, facing as a block placed by a player
-/// looking `facing` would.
-pub fn block_facing(id: BlockId, facing: BlockDirection) -> BlockData {
-    BlockData::new(id, facing)
-}
-
 /// Whether `name` may name a blueprint, its file being `<name>.ron`: 1 to
 /// `BLUEPRINT_NAME_CHARS` letters (of any language), digits, spaces, `-`, `_` and apostrophes,
 /// with no space at either end.
@@ -497,6 +483,7 @@ pub fn other_half(at: IVec3, block: &BlockData) -> Option<(IVec3, BlockData)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::world::BlockDirection;
 
     fn cells(shape: Shape, fill: Fill, area: &EditBox) -> Vec<IVec3> {
         filled_cells(shape, fill, area).collect()
@@ -626,10 +613,10 @@ mod tests {
     #[test]
     fn the_names_of_the_shapes_and_fills_are_read_back() {
         for shape in Shape::ALL {
-            assert_eq!(Shape::from_name(shape.name()), Some(shape));
+            assert_eq!(Shape::from_name(Shape::NAMES[shape as usize]), Some(shape));
         }
         for fill in Fill::ALL {
-            assert_eq!(Fill::from_name(fill.name()), Some(fill));
+            assert_eq!(Fill::from_name(Fill::NAMES[fill as usize]), Some(fill));
         }
         assert_eq!(Shape::Sphere.next(), Shape::Cuboid);
         assert_eq!(Fill::Outline.next(), Fill::Solid);

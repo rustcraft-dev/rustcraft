@@ -1090,20 +1090,12 @@ impl Solar {
         let Some(rank) = self.planets.iter().position(near) else {
             return self.station_around(around, place, time);
         };
+        let (to, turn) = self.back_to(Frame::Planet(rank), place, time);
         let planet = &self.planets[rank];
-        let turned = Self::planet_turn(planet, time);
-        let out = turned.inverse() * (place - self.place(planet, time));
-        let (to, turn) = match &planet.sheets {
-            Some(sheets) => {
-                let to = off_ball(sheets, planet.body.half, out);
-                if to.y >= planet.ceiling(sheets) {
-                    return None;
-                }
-                (to, on_ball(sheets, planet.body.half, to).1)
-            }
-            None => (planet.body.middle() + out, Quat::IDENTITY),
-        };
-        Some((Frame::Planet(rank), to, turned * turn))
+        if (planet.sheets.as_ref()).is_some_and(|sheets| to.y >= planet.ceiling(sheets)) {
+            return None;
+        }
+        Some((Frame::Planet(rank), to, turn))
     }
 
     /// The station whose domain holds `place` of the open space of the Earth, its point of the map
@@ -1122,9 +1114,8 @@ impl Solar {
             self.station_place(station, time).distance_squared(place) < domain * domain
         };
         let rank = self.stations.iter().position(near)?;
-        let station = &self.stations[rank];
-        let to = station.middle() + (place - self.station_place(station, time));
-        Some((Frame::Station(rank), to, Quat::IDENTITY))
+        let (to, turn) = self.back_to(Frame::Station(rank), place, time);
+        Some((Frame::Station(rank), to, turn))
     }
 
     /// `place` in the space around the sun.
@@ -1184,7 +1175,7 @@ impl Solar {
             let place = self.centre + ground * (out.normalize_or(Vec3::Y) * high);
             (place, place, Quat::IDENTITY, ground * turned(out))
         } else {
-            let there = self.view_whole(come, after, time);
+            let there = self.view(after, time, IVec2::ZERO);
             let (from, turn) = match left {
                 Frame::Earth if flat => {
                     let out = from_stance.turn.inverse() * (there.at - self.centre);
@@ -1208,22 +1199,6 @@ impl Solar {
             turn: (back * from_turn).normalize(),
             boost: back * (from_stance.velocity(place) - to_stance.velocity(place)),
         })
-    }
-
-    /// The view from the point `at` of `frame`, its axes as they lie on its ball, not as the sky
-    /// is seen from the ground.
-    fn view_whole(&self, frame: Frame, at: Vec3, time: f64) -> View {
-        match (frame, &self.land) {
-            (Frame::Earth, Some(land)) => {
-                let turned = self.earth_turn(time);
-                let (from, turn) = on_ball(land, self.earth, at);
-                View {
-                    at: self.centre + turned * from,
-                    turn: turned * turn,
-                }
-            }
-            _ => self.view(at, time, IVec2::ZERO),
-        }
     }
 
     /// The point of the map of `frame` that is at `place` in space, and how its axes lie there.
@@ -1539,20 +1514,11 @@ mod tests {
 
     const ONE_DAY: f64 = crate::DAY_DURATION_IN_TICKS as f64;
 
-    fn solar() -> Solar {
-        test_system()
-    }
-
-    /// Where `at` is in space, exactly.
-    fn in_space(solar: &Solar, at: Vec3, time: f64, anchor: IVec2) -> Vec3 {
-        solar.view(at, time, anchor).at
-    }
-
     #[test]
     fn a_system_whose_frames_meet_is_refused() {
-        assert_eq!(solar().check(), Ok(()));
+        assert_eq!(test_system().check(), Ok(()));
         let refused = |change: fn(&mut Solar)| {
-            let mut changed = solar();
+            let mut changed = test_system();
             change(&mut changed);
             changed.check().is_err()
         };
@@ -1569,7 +1535,7 @@ mod tests {
 
     #[test]
     fn a_crossing_leads_to_the_same_place_of_space_and_is_not_undone_at_once() {
-        let solar = solar();
+        let solar = test_system();
         let time = 7_300.25;
         let moon = solar.planets[0].clone();
         let around = |distance: f32| moon.body.middle() + Vec3::new(0.6, 0.0, 0.8) * distance;
@@ -1589,8 +1555,8 @@ mod tests {
             let after = crossing.point(at);
             assert_ne!(solar.frame_of(at), solar.frame_of(after), "{at}");
             let (before_there, after_there) = (
-                in_space(&solar, at, time, anchor),
-                in_space(&solar, after, time, anchor),
+                solar.view(at, time, anchor).at,
+                solar.view(after, time, anchor).at,
             );
             assert!(
                 before_there.distance(after_there) < 5.0,
@@ -1677,7 +1643,7 @@ mod tests {
 
     #[test]
     fn the_stars_stand_still_through_every_crossing() {
-        let solar = solar();
+        let solar = test_system();
         let mut anchor = IVec2::ZERO;
         let star = Vec3::new(0.3, 0.9, -0.2).normalize();
         for at in [
@@ -1694,7 +1660,7 @@ mod tests {
 
     #[test]
     fn the_land_left_straight_up_is_the_land_one_comes_back_to() {
-        let solar = solar();
+        let solar = test_system();
         for column in [
             Vec2::new(12.0, -40.0),
             Vec2::new(900.0, 1000.0),
@@ -1716,7 +1682,7 @@ mod tests {
     /// Earth wrapped anew from the land under it there.
     #[test]
     fn the_sky_goes_on_turning_smoothly_from_the_ground_to_the_open_space() {
-        let solar = solar();
+        let solar = test_system();
         let star = Vec3::new(0.4, 0.2, 0.7).normalize();
         let mut anchor = IVec2::ZERO;
         let mut at = Vec3::new(900.0, 70.0, 300.0);
@@ -1737,7 +1703,7 @@ mod tests {
 
     #[test]
     fn a_crossing_is_found_again_from_where_it_led() {
-        let solar = solar();
+        let solar = test_system();
         let time = 7_300.25;
         let moon = solar.planets[0].clone();
         let out = Vec3::new(0.48, -0.6, 0.64);
@@ -1772,7 +1738,7 @@ mod tests {
 
     #[test]
     fn past_the_edge_one_is_brought_back_without_being_thrown() {
-        let solar = solar();
+        let solar = test_system();
         let mut at = solar.centre + Vec3::X * (solar.edge - 10.0);
         let mut velocity = Vec3::X * SPACE_SPEED;
         let delta = 1.0 / 60.0;
@@ -1800,7 +1766,7 @@ mod tests {
 
     #[test]
     fn falling_toward_the_earth_from_any_side_is_falling_down() {
-        let solar = solar();
+        let solar = test_system();
         let mut anchor = IVec2::new(2, -1);
         for way in [Vec3::Y, Vec3::X, Vec3::NEG_Z, Vec3::new(0.2, -0.9, 0.3)] {
             let way = way.normalize();
@@ -1813,7 +1779,7 @@ mod tests {
 
     #[test]
     fn one_who_lands_on_a_moving_planet_goes_along_with_it() {
-        let solar = solar();
+        let solar = test_system();
         let time = 31_000.5;
         let moon = &solar.planets[0];
         let mut anchor = IVec2::ZERO;
@@ -1848,7 +1814,7 @@ mod tests {
 
     #[test]
     fn from_the_ground_everybody_sees_the_same_sky() {
-        let solar = solar();
+        let solar = test_system();
         let here = solar.view(Vec3::new(0.0, 70.0, 0.0), 0.0, IVec2::ZERO);
         let there = solar.view(Vec3::new(40_000.0, 70.0, -900.0), 0.0, IVec2::ZERO);
         assert_eq!(here, there);
@@ -1856,7 +1822,7 @@ mod tests {
 
     #[test]
     fn a_ship_waits_for_the_chunks_of_the_asteroids_and_of_the_planets_only() {
-        let solar = solar();
+        let solar = test_system();
         let chunk = |at: Vec3| (at / CHUNK_SIZE as f32).floor().as_ivec3();
         let open = |at: Vec3| solar.is_open(chunk(at));
         let moon = solar.planets[0].body.middle();
@@ -1944,8 +1910,8 @@ mod tests {
                 let after = crossing.point(at);
                 let (left, come) = (solar.frame_of(at), solar.frame_of(after));
                 assert_ne!(left, come, "{at}");
-                let was = solar.view_whole(left, at, time);
-                let is = solar.view_whole(come, after, time);
+                let was = solar.view(at, time, IVec2::ZERO);
+                let is = solar.view(after, time, IVec2::ZERO);
                 // (the flat land is let go of at its ceiling)
                 assert!(was.at.distance(is.at) < 5.0, "{left:?} {come:?} {at}");
                 let seen = crossing.turn * was.direction(star);
@@ -1956,7 +1922,7 @@ mod tests {
                 assert_eq!(solar.crossing(after, time, true, &mut anchor), None);
                 // what is still where it was goes on as it did: seen a moment later
                 let second = 0.5 * TICKS_PER_SECOND as f64;
-                let place = |time: f64| solar.view_whole(left, at, time).at;
+                let place = |time: f64| solar.view(at, time, IVec2::ZERO).at;
                 let goes = place(time + second) - place(time - second);
                 let turned = is.turn * crossing.velocity(Vec3::ZERO)
                     + solar.stance(come, time, true).velocity(is.at);
@@ -1976,11 +1942,7 @@ mod tests {
     /// the sun one sees, in a world whose sun became a body.
     #[test]
     fn from_the_ground_the_sun_and_the_moon_go_over_as_without_a_body() {
-        let before = {
-            let mut solar = test_system();
-            solar.planets[0].orbit = moon_orbit(5200.0, 8);
-            solar
-        };
+        let before = test_system();
         let after = sunny_test_system();
         for hour in 0..24 * 12 {
             let time = f64::from(hour) * ONE_DAY / 24.0 + 0.5;

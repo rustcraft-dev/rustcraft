@@ -10,20 +10,8 @@ pub fn block_to_chunk_coord(x: i32) -> i32 {
     x.div_euclid(CHUNK_SIZE)
 }
 
-pub fn block_vec3_to_chunk_v3_coord(v: Vec3) -> Vec3 {
-    Vec3::new(
-        block_to_chunk_coord(v.x.floor() as i32) as f32,
-        block_to_chunk_coord(v.y.floor() as i32) as f32,
-        block_to_chunk_coord(v.z.floor() as i32) as f32,
-    )
-}
-
 pub fn world_position_to_chunk_position(v: Vec3) -> IVec3 {
-    IVec3::new(
-        block_to_chunk_coord(v.x.floor() as i32),
-        block_to_chunk_coord(v.y.floor() as i32),
-        block_to_chunk_coord(v.z.floor() as i32),
-    )
+    global_block_to_chunk_pos(&v.floor().as_ivec3())
 }
 
 pub fn to_global_pos(chunk_pos: &IVec3, local_block_pos: &IVec3) -> IVec3 {

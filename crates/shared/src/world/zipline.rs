@@ -8,9 +8,9 @@
 //! cable its player strings until then.
 
 use bevy::math::{IVec3, Vec3};
-use bevy::shape::Aabb3d;
 use serde::{Deserialize, Serialize};
 
+use super::power::lines::{clear_path, Lines, Strung};
 use super::{BlockId, ChunkMap};
 
 /// The longest a zipline may be, from the top of a post to the top of the other, in blocks.
@@ -22,10 +22,6 @@ pub const ZIPLINE_TIE_HEIGHT: f32 = 0.9;
 /// How far from the top of a post a player hanging from its cable stops: its body clears the
 /// post.
 pub const ZIPLINE_END_CLEAR: f32 = 0.8;
-/// The step of the line of sight between the two tops of a cable, and the half size of the box
-/// tested at each step: each box touches the next one.
-const SIGHT_STEP: f32 = 0.1;
-
 /// Where the cable of a zipline is tied on the post at `post`.
 pub fn tie_point(post: IVec3) -> Vec3 {
     post.as_vec3() + Vec3::new(0.5, ZIPLINE_TIE_HEIGHT, 0.5)
@@ -78,11 +74,6 @@ impl Zipline {
         (ZIPLINE_END_CLEAR, self.length() - ZIPLINE_END_CLEAR)
     }
 
-    /// Whether the cable is tied to the post at `post`.
-    pub fn has_post(&self, post: IVec3) -> bool {
-        self.a == post || self.b == post
-    }
-
     /// The `along` of the point of the cable nearest `point`, within the part a body hangs
     /// from, and how far from `point` it is.
     pub fn nearest(&self, point: Vec3) -> (f32, f32) {
@@ -93,77 +84,21 @@ impl Zipline {
     }
 }
 
-/// The ziplines of a world, ordered by their posts, and whether they changed since the server
-/// last told the clients (`take_changed`).
-#[derive(Default, Clone, Debug)]
-pub struct Ziplines {
-    lines: Vec<Zipline>,
-    changed: bool,
+/// The ziplines of a world.
+pub type Ziplines = Lines<Zipline>;
+
+impl Strung for Zipline {
+    fn posts(&self) -> (IVec3, IVec3) {
+        (self.a, self.b)
+    }
 }
 
-impl Ziplines {
-    pub fn iter(&self) -> impl Iterator<Item = &Zipline> {
-        self.lines.iter()
-    }
-
-    pub fn is_empty(&self) -> bool {
-        self.lines.is_empty()
-    }
-
-    pub fn contains(&self, line: &Zipline) -> bool {
-        self.position(line).is_ok()
-    }
-
-    fn position(&self, line: &Zipline) -> Result<usize, usize> {
-        self.lines
-            .binary_search_by_key(&(line.a.to_array(), line.b.to_array()), |l| {
-                (l.a.to_array(), l.b.to_array())
-            })
-    }
-
-    /// Strings `line`; false if it already was.
-    pub fn insert(&mut self, line: Zipline) -> bool {
-        match self.position(&line) {
-            Ok(_) => false,
-            Err(index) => {
-                self.lines.insert(index, line);
-                self.changed = true;
-                true
-            }
-        }
-    }
-
-    /// Takes away the cables tied to the post at `post`, and returns them.
-    pub fn remove_post(&mut self, post: IVec3) -> Vec<Zipline> {
-        let (gone, kept) = self.lines.iter().partition(|line| line.has_post(post));
-        self.lines = kept;
-        self.changed |= !gone.is_empty();
-        gone
-    }
-
-    /// The ziplines become `lines`, as the server tells a client.
-    pub fn replace(&mut self, lines: Vec<Zipline>) {
-        self.lines = lines;
-        self.lines.sort_by_key(|l| (l.a.to_array(), l.b.to_array()));
-        self.lines.dedup();
-        self.changed = true;
-    }
-
-    /// Whether they changed since the last call.
-    pub fn take_changed(&mut self) -> bool {
-        std::mem::take(&mut self.changed)
-    }
-
-    /// Has them told again, to correct a client's prediction.
-    pub fn touch(&mut self) {
-        self.changed = true;
-    }
-
+impl Lines<Zipline> {
     /// The cable nearest `point` within `reach`, and the `along` of its nearest point. Of two
     /// as near, the first in their order: the client and the server find the same.
     pub fn nearest(&self, point: Vec3, reach: f32) -> Option<(Zipline, f32)> {
         let mut best: Option<(Zipline, f32, f32)> = None;
-        for line in &self.lines {
+        for line in self.iter() {
             let (along, distance) = line.nearest(point);
             if distance <= reach && best.is_none_or(|(_, _, nearest)| distance < nearest) {
                 best = Some((*line, along, distance));
@@ -188,18 +123,6 @@ pub enum LinkRefusal {
     Linked,
 }
 
-/// Whether nothing a player cannot walk through stands on the straight line from the top of
-/// the post at `a` to that of `b`, but the two posts.
-pub fn in_sight(world_map: &ChunkMap, a: IVec3, b: IVec3) -> bool {
-    let (from, to) = (tie_point(a), tie_point(b));
-    let steps = (from.distance(to) / SIGHT_STEP).ceil().max(1.0) as u32;
-    (0..=steps).all(|step| {
-        let point = from.lerp(to, step as f32 / steps as f32);
-        let probe = Aabb3d::new(point, Vec3::splat(SIGHT_STEP / 2.0));
-        !world_map.check_collision_box_except(&probe, |cell| cell == a || cell == b)
-    })
-}
-
 /// The cable that may be strung from the post at `from` to the one at `to`: both zipline
 /// posts, `ZIPLINE_SHORTEST` to `ZIPLINE_REACH` apart, in sight of each other, not yet linked.
 pub fn may_link(world_map: &ChunkMap, from: IVec3, to: IVec3) -> Result<Zipline, LinkRefusal> {
@@ -218,7 +141,8 @@ pub fn may_link(world_map: &ChunkMap, from: IVec3, to: IVec3) -> Result<Zipline,
     if world_map.ziplines().contains(&line) {
         return Err(LinkRefusal::Linked);
     }
-    if !in_sight(world_map, from, to) {
+    let (a, b) = (tie_point(from), tie_point(to));
+    if !clear_path(world_map, a, b, |cell| cell == from || cell == to) {
         return Err(LinkRefusal::NotInSight);
     }
     Ok(line)

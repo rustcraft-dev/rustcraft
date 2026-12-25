@@ -24,7 +24,8 @@ pub const MAX_LINES_PER_POLE: usize = 4;
 /// crossarm whose insulators hang there.
 pub const LINE_TIE_HEIGHT: f32 = 10.0 / 16.0;
 
-/// How far a sight moves at each step, as a zipline's (`zipline::in_sight`).
+/// How far a sight moves at each step, and the size of the box tested at each: each box
+/// touches the next one.
 const SIGHT_STEP: f32 = 0.1;
 
 /// Where a line is tied on the pole at `pole`.
@@ -60,31 +61,59 @@ impl PowerLine {
         let (a, b) = self.ends();
         a.distance(b)
     }
+}
 
-    /// Whether the line is tied to the pole at `pole`.
-    pub fn has_pole(&self, pole: IVec3) -> bool {
-        self.a == pole || self.b == pole
+/// What is strung between two posts, written one way only: a power line, a zipline.
+pub trait Strung: Copy + PartialEq {
+    /// The two posts, the lower by (x, y, z) first.
+    fn posts(&self) -> (IVec3, IVec3);
+
+    /// Whether it is tied to the post at `post`.
+    fn has_post(&self, post: IVec3) -> bool {
+        let (a, b) = self.posts();
+        a == post || b == post
     }
 
     fn key(&self) -> ([i32; 3], [i32; 3]) {
-        (self.a.to_array(), self.b.to_array())
+        let (a, b) = self.posts();
+        (a.to_array(), b.to_array())
     }
 }
 
-/// The overhead lines of a world, ordered by their poles; whether they changed since the server
+impl Strung for PowerLine {
+    fn posts(&self) -> (IVec3, IVec3) {
+        (self.a, self.b)
+    }
+}
+
+/// The lines of a kind of a world, ordered by their posts; whether they changed since the server
 /// last told the clients (`take_changed`); and a count of their changes (`version`), by which
-/// the networks know to flood again across the lines strung or cut.
-#[derive(Default, Clone, Debug)]
-pub struct PowerLines {
-    lines: Vec<PowerLine>,
-    /// The other end of each line of each pole, in the order of the lines.
-    by_pole: HashMap<IVec3, Vec<IVec3>>,
+/// the networks of electricity know to flood again across the lines strung or cut.
+#[derive(Clone, Debug)]
+pub struct Lines<L> {
+    lines: Vec<L>,
+    /// The other end of each line of each post, in the order of the lines.
+    by_post: HashMap<IVec3, Vec<IVec3>>,
     changed: bool,
     version: u64,
 }
 
-impl PowerLines {
-    pub fn iter(&self) -> impl Iterator<Item = &PowerLine> {
+/// The overhead lines of a world.
+pub type PowerLines = Lines<PowerLine>;
+
+impl<L> Default for Lines<L> {
+    fn default() -> Self {
+        Self {
+            lines: Vec::new(),
+            by_post: HashMap::new(),
+            changed: false,
+            version: 0,
+        }
+    }
+}
+
+impl<L: Strung> Lines<L> {
+    pub fn iter(&self) -> impl Iterator<Item = &L> {
         self.lines.iter()
     }
 
@@ -92,17 +121,17 @@ impl PowerLines {
         self.lines.is_empty()
     }
 
-    pub fn contains(&self, line: &PowerLine) -> bool {
+    pub fn contains(&self, line: &L) -> bool {
         self.position(line).is_ok()
     }
 
-    fn position(&self, line: &PowerLine) -> Result<usize, usize> {
-        self.lines.binary_search_by_key(&line.key(), PowerLine::key)
+    fn position(&self, line: &L) -> Result<usize, usize> {
+        self.lines.binary_search_by_key(&line.key(), L::key)
     }
 
-    /// The poles the lines of the pole at `pole` lead to.
-    pub fn of_pole(&self, pole: IVec3) -> impl Iterator<Item = IVec3> + '_ {
-        self.by_pole.get(&pole).into_iter().flatten().copied()
+    /// The posts the lines of the post at `post` lead to.
+    pub fn of_post(&self, post: IVec3) -> impl Iterator<Item = IVec3> + '_ {
+        self.by_post.get(&post).into_iter().flatten().copied()
     }
 
     /// How many times they changed: a line strung or cut, or all of them told again.
@@ -111,7 +140,7 @@ impl PowerLines {
     }
 
     /// Strings `line`; false if it already was.
-    pub fn insert(&mut self, line: PowerLine) -> bool {
+    pub fn insert(&mut self, line: L) -> bool {
         match self.position(&line) {
             Ok(_) => false,
             Err(index) => {
@@ -123,7 +152,7 @@ impl PowerLines {
     }
 
     /// Takes `line` down; false if it was not strung.
-    pub fn remove(&mut self, line: &PowerLine) -> bool {
+    pub fn remove(&mut self, line: &L) -> bool {
         match self.position(line) {
             Ok(index) => {
                 self.lines.remove(index);
@@ -134,10 +163,10 @@ impl PowerLines {
         }
     }
 
-    /// Takes away the lines tied to the pole at `pole`, and returns them.
-    pub fn remove_pole(&mut self, pole: IVec3) -> Vec<PowerLine> {
-        let (gone, kept): (Vec<PowerLine>, Vec<PowerLine>) =
-            self.lines.iter().partition(|line| line.has_pole(pole));
+    /// Takes away the lines tied to the post at `post`, and returns them.
+    pub fn remove_post(&mut self, post: IVec3) -> Vec<L> {
+        let (gone, kept): (Vec<L>, Vec<L>) =
+            self.lines.iter().partition(|line| line.has_post(post));
         if !gone.is_empty() {
             self.lines = kept;
             self.changed();
@@ -146,9 +175,9 @@ impl PowerLines {
     }
 
     /// The lines become `lines`, as the server loads them or tells a client.
-    pub fn replace(&mut self, lines: Vec<PowerLine>) {
+    pub fn replace(&mut self, lines: Vec<L>) {
         self.lines = lines;
-        self.lines.sort_by_key(PowerLine::key);
+        self.lines.sort_by_key(L::key);
         self.lines.dedup();
         self.changed();
     }
@@ -163,12 +192,13 @@ impl PowerLines {
         self.changed = true;
     }
 
-    /// After a change: the index of the poles made again, and the change counted.
+    /// After a change: the index of the posts made again, and the change counted.
     fn changed(&mut self) {
-        self.by_pole.clear();
+        self.by_post.clear();
         for line in &self.lines {
-            self.by_pole.entry(line.a).or_default().push(line.b);
-            self.by_pole.entry(line.b).or_default().push(line.a);
+            let (a, b) = line.posts();
+            self.by_post.entry(a).or_default().push(b);
+            self.by_post.entry(b).or_default().push(a);
         }
         self.changed = true;
         self.version = self.version.wrapping_add(1);
@@ -211,7 +241,7 @@ pub fn may_link(world: &ChunkMap, from: IVec3, to: IVec3) -> Result<PowerLine, L
     }
     if [from, to]
         .into_iter()
-        .any(|pole| lines.of_pole(pole).count() >= MAX_LINES_PER_POLE)
+        .any(|pole| lines.of_post(pole).count() >= MAX_LINES_PER_POLE)
     {
         return Err(LineRefusal::PoleFull);
     }
@@ -223,8 +253,7 @@ pub fn may_link(world: &ChunkMap, from: IVec3, to: IVec3) -> Result<PowerLine, L
 }
 
 /// Whether nothing a player cannot walk through stands on the straight line from `from` to
-/// `to`, but the cells `except` passes over: a zipline's sight (`zipline::in_sight`), between
-/// any two points.
+/// `to`, but the cells `except` passes over.
 pub fn clear_path(world: &ChunkMap, from: Vec3, to: Vec3, except: impl Fn(IVec3) -> bool) -> bool {
     let steps = (from.distance(to) / SIGHT_STEP).ceil().max(1.0) as u32;
     (0..=steps).all(|step| {
@@ -282,8 +311,8 @@ mod tests {
         assert!(lines.insert(PowerLine::new(a, c)));
         let version = lines.version();
         assert!(lines.take_changed());
-        assert_eq!(lines.of_pole(a).collect::<Vec<_>>().len(), 2);
-        assert_eq!(lines.of_pole(b).collect::<Vec<_>>(), vec![a]);
+        assert_eq!(lines.of_post(a).collect::<Vec<_>>().len(), 2);
+        assert_eq!(lines.of_post(b).collect::<Vec<_>>(), vec![a]);
 
         // telling them again changes no line
         lines.touch();
@@ -292,12 +321,12 @@ mod tests {
         assert!(!lines.remove(&PowerLine::new(b, c)));
         assert_eq!(lines.version(), version);
 
-        assert_eq!(lines.remove_pole(b), vec![PowerLine::new(a, b)]);
+        assert_eq!(lines.remove_post(b), vec![PowerLine::new(a, b)]);
         assert!(lines.version() > version);
-        assert_eq!(lines.of_pole(b).count(), 0);
-        assert_eq!(lines.of_pole(a).collect::<Vec<_>>(), vec![c]);
+        assert_eq!(lines.of_post(b).count(), 0);
+        assert_eq!(lines.of_post(a).collect::<Vec<_>>(), vec![c]);
         assert!(lines.remove(&PowerLine::new(c, a)));
-        assert!(lines.is_empty() && lines.of_pole(a).count() == 0);
+        assert!(lines.is_empty() && lines.of_post(a).count() == 0);
     }
 
     #[test]

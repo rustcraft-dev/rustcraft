@@ -51,9 +51,6 @@ impl Picture {
         let mut palette: Vec<BlockId> = Vec::new();
         let cells = shown
             .into_iter()
-            .filter(|(cell, _)| {
-                cell.cmpge(IVec3::ZERO).all() && cell.cmplt(IVec3::splat(SIDE)).all()
-            })
             .map(|(cell, block)| {
                 let rank = palette.iter().position(|b| *b == block).unwrap_or_else(|| {
                     palette.push(block);

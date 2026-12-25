@@ -18,9 +18,6 @@
 //!   block it is fixed on, as a relay, an inverter or a gauge charges the block it points to;
 //! - a charged whole block gives that power to its neighbours, wires included; a block a wire
 //!   lies on gives the wire's power to the components around it, but not to wires.
-//!
-//! `power_at` is what any block at a position receives: the powered rails and the logistics to
-//! come read the signal through it.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 
@@ -154,11 +151,8 @@ const fn sixteenths(a: [f32; 3], b: [f32; 3]) -> Aabb3d {
 
 /// The boxes of the blocks of the signal, turned to the front: what lies on a wall lies against
 /// the front of its cell, toward -Z, as a vine.
-pub const WIRE: Aabb3d = sixteenths([0.0, 0.0, 0.0], [16.0, 1.0, 16.0]);
-pub const LEVER: Aabb3d = sixteenths([4.0, 0.0, 3.0], [12.0, 10.0, 13.0]);
 pub const WALL_LEVER: Aabb3d = sixteenths([4.0, 3.0, 0.0], [12.0, 13.0, 10.0]);
 pub const WALL_BUTTON: Aabb3d = sixteenths([5.0, 6.0, 0.0], [11.0, 10.0, 2.0]);
-pub const PLATE: Aabb3d = sixteenths([1.0, 0.0, 1.0], [15.0, 1.0, 15.0]);
 pub const SENSOR: Aabb3d = sixteenths([0.0, 0.0, 0.0], [16.0, 6.0, 16.0]);
 pub const DIODE: Aabb3d = sixteenths([0.0, 0.0, 0.0], [16.0, 2.0, 16.0]);
 
@@ -740,8 +734,6 @@ pub struct SignalSim {
     waiting: HashMap<IVec3, BTreeSet<[i32; 3]>>,
     /// The most updates of a tick.
     pub max_updates: usize,
-    /// How many there were in the last tick.
-    pub updates: usize,
 }
 
 impl Default for SignalSim {
@@ -758,7 +750,6 @@ impl Default for SignalSim {
             doors: HashMap::new(),
             waiting: HashMap::new(),
             max_updates: MAX_SIGNAL_UPDATES,
-            updates: 0,
         }
     }
 }
@@ -797,11 +788,6 @@ impl SignalSim {
     /// The blocks waiting to be evaluated.
     pub fn queued(&self) -> usize {
         self.queue.len()
-    }
-
-    /// The actions waiting for their tick.
-    pub fn pending(&self) -> usize {
-        self.events.len()
     }
 
     fn enqueue(&mut self, pos: IVec3) {
@@ -919,7 +905,6 @@ impl SignalSim {
             budget -= 1;
             self.evaluate(world, pos, context, &mut effects);
         }
-        self.updates = self.max_updates - budget;
         effects
     }
 
@@ -1113,12 +1098,17 @@ impl SignalSim {
                     self.remove(world, pos);
                 }
             }
-            SignalKind::Ejector => {
+            SignalKind::Ejector | SignalKind::Harvester => {
                 let powered = power_at(world, pos) > 0;
                 let triggered = block.level & state::TRIGGERED != 0;
                 if powered && !triggered {
                     self.set(world, pos, with_level(block.level | state::TRIGGERED));
-                    self.schedule(pos, SIGNAL_TICK, Action::Eject);
+                    let action = if kind == SignalKind::Ejector {
+                        Action::Eject
+                    } else {
+                        Action::Harvest
+                    };
+                    self.schedule(pos, SIGNAL_TICK, action);
                 } else if !powered && triggered {
                     self.set(world, pos, with_level(block.level & !state::TRIGGERED));
                 }
@@ -1127,16 +1117,6 @@ impl SignalSim {
                 let powered = power_at(world, pos) > 0;
                 if powered != (block.level & state::LOCKED != 0) {
                     self.set(world, pos, with_level(block.level ^ state::LOCKED));
-                }
-            }
-            SignalKind::Harvester => {
-                let powered = power_at(world, pos) > 0;
-                let triggered = block.level & state::TRIGGERED != 0;
-                if powered && !triggered {
-                    self.set(world, pos, with_level(block.level | state::TRIGGERED));
-                    self.schedule(pos, SIGNAL_TICK, Action::Harvest);
-                } else if !powered && triggered {
-                    self.set(world, pos, with_level(block.level & !state::TRIGGERED));
                 }
             }
             SignalKind::Rail { powered: false } => {}
@@ -1324,14 +1304,14 @@ impl SignalSim {
         pos: IVec3,
         block: BlockData,
         effects: &mut SignalEffects,
-    ) -> bool {
+    ) {
         let ahead = facing(&block);
         let mut line = Vec::new();
         let mut crushed = None;
         for distance in 1..=(MAX_PUSHED as i32 + 1) {
             let at = pos + ahead * distance;
             if !world.is_chunk_loaded(global_block_to_chunk_pos(&at)) {
-                return false;
+                return;
             }
             match world.get_block(at).copied() {
                 None => break,
@@ -1340,10 +1320,10 @@ impl SignalSim {
                     crushed = Some((at, next.id));
                     break;
                 }
-                Some(next) if !is_pushable(&next) => return false,
+                Some(next) if !is_pushable(&next) => return,
                 Some(next) => {
                     if line.len() == MAX_PUSHED {
-                        return false;
+                        return;
                     }
                     line.push((at, next));
                 }
@@ -1357,10 +1337,7 @@ impl SignalSim {
             self.set(world, at + ahead, moved);
             effects.pushed.push((at + ahead, ahead));
         }
-        let SignalKind::Ram { grappling } = block.id.signal_kind().unwrap_or(SignalKind::Wire)
-        else {
-            return false;
-        };
+        let grappling = block.id.signal_kind() == Some(SignalKind::Ram { grappling: true });
         let head = BlockData {
             id: if grappling {
                 BlockId::GrapplingRamHead
@@ -1377,7 +1354,6 @@ impl SignalSim {
             ..block
         };
         self.set(world, pos, extended);
-        true
     }
 
     /// Draws the head of the ram at `pos` back in; a grappling one pulls back the block in front
@@ -1792,7 +1768,6 @@ mod tests {
         let (mut world, mut sim) = lever_and_wires(30, true);
         sim.max_updates = 10;
         run(&mut world, &mut sim, 1);
-        assert_eq!(sim.updates, 10);
         assert!(sim.queued() > 0);
         run(&mut world, &mut sim, 20);
         assert_eq!(sim.queued(), 0);

@@ -5,6 +5,7 @@ use bevy::prelude::*;
 use bevy_renet::RenetServer;
 use rand::Rng;
 use shared::messages::ServerToClientMessage;
+use shared::world::power::lines::Strung;
 use shared::world::{stack, BlockId, ChunkMap, ItemId, Zipline};
 use shared::HALF_BLOCK;
 

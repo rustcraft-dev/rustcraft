@@ -789,7 +789,7 @@ impl PowerSim {
             // a pole's lines lead to the poles at their other ends, those loaded only
             let pole = self.index.get(&pos).map(|&(_, kind)| kind) == Some(PowerKind::Pole);
             let lines = pole
-                .then(|| world.power_lines().of_pole(pos))
+                .then(|| world.power_lines().of_post(pos))
                 .into_iter()
                 .flatten()
                 .filter(|&end| node_kind(world, end) == Some(PowerKind::Pole));

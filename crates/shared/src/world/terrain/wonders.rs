@@ -13,9 +13,10 @@ use std::cell::RefCell;
 
 use bevy::math::IVec2;
 
+use super::coast::{square_hash, unit};
 use super::{
-    lerp, smoothstep, splitmix64, ClimatePoint, Fractal, Seabed, Spot, TerrainNoises, BOUNDS_SEA,
-    COAST, SEA_LEVEL,
+    lerp, smoothstep, splitmix64, ClimatePoint, Fractal, SeaRelief, Seabed, Spot, TerrainNoises,
+    BOUNDS_SEA, COAST, SEA_LEVEL,
 };
 
 /// A blue hole may sink in each square of `BLUE_HOLE_CELL` blocks, by `BLUE_HOLE_CHANCE`, at the
@@ -121,22 +122,14 @@ pub struct BarrierReef {
     pub reach: f64,
 }
 
-/// What a square holds, as kept by a thread.
-#[derive(Debug, Clone, Copy, PartialEq)]
-enum Site {
-    Hole(Option<BlueHole>),
-    Reef(Option<BarrierReef>),
-}
-
-/// How many wonders each thread keeps: one of each of the two kinds for every square of a block
-/// of 4x4 squares, so that the two wonders of a column, and those of its neighbours, never take
-/// each other's place.
-const KEPT_SITES: usize = 32;
+/// The sites of a kind of wonder a thread read last, by terrain and square: one for every square of
+/// a block of 4x4 squares, so that those of its neighbours never take a column's place.
+type KeptSites<T> = RefCell<[(u64, i32, i32, Option<T>); 16]>;
 
 thread_local! {
-    /// The wonders of the squares read last, by terrain, kind and square.
-    static SITES: RefCell<[(u64, u64, i32, i32, Option<Site>); KEPT_SITES]> =
-        const { RefCell::new([(u64::MAX, 0, 0, 0, None); KEPT_SITES]) };
+    static BLUE_HOLES: KeptSites<BlueHole> = const { RefCell::new([(u64::MAX, 0, 0, None); 16]) };
+    static BARRIER_REEFS: KeptSites<BarrierReef> =
+        const { RefCell::new([(u64::MAX, 0, 0, None); 16]) };
 }
 
 thread_local! {
@@ -152,33 +145,24 @@ fn without_holes<T>(read: impl FnOnce() -> T) -> T {
     value
 }
 
-/// 16 bits of `bits` from `shift`, in `[0, 1)`.
-fn unit(bits: u64, shift: u32) -> f64 {
-    (bits >> shift & 0xffff) as f64 / 65536.0
-}
-
 impl TerrainNoises {
-    /// The hash of the square `(cx, cz)` of the wonders of `salt`.
-    fn wonder_hash(&self, salt: u64, cx: i32, cz: i32) -> u64 {
-        splitmix64(
-            splitmix64(splitmix64(self.seed as u64 ^ salt) ^ cx as u32 as u64) ^ cz as u32 as u64,
-        )
-    }
-
-    /// The site of the wonder of `salt` in the square `(cx, cz)`, kept for the next columns, or
-    /// found by `find`.
-    fn kept_site(&self, salt: u64, cx: i32, cz: i32, find: impl FnOnce() -> Site) -> Site {
-        let kind = usize::from(salt == SALT_BLUE_HOLES);
-        let slot = kind << 4 | (cx.rem_euclid(4) as usize) << 2 | cz.rem_euclid(4) as usize;
-        let kept = SITES.with(|kept| {
-            let (number, kind, x, z, site) = kept.borrow()[slot];
-            (number == self.number && kind == salt && x == cx && z == cz)
-                .then_some(site)
-                .flatten()
+    /// The site of a wonder in the square `(cx, cz)`, kept in `kept` for the next columns, or found
+    /// by `find`.
+    fn kept_site<T: Copy>(
+        &self,
+        kept: &'static std::thread::LocalKey<KeptSites<T>>,
+        cx: i32,
+        cz: i32,
+        find: impl FnOnce() -> Option<T>,
+    ) -> Option<T> {
+        let slot = (cx.rem_euclid(4) as usize) << 2 | cz.rem_euclid(4) as usize;
+        let found = kept.with_borrow(|kept| {
+            let (number, x, z, site) = kept[slot];
+            (number == self.number && x == cx && z == cz).then_some(site)
         });
-        kept.unwrap_or_else(|| {
+        found.unwrap_or_else(|| {
             let site = find();
-            SITES.with(|kept| kept.borrow_mut()[slot] = (self.number, salt, cx, cz, Some(site)));
+            kept.with_borrow_mut(|kept| kept[slot] = (self.number, cx, cz, site));
             site
         })
     }
@@ -214,18 +198,12 @@ impl TerrainNoises {
     /// The blue hole of the square of `BLUE_HOLE_CELL` blocks `cell`, if one sinks there.
     pub fn blue_hole_of(&self, cell: IVec2) -> Option<BlueHole> {
         let (cx, cz) = (cell.x, cell.y);
-        let site = self.kept_site(SALT_BLUE_HOLES, cx, cz, || {
-            Site::Hole(self.find_blue_hole(cx, cz))
-        });
-        match site {
-            Site::Hole(hole) => hole,
-            Site::Reef(_) => None,
-        }
+        self.kept_site(&BLUE_HOLES, cx, cz, || self.find_blue_hole(cx, cz))
     }
 
     fn find_blue_hole(&self, cx: i32, cz: i32) -> Option<BlueHole> {
         self.sea.as_ref()?;
-        let hash = self.wonder_hash(SALT_BLUE_HOLES, cx, cz);
+        let hash = square_hash(self.seed, SALT_BLUE_HOLES, cx, cz);
         if unit(hash, 0) >= BLUE_HOLE_CHANCE {
             return None;
         }
@@ -269,18 +247,12 @@ impl TerrainNoises {
     /// The barrier reef of the square of `BARRIER_REEF_CELL` blocks `cell`, if one stands there.
     pub fn barrier_reef_of(&self, cell: IVec2) -> Option<BarrierReef> {
         let (cx, cz) = (cell.x, cell.y);
-        let site = self.kept_site(SALT_BARRIER_REEFS, cx, cz, || {
-            Site::Reef(self.find_barrier_reef(cx, cz))
-        });
-        match site {
-            Site::Reef(reef) => reef,
-            Site::Hole(_) => None,
-        }
+        self.kept_site(&BARRIER_REEFS, cx, cz, || self.find_barrier_reef(cx, cz))
     }
 
     fn find_barrier_reef(&self, cx: i32, cz: i32) -> Option<BarrierReef> {
         self.sea.as_ref()?;
-        let hash = self.wonder_hash(SALT_BARRIER_REEFS, cx, cz);
+        let hash = square_hash(self.seed, SALT_BARRIER_REEFS, cx, cz);
         if unit(hash, 0) >= BARRIER_REEF_CHANCE {
             return None;
         }
@@ -300,9 +272,9 @@ impl TerrainNoises {
     /// The sea floor at `floor`, of the part `seabed`, of the column `(x, z)` read at `spot`,
     /// shaped by the wonder it lies in, if any: `under` the coast in continentalness, `out`
     /// blocks from the coast, on a shelf whose edge lies at `edge` under the coast.
-    #[allow(clippy::too_many_arguments)]
     pub(super) fn sea_wonders(
         &self,
+        relief: &SeaRelief,
         (x, z): (i32, i32),
         spot: Spot,
         climate: &ClimatePoint,
@@ -310,9 +282,6 @@ impl TerrainNoises {
         floor: f64,
         seabed: Seabed,
     ) -> (f64, Seabed) {
-        let Some(noises) = self.sea.as_ref().map(|sea| &sea.wonders) else {
-            return (floor, seabed);
-        };
         // the wonders keep to the shelf of the warm seas, which the climate of a column tells
         // within a little of the climate of the place its wonder was found by
         let warm = BLUE_HOLE_WARM.min(BARRIER_REEF_WARM) - 0.08;
@@ -323,12 +292,19 @@ impl TerrainNoises {
         let mut shaped = (floor, seabed);
         let reef_cell = IVec2::new(x, z).div_euclid(IVec2::splat(BARRIER_REEF_CELL));
         if let (Some(reef), Some(out)) = (self.barrier_reef_of(reef_cell), out) {
-            shaped = barrier_reef(noises, &reef, column, spot, (under, out, edge), shaped);
+            shaped = barrier_reef(
+                &relief.wonders,
+                &reef,
+                column,
+                spot,
+                (under, out, edge),
+                shaped,
+            );
         }
         let hole_cell = IVec2::new(x, z).div_euclid(IVec2::splat(BLUE_HOLE_CELL));
         let finding = FINDING_HOLES.with(std::cell::Cell::get);
         if let Some(hole) = (!finding).then(|| self.blue_hole_of(hole_cell)).flatten() {
-            let ragged = self.sea.as_ref().map_or(0.0, |sea| sea.isles.get(spot));
+            let ragged = relief.isles.get(spot);
             shaped = blue_hole(&hole, column, ragged, shaped);
         }
         shaped

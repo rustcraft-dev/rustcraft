@@ -286,7 +286,7 @@ which the world holds as it holds the portals, whole and whatever chunks are loa
 oak one. A zipline cable used on a post keeps it (`Player::cable_from`, not saved), and used
 on a second one strings them (`players::blocks::string_cable`) when `zipline::may_link` allows it:
 both posts, 3 to `ZIPLINE_REACH` 48 blocks apart from tie to tie, not already linked, and in sight
-(`in_sight`: boxes of 0.1 along the line, every one free of a block with a hitbox but the two
+(`power::lines::clear_path`: boxes of 0.1 along the line, every one free of a block with a hitbox but the two
 posts). It takes one cable. A refusal keeps the post aimed at as the first of the next cable; the
 press is spent either way. The server saves them in `world.ron` (`WorldMeta::ziplines`, missing
 from the older worlds, which an older game leaves out: no version bump), takes away those whose

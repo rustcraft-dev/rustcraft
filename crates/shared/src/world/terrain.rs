@@ -17,7 +17,7 @@ mod coast;
 mod islands;
 mod wonders;
 
-use coast::{CoastNoises, COAST_GRID, SHELF_BLOCKS, SHORE_OUT};
+use coast::{square_hash, unit, CoastNoises, COAST_GRID, SHELF_BLOCKS, SHORE_OUT};
 #[cfg(test)]
 use islands::SEAMOUNT_CELL;
 use islands::{terrain_number, GREEN_LINE, ISLES_WAVELENGTH};
@@ -1521,7 +1521,8 @@ impl TerrainNoises {
         }
     }
 
-    fn climate(&self, x: f64, z: f64) -> ClimatePoint {
+    /// Where the climate noises are read for the place `(x, z)` of the map, moved by the warps.
+    fn warped(&self, x: f64, z: f64) -> Spot {
         let mut spot = self.spot(x, z) * self.climate_scale;
         for (warp_x, warp_z, amplitude) in &self.warps {
             let (dx, dz) = (amplitude * warp_x.get(spot), amplitude * warp_z.get(spot));
@@ -1531,16 +1532,26 @@ impl TerrainNoises {
                 Spot::Ball(at) => Spot::Ball(at + DVec3::new(dx, 0.0, dz)),
             };
         }
+        spot
+    }
+
+    /// The continentalness of the place `(x, z)` of the map, read at `spot` (`warped`).
+    fn continentalness_in(&self, spot: Spot, x: f64, z: f64) -> f64 {
         let continentalness =
             (self.continentalness.get(spot) - self.continentalness_shift).clamp(-1.0, 1.0);
         let sunk = self.land.as_ref().map_or(0.0, |land| {
             let gap = land.corner_gap(x as f32, z as f32).0;
             smoothstep(BOUNDS_SEA.1, BOUNDS_SEA.0, f64::from(gap))
         });
+        lerp(continentalness, -1.0, sunk)
+    }
+
+    fn climate(&self, x: f64, z: f64) -> ClimatePoint {
+        let spot = self.warped(x, z);
         ClimatePoint {
             temperature: self.temperature.get(spot),
             humidity: self.humidity.get(spot),
-            continentalness: lerp(continentalness, -1.0, sunk),
+            continentalness: self.continentalness_in(spot, x, z),
             erosion: self.erosion.get(spot),
             weirdness: self.weirdness.get(spot),
             depth: 0.0,
@@ -1616,10 +1627,7 @@ impl TerrainNoises {
     /// `climate`, moved on each parameter but the continentalness by a white noise of the
     /// column, up to `DITHER`.
     fn dithered(&self, x: i32, z: i32, climate: &ClimatePoint) -> ClimatePoint {
-        let hash = splitmix64(
-            splitmix64(splitmix64(self.seed as u64 ^ SALT_DITHER) ^ x as u32 as u64)
-                ^ z as u32 as u64,
-        );
+        let hash = square_hash(self.seed, SALT_DITHER, x, z);
         let jitter = |shift: u32| DITHER * ((hash >> shift & 0xffff) as f64 / 32767.5 - 1.0);
         ClimatePoint {
             temperature: climate.temperature + jitter(0),
@@ -1844,14 +1852,22 @@ impl TerrainNoises {
         }
         let rising = smoothstep(MOUNTS_FROM, MOUNTS_FROM + 0.06, under);
         if rising > 0.0 {
-            if let Some((peak, part)) = self.seamount((x, z), spot, plain, rising) {
+            if let Some((peak, part)) = self.seamount(relief, (x, z), spot, plain, rising) {
                 if peak > floor {
                     floor = peak;
                     seabed = part;
                 }
             }
         }
-        self.sea_wonders((x, z), spot, climate, (under, out, edge), floor, seabed)
+        self.sea_wonders(
+            relief,
+            (x, z),
+            spot,
+            climate,
+            (under, out, edge),
+            floor,
+            seabed,
+        )
     }
 
     /// The land `land` of the column `(x, z)`, whose base height is `base`, shaped by the
@@ -1922,11 +1938,7 @@ impl TerrainNoises {
     fn spire(&self, x: i32, z: i32, spires: &Spires) -> f64 {
         let cell = (4.0 * spires.radius).ceil() as i32;
         let (cx, cz) = (x.div_euclid(cell), z.div_euclid(cell));
-        let hash = splitmix64(
-            splitmix64(splitmix64(self.seed as u64 ^ SALT_SPIRES) ^ cx as u32 as u64)
-                ^ cz as u32 as u64,
-        );
-        let unit = |bits: u64, shift: u32| (bits >> shift & 0xffff) as f64 / 65536.0;
+        let hash = square_hash(self.seed, SALT_SPIRES, cx, cz);
         if unit(hash, 0) >= spires.chance {
             return 0.0;
         }
@@ -1971,15 +1983,6 @@ mod tests {
             ..Default::default()
         };
         TerrainNoises::with(seed, &settings, Biomes::classic())
-    }
-
-    /// The flat world of `seed` of the Atlas biomes.
-    fn atlas(seed: u32) -> TerrainNoises {
-        let settings = WorldGenSettings {
-            round: false,
-            ..Default::default()
-        };
-        TerrainNoises::with(seed, &settings, Biomes::of(settings.biomes))
     }
 
     /// The columns just within each edge of each sheet of `land` every `step` blocks, `Bounds`
@@ -2133,7 +2136,7 @@ mod tests {
 
     #[test]
     fn the_shapes_of_an_area_are_those_of_its_columns() {
-        let terrain = atlas(42);
+        let terrain = TerrainNoises::flat(42);
         // across the origin, over cells cut by the edges of the area
         let (x0, z0, width, depth) = (-7, -10, 13, 9);
         let shapes = terrain.column_shapes((x0, z0), width, depth);
@@ -2150,7 +2153,7 @@ mod tests {
     #[test]
     fn the_heights_of_an_area_are_those_of_its_columns() {
         for seed in [1, 42, 77] {
-            for terrain in [atlas(seed), TerrainNoises::new(seed)] {
+            for terrain in [TerrainNoises::flat(seed), TerrainNoises::new(seed)] {
                 let mut corners = vec![IVec2::new(-7, -10), IVec2::new(1000, -3000)];
                 if let Some(land) = terrain.land() {
                     let edges = edges(land, 2000).into_iter().map(|(edge, _)| edge - 8);
@@ -2170,7 +2173,7 @@ mod tests {
 
     #[test]
     fn the_climate_of_a_corner_is_its_own_and_moves_smoothly_between() {
-        let terrain = atlas(42);
+        let terrain = TerrainNoises::flat(42);
         let cell = CLIMATE_CELL as f64;
         assert_eq!(terrain.climate_at(-8, 12), terrain.climate(-8.0, 12.0));
         assert_eq!(terrain.climate_at(-8, 12), terrain.corner_climate(-2, 3));
@@ -2187,25 +2190,16 @@ mod tests {
 
     #[test]
     fn the_shape_of_a_column_depends_only_on_the_seed_and_the_coordinates() {
-        let first = atlas(42);
-        let second = atlas(42);
+        let first = TerrainNoises::flat(42);
+        let second = TerrainNoises::flat(42);
         for (x, z) in [(0, 0), (37, -91), (-1500, -1056), (1_000_000, -1_000_000)] {
             assert_eq!(first.column_shape(x, z), second.column_shape(x, z));
         }
     }
 
     #[test]
-    fn another_seed_gives_another_shape() {
-        let first = atlas(42);
-        let second = atlas(43);
-        let differs =
-            (0..64).any(|x| first.column_shape(x * 16, 0) != second.column_shape(x * 16, 0));
-        assert!(differs);
-    }
-
-    #[test]
     fn every_climate_parameter_is_spread_evenly() {
-        let terrain = atlas(42);
+        let terrain = TerrainNoises::flat(42);
         let mut counts = [[0usize; 4]; 5];
         let mut samples = 0;
         for z in (-20_000..20_000).step_by(397) {
@@ -2271,7 +2265,7 @@ mod tests {
 
     #[test]
     fn a_biome_spans_several_hundred_blocks() {
-        let width = biome_width(&atlas(42), 12_000, 1500, true);
+        let width = biome_width(&TerrainNoises::flat(42), 12_000, 1500, true);
         assert!((350.0..900.0).contains(&width), "{width:.0} blocks");
     }
 
@@ -2295,7 +2289,7 @@ mod tests {
     fn the_borders_of_the_biomes_are_ragged() {
         // Along each border met on lines across the world, the length of the border within a
         // window of 64 blocks, against the side of the window: a straight one is 1
-        let terrain = atlas(42);
+        let terrain = TerrainNoises::flat(42);
         let biome = |x, z| terrain.column_shape(x, z).biome;
         let (mut length, mut windows) = (0, 0);
         for z0 in (-6000..6000).step_by(1000) {
@@ -2328,7 +2322,7 @@ mod tests {
     #[test]
     fn the_ground_never_steps_at_the_border_of_two_biomes() {
         // only the mountains may be steeper
-        let terrain = atlas(42);
+        let terrain = TerrainNoises::flat(42);
         for z in (-1024..1024).step_by(64) {
             let heights: Vec<i32> = (-1024..1024)
                 .map(|x| terrain.column_shape(x, z).height)
@@ -2347,7 +2341,7 @@ mod tests {
 
     #[test]
     fn mountains_rise_far_above_the_plains_and_are_named_by_their_altitude() {
-        let terrain = atlas(42);
+        let terrain = TerrainNoises::flat(42);
         let biomes = terrain.biomes().clone();
         let mut highest = i32::MIN;
         for z in (-2048..2048).step_by(8) {
@@ -2382,7 +2376,7 @@ mod tests {
         let plain = PLAIN_FLOOR - PLAIN_ROLL - BED_ROUGHNESS;
         assert!(LOWEST_SEA_FLOOR as f64 <= plain.min(TRENCH_FLOOR - BED_ROUGHNESS));
         const { assert!(LOWEST_SEA_FLOOR <= LOWEST_SURFACE) };
-        for terrain in [classic(42), atlas(42)] {
+        for terrain in [classic(42), TerrainNoises::flat(42)] {
             let (mut lowest, mut highest) = (i32::MAX, i32::MIN);
             for z in (-4096..4096).step_by(8) {
                 for x in (-4096..4096).step_by(8) {
@@ -2425,7 +2419,7 @@ mod tests {
     #[test]
     fn the_seas_of_the_atlas_are_far_deeper_than_the_classic_ones() {
         let classic = sea_columns(&classic(42), 64, 16_384);
-        let atlas = sea_columns(&atlas(42), 64, 16_384);
+        let atlas = sea_columns(&TerrainNoises::flat(42), 64, 16_384);
         assert!(classic.iter().all(|shape| shape.seabed.is_none()));
         assert!(atlas.iter().all(|shape| shape.seabed.is_some()));
         let deepest_classic = classic.iter().map(|shape| shape.height).min().unwrap();
@@ -2443,7 +2437,7 @@ mod tests {
     /// trench over it.
     #[test]
     fn the_sea_deepens_from_the_shelf_down_the_slope_to_the_plain_and_its_trenches() {
-        let atlas = sea_columns(&atlas(42), 32, 16_384);
+        let atlas = sea_columns(&TerrainNoises::flat(42), 32, 16_384);
         let depths = |part: Seabed| -> Vec<i32> {
             atlas
                 .iter()
@@ -2469,7 +2463,7 @@ mod tests {
     /// them doing so.
     #[test]
     fn some_seamounts_break_the_surface_and_others_stay_under_it() {
-        let terrain = atlas(42);
+        let terrain = TerrainNoises::flat(42);
         let (mut islands, mut sunk) = (0, 0);
         for cz in -24..24 {
             for cx in -24..24 {
@@ -2512,7 +2506,7 @@ mod tests {
     /// never doing it.
     #[test]
     fn most_coasts_keep_a_shelf_and_only_the_cliffs_drop_deep() {
-        let terrain = atlas(42);
+        let terrain = TerrainNoises::flat(42);
         let shelf_floor = SEA_LEVEL as f64 - SHELF_DEPTH - BED_ROUGHNESS;
         let (mut shelves, mut drops, mut cliffs, mut deep_cliffs) = (0, 0, 0, 0);
         for z in (-8192..8192).step_by(24) {
@@ -2574,7 +2568,7 @@ mod tests {
     /// its columns, which the coasts measure on a grid of their own.
     #[test]
     fn the_cliffs_have_stacks_and_hollows_open_at_the_waterline_under_rock() {
-        let terrain = atlas(42);
+        let terrain = TerrainNoises::flat(42);
         let mut tops = Vec::new();
         for z in (-8192..8192).step_by(32) {
             for x in (-8192..8192).step_by(32) {
@@ -2649,7 +2643,7 @@ mod tests {
     #[test]
     fn every_kind_of_seamount_rises_with_its_shape() {
         use islands::Kind;
-        let terrain = atlas(42);
+        let terrain = TerrainNoises::flat(42);
         let mut seen = Vec::new();
         for cz in -40..40 {
             for cx in -40..40 {
@@ -2744,7 +2738,7 @@ mod tests {
     #[test]
     fn an_island_stands_in_every_three_kilometres_of_open_sea_or_so() {
         const SQUARE: f64 = 3072.0;
-        let terrain = atlas(42);
+        let terrain = TerrainNoises::flat(42);
         let (side, step) = (40 * SEAMOUNT_CELL, 32_i32);
         let open = |x: i32, z: i32| terrain.climate_at(x, z).continentalness < COAST - SHORE_OUT;
         let mut area = 0.0;
@@ -2844,7 +2838,7 @@ mod tests {
     /// Within a day's walk of the origin: `/locate` would look no farther.
     #[test]
     fn every_atlas_biome_is_somewhere_near() {
-        let terrain = atlas(42);
+        let terrain = TerrainNoises::flat(42);
         let mut seen = vec![false; terrain.biomes().defs().len()];
         for z in (-6000..6000).step_by(32) {
             for x in (-6000..6000).step_by(32) {
@@ -2860,7 +2854,7 @@ mod tests {
     /// water, so that a reef of the shallows covers the abyssal plain, or the other way round.
     #[test]
     fn the_biomes_of_the_seas_of_the_atlas_follow_the_depth_of_their_water() {
-        let terrain = atlas(42);
+        let terrain = TerrainNoises::flat(42);
         let mut waters: HashMap<BiomeId, (i32, i32)> = HashMap::new();
         for z in (-6000..6000).step_by(48) {
             for x in (-6000..6000).step_by(48) {
@@ -2885,7 +2879,7 @@ mod tests {
 
     #[test]
     fn a_biome_deepens_from_its_border_to_its_heart() {
-        let terrain = atlas(42);
+        let terrain = TerrainNoises::flat(42);
         let (mut borders, mut deepest) = (0, 0.0f32);
         for z in (-4096..4096).step_by(256) {
             let shapes: Vec<ColumnShape> =
@@ -3004,8 +2998,8 @@ mod tests {
     #[test]
     fn neighbouring_seeds_give_unrelated_worlds() {
         // the noises of seed n + 1 must not be those of seed n with another salt or octave
-        let first = atlas(42);
-        let second = atlas(43);
+        let first = TerrainNoises::flat(42);
+        let second = TerrainNoises::flat(43);
         let same = (0..1000)
             .filter(|i| {
                 let (x, z) = (i * 37 % 2000, i * 91 % 2000);
@@ -3522,7 +3516,7 @@ mod tests {
     /// does not show, without its rim of coral near the surface, or its shaft a slope.
     #[test]
     fn a_blue_hole_drops_from_a_rim_of_coral_in_the_shallows_into_deep_water() {
-        let terrain = atlas(42);
+        let terrain = TerrainNoises::flat(42);
         let mut found = 0;
         for cell in squares(12) {
             let Some(hole) = terrain.blue_hole_of(cell) else {
@@ -3578,7 +3572,7 @@ mod tests {
     /// most must be whole.
     #[test]
     fn a_barrier_reef_runs_near_the_surface_for_hundreds_of_blocks_before_a_lagoon() {
-        let terrain = atlas(42);
+        let terrain = TerrainNoises::flat(42);
         let (mut found, mut whole) = (0, 0);
         for cell in squares(8) {
             let Some(reef) = terrain.barrier_reef_of(cell) else {

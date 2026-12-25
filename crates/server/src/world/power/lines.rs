@@ -30,7 +30,7 @@ pub fn cut_power_lines(chunks: &mut ChunkMap, changed: &[IVec3]) -> Vec<(PowerLi
     let mut gone: Vec<IVec3> = changed
         .iter()
         .copied()
-        .filter(|cell| chunks.power_lines().of_pole(*cell).next().is_some())
+        .filter(|cell| chunks.power_lines().of_post(*cell).next().is_some())
         .filter(|cell| {
             chunks.is_chunk_loaded(global_block_to_chunk_pos(cell))
                 && chunks.get_block(*cell).map(|b| b.id) != Some(BlockId::PowerPole)
@@ -42,7 +42,7 @@ pub fn cut_power_lines(chunks: &mut ChunkMap, changed: &[IVec3]) -> Vec<(PowerLi
         cut.extend(
             chunks
                 .power_lines_mut()
-                .remove_pole(pole)
+                .remove_post(pole)
                 .into_iter()
                 .map(|line| (line, pole)),
         );
@@ -106,6 +106,7 @@ pub fn broadcast_power_lines_system(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use shared::world::power::lines::Strung;
     use shared::world::{BlockData, BlockDirection};
 
     #[test]
@@ -142,7 +143,7 @@ mod tests {
         assert_eq!(cut.len(), 2);
         assert!(cut
             .iter()
-            .all(|(line, pole)| *pole == b && line.has_pole(b)));
+            .all(|(line, pole)| *pole == b && line.has_post(b)));
         let left: Vec<PowerLine> = chunks.power_lines().iter().copied().collect();
         assert_eq!(left, vec![PowerLine::new(a, c)]);
         let mut items = DroppedItems::default();
