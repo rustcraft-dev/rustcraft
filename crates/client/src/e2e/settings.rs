@@ -1417,10 +1417,13 @@ fn ctrl_f_searches_the_actions_by_name_or_key_and_escape_clears_then_leaves() {
 fn ctrl_f_comes_back_to_the_controls_and_the_search_outlives_the_tab() {
     let mut h = controls();
     // the search finds the actions of the Debug heading
-    let debug = GameAction::LISTED
+    let actions: Vec<_> = GameAction::LISTED
         .iter()
         .filter(|action| action.category() == ActionCategory::Debug)
-        .count();
+        .collect();
+    let debug = actions.len();
+    let first = actions[0].name();
+    let first_slot = format!("{first}, primary key");
     h.ctrl_f();
     h.type_text("debug");
     h.wait_for(&L::text(&matches(debug)), SCREEN);
@@ -1435,10 +1438,7 @@ fn ctrl_f_comes_back_to_the_controls_and_the_search_outlives_the_tab() {
     assert!(!h.is_visible(&L::text("Jump")));
     // Up from the first row goes back to the field
     h.press(KeyCode::ArrowDown);
-    assert_eq!(
-        h.focus_label().as_deref(),
-        Some("Debug overlay, primary key")
-    );
+    assert_eq!(h.focus_label().as_deref(), Some(first_slot.as_str()));
     h.press(KeyCode::ArrowUp);
     assert_eq!(
         h.focus_label().as_deref(),
@@ -1449,11 +1449,8 @@ fn ctrl_f_comes_back_to_the_controls_and_the_search_outlives_the_tab() {
     h.press(KeyCode::Enter);
     h.wait_for(&L::lang(PRESS_A_KEY), SCREEN);
     h.ctrl_f();
-    h.wait_for(&L::text("F").within(L::row("Debug overlay")), SCREEN);
-    assert_eq!(
-        h.focus_label().as_deref(),
-        Some("Debug overlay, primary key")
-    );
+    h.wait_for(&L::text("F").within(L::row(first)), SCREEN);
+    assert_eq!(h.focus_label().as_deref(), Some(first_slot.as_str()));
 }
 
 /// The fill of the thumb of the controls' scrollbar.
