@@ -6,7 +6,7 @@ use bevy::{
     prelude::*,
     window::{MonitorSelection, PrimaryWindow, WindowMode},
 };
-use ron::{from_str, ser::PrettyConfig};
+use ron::from_str;
 use serde::{Deserialize, Serialize};
 use shared::GameFolderPaths;
 
@@ -151,17 +151,7 @@ pub fn load_view_settings(paths: &GameFolderPaths) -> ViewSettings {
 /// Writes the settings to `view.ron` in the game folder.
 pub fn write_view_settings(settings: &ViewSettings, paths: &GameFolderPaths) {
     let path = paths.game_folder_path.join(VIEW_SETTINGS_PATH);
-    let serialized = match ron::ser::to_string_pretty(settings, PrettyConfig::new()) {
-        Ok(serialized) => serialized,
-        Err(e) => {
-            error!("Failed to serialize the view settings: {e}");
-            return;
-        }
-    };
-    match crate::storage::write(&path, serialized) {
-        Ok(()) => info!("View settings saved to {path:?}"),
-        Err(e) => error!("Failed to save the view settings to {path:?}: {e}"),
-    }
+    crate::storage::save_ron(&path, settings, "view settings");
 }
 
 /// The fullscreen key (F11 at first) fills the screen or leaves it, in game as in the menus, and

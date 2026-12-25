@@ -13,7 +13,7 @@ use crate::{
 };
 use bevy::prelude::*;
 use bevy_renet::RenetClient;
-use ron::{from_str, ser::PrettyConfig};
+use ron::from_str;
 use serde::{Deserialize, Serialize};
 use shared::{messages::ClientToServerMessage, GameFolderPaths, MIN_RENDER_DISTANCE};
 
@@ -265,17 +265,7 @@ pub fn write_video_settings(
         render_scale: graphics.render_scale,
         target_fps: graphics.target_fps,
     };
-    let serialized = match ron::ser::to_string_pretty(&settings, PrettyConfig::new()) {
-        Ok(serialized) => serialized,
-        Err(e) => {
-            error!("Failed to serialize the video settings: {e}");
-            return;
-        }
-    };
-    match crate::storage::write(&path, serialized) {
-        Ok(()) => info!("Video settings saved to {path:?}"),
-        Err(e) => error!("Failed to save the video settings to {path:?}: {e}"),
-    }
+    crate::storage::save_ron(&path, &settings, "video settings");
 }
 
 /// The keys that lower and raise the render distance the player chose (`VideoCeiling`), which is

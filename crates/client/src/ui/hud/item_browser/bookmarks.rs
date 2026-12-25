@@ -6,7 +6,6 @@ use crate::i18n::trf;
 use std::collections::BTreeMap;
 
 use bevy::prelude::*;
-use ron::ser::PrettyConfig;
 use serde::{Deserialize, Serialize};
 use shared::world::ItemId;
 use shared::GameFolderPaths;
@@ -88,16 +87,7 @@ pub fn write_bookmarks(paths: &GameFolderPaths, key: &BookmarkKey, items: &[Item
         lists.insert(name.to_string(), items.to_vec());
     }
     let path = paths.game_folder_path.join(ITEM_BROWSER_PATH);
-    let serialized = match ron::ser::to_string_pretty(&file, PrettyConfig::new()) {
-        Ok(serialized) => serialized,
-        Err(e) => {
-            error!("Failed to serialize the bookmarks: {e}");
-            return;
-        }
-    };
-    if let Err(e) = crate::storage::write(&path, serialized) {
-        error!("Failed to save the bookmarks to {path:?}: {e}");
-    }
+    crate::storage::save_ron(&path, &file, "bookmarks");
 }
 
 /// The bookmarks of the world being played, and its key, `None` outside a session.

@@ -15,10 +15,26 @@
 use std::io;
 use std::path::Path;
 
+use bevy::log::{error, info};
+use ron::ser::PrettyConfig;
+use serde::Serialize;
+
 #[cfg(not(target_arch = "wasm32"))]
 pub use desktop::*;
 #[cfg(target_arch = "wasm32")]
 pub use web::*;
+
+/// Writes `value`, called `what` in the log, as RON to the file at `path`.
+pub fn save_ron(path: &Path, value: &impl Serialize, what: &str) {
+    let serialized = match ron::ser::to_string_pretty(value, PrettyConfig::new()) {
+        Ok(serialized) => serialized,
+        Err(e) => return error!("Failed to serialize the {what}: {e}"),
+    };
+    match write(path, serialized) {
+        Ok(()) => info!("Saved the {what} to {path:?}"),
+        Err(e) => error!("Failed to save the {what} to {path:?}: {e}"),
+    }
+}
 
 /// The files of the game folder.
 #[cfg(not(target_arch = "wasm32"))]

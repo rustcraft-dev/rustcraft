@@ -1,7 +1,6 @@
 //! The volumes the player chose (`rc_audio::settings`), saved in `audio.ron` in the game folder.
 
-use bevy::prelude::*;
-use ron::{from_str, ser::PrettyConfig};
+use ron::from_str;
 use shared::GameFolderPaths;
 
 pub use rc_audio::settings::{AudioSettings, Channel};
@@ -20,23 +19,14 @@ pub fn load_audio_settings(paths: &GameFolderPaths) -> AudioSettings {
 /// Writes the settings to `audio.ron` in the game folder.
 pub fn write_audio_settings(settings: &AudioSettings, paths: &GameFolderPaths) {
     let path = paths.game_folder_path.join(AUDIO_SETTINGS_PATH);
-    let serialized = match ron::ser::to_string_pretty(settings, PrettyConfig::new()) {
-        Ok(serialized) => serialized,
-        Err(e) => {
-            error!("Failed to serialize the audio settings: {e}");
-            return;
-        }
-    };
-    match crate::storage::write(&path, serialized) {
-        Ok(()) => info!("Audio settings saved to {path:?}"),
-        Err(e) => error!("Failed to save the audio settings to {path:?}: {e}"),
-    }
+    crate::storage::save_ron(&path, settings, "audio settings");
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::storage::temp_paths;
+    use bevy::prelude::*;
     use rc_audio::settings::{Channel, DEFAULT_MUSIC_VOLUME};
     use std::fs;
 

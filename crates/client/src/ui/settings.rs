@@ -1,7 +1,7 @@
 //! The interface settings the player chose, saved in `interface.ron` in the game folder.
 
 use bevy::prelude::*;
-use ron::{from_str, ser::PrettyConfig};
+use ron::from_str;
 use serde::{Deserialize, Serialize};
 use shared::GameFolderPaths;
 
@@ -511,17 +511,7 @@ pub fn load_interface_settings(paths: &GameFolderPaths) -> InterfaceSettings {
 /// Writes the settings to `interface.ron` in the game folder.
 pub fn write_interface_settings(settings: &InterfaceSettings, paths: &GameFolderPaths) {
     let path = paths.game_folder_path.join(INTERFACE_SETTINGS_PATH);
-    let serialized = match ron::ser::to_string_pretty(settings, PrettyConfig::new()) {
-        Ok(serialized) => serialized,
-        Err(e) => {
-            error!("Failed to serialize the interface settings: {e}");
-            return;
-        }
-    };
-    match crate::storage::write(&path, serialized) {
-        Ok(()) => info!("Interface settings saved to {path:?}"),
-        Err(e) => error!("Failed to save the interface settings to {path:?}: {e}"),
-    }
+    crate::storage::save_ron(&path, settings, "interface settings");
 }
 
 #[cfg(test)]
