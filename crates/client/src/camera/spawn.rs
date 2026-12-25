@@ -1,6 +1,7 @@
 use bevy::{camera::visibility::RenderLayers, prelude::*};
 use bevy_inspector_egui::bevy_egui::PrimaryEguiContext;
 use shared::gravity::Gravity;
+use shared::players::movement::Look;
 
 use super::{
     apply_fullscreen_system, camera_control_system, draw_the_eye_through_portals,
@@ -59,10 +60,11 @@ impl Default for CameraController {
 
 impl From<Quat> for CameraController {
     fn from(quat: Quat) -> Self {
+        let look = Look::upright(quat, false);
         Self {
             distance: DEFAULT_DISTANCE,
-            angle_x: quat.to_euler(EulerRot::XYZ).0,
-            angle_y: quat.to_euler(EulerRot::XYZ).1,
+            angle_x: look.yaw,
+            angle_y: look.pitch,
             gravity: Gravity::Down,
         }
     }
@@ -327,5 +329,24 @@ mod tests {
         go_to(&mut app, GameState::Game);
         go_to(&mut app, GameState::Menu);
         assert_eq!(cameras(&mut app), 0);
+    }
+
+    #[test]
+    fn a_player_who_comes_back_looks_where_it_looked() {
+        for yaw in [-170.0f32, -90.0, 0.0, 60.0, 120.0] {
+            for pitch in [-80.0f32, -20.0, 0.0, 45.0, 80.0] {
+                let look = Look {
+                    yaw: yaw.to_radians(),
+                    pitch: pitch.to_radians(),
+                };
+                let controller = CameraController::from(look.rotation());
+                let back = Look {
+                    yaw: controller.angle_x,
+                    pitch: controller.angle_y,
+                };
+                let turned = look.rotation().angle_between(back.rotation());
+                assert!(turned < 1e-2, "{yaw} {pitch}: {turned} rad away");
+            }
+        }
     }
 }
