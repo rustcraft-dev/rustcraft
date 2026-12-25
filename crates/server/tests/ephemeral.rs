@@ -1,27 +1,15 @@
 //! A server of the official network (`--ephemeral --world-type void`): it writes nothing but its
 //! journal, and a player joins it with nothing, however often it comes back.
 
-use bevy_renet::netcode::{ClientAuthentication, NetcodeClientTransport};
-use bevy_renet::RenetClient;
-use shared::messages::{
-    AuthRegisterRequest, ChatMessageRequest, ClientToServerMessage, ServerToClientMessage,
-};
 use shared::players::Inventory;
 use shared::world::{WorldGenSettings, WorldPreset};
-use shared::{
-    game_message_to_payload, get_shared_renet_config, payload_to_game_message,
-    ChannelResolvableExt, GameFolderPaths, GameServerConfig, ModSource, NewWorldSettings,
-    ServerAuth, PROTOCOL_HASH,
-};
-use std::net::{IpAddr, Ipv4Addr, SocketAddr, UdpSocket};
+use shared::{GameFolderPaths, GameServerConfig, ModSource, NewWorldSettings, ServerAuth};
+use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::path::{Path, PathBuf};
 use std::thread;
-use std::time::{Duration, Instant, SystemTime};
+use std::time::{Duration, Instant};
 
-/// What a wait gives up after: a hang, never a loaded machine, is that slow
-/// (`docs/how-to/run-the-tests.md`, "A loaded machine").
-const WAIT_TIMEOUT: Duration = Duration::from_secs(60);
-const PUMP_INTERVAL: Duration = Duration::from_millis(5);
+use crate::pack_harness::{TestClient, WAIT_TIMEOUT};
 
 /// Every file and folder under `dir`, sorted, but for the journals, which an ephemeral server keeps
 /// (`docs/rfcs/reruns.md`, D1).
@@ -88,149 +76,10 @@ fn start_server(ops: &str) -> (tempfile::TempDir, SocketAddr) {
     (tmp, addr)
 }
 
-struct TestClient {
-    client: RenetClient,
-    transport: NetcodeClientTransport,
-    inbox: Vec<ServerToClientMessage>,
-    players: server::testing::PlayerViews,
-    last_pump: Instant,
-}
-
 impl TestClient {
-    fn connect(server_addr: SocketAddr, client_id: u64) -> Self {
-        let authentication = ClientAuthentication::Unsecure {
-            server_addr,
-            client_id,
-            user_data: None,
-            protocol_id: PROTOCOL_HASH,
-        };
-        let socket = UdpSocket::bind("127.0.0.1:0").unwrap();
-        let now = SystemTime::now()
-            .duration_since(SystemTime::UNIX_EPOCH)
-            .unwrap();
-        Self {
-            client: RenetClient::new(get_shared_renet_config()),
-            transport: NetcodeClientTransport::new(now, authentication, socket).unwrap(),
-            inbox: Vec::new(),
-            players: server::testing::PlayerViews::new(client_id),
-            last_pump: Instant::now(),
-        }
-    }
-
-    fn pump(&mut self) {
-        let dt = self.last_pump.elapsed();
-        self.last_pump = Instant::now();
-        self.client.update(dt);
-        if self.transport.update(dt, &mut self.client).is_ok() {
-            for channel in server::testing::STC_READ_ORDER {
-                while let Some(payload) = self.client.receive_message(channel) {
-                    let message = payload_to_game_message(&payload).unwrap();
-                    self.players.read(&message);
-                    self.inbox.push(message);
-                }
-            }
-            let _ = self.transport.send_packets(&mut self.client);
-        }
-        thread::sleep(PUMP_INTERVAL);
-    }
-
-    fn send(&mut self, message: ClientToServerMessage) {
-        let channel = message.get_channel_id();
-        self.client
-            .send_message(channel, game_message_to_payload(message));
-    }
-
-    /// Pumps until a view of a player accepted by `pick` is told (`PlayerViews`), takes it from
-    /// the queue and returns what `pick` extracted. Fails the test after `WAIT_TIMEOUT`.
-    fn wait_for_player<T>(
-        &mut self,
-        what: &str,
-        mut pick: impl FnMut(&server::testing::PlayerView) -> Option<T>,
-    ) -> T {
-        let start = Instant::now();
-        loop {
-            if let Some(found) = self.players.take(&mut pick) {
-                return found;
-            }
-            assert!(
-                start.elapsed() < WAIT_TIMEOUT,
-                "timed out waiting for {what}"
-            );
-            self.pump();
-        }
-    }
-
-    fn wait_for<T>(
-        &mut self,
-        what: &str,
-        mut pick: impl FnMut(&ServerToClientMessage) -> Option<T>,
-    ) -> T {
-        let start = Instant::now();
-        loop {
-            if let Some(index) = self.inbox.iter().position(|m| pick(m).is_some()) {
-                let message = self.inbox.remove(index);
-                return pick(&message).unwrap();
-            }
-            assert!(
-                start.elapsed() < WAIT_TIMEOUT,
-                "timed out after {WAIT_TIMEOUT:?} waiting for {what}"
-            );
-            self.pump();
-        }
-    }
-
-    /// Connects and authenticates as `username`, and returns the inventory the server first
-    /// tells it of.
-    fn join(&mut self, username: &str) -> Inventory {
-        let start = Instant::now();
-        while !self.client.is_connected() {
-            assert!(start.elapsed() < WAIT_TIMEOUT, "never connected");
-            self.pump();
-        }
-        self.send(
-            AuthRegisterRequest {
-                username: username.to_string(),
-                render_distance: 2,
-                skin: Default::default(),
-                proof: None,
-                chunk_cache: false,
-            }
-            .into(),
-        );
-        self.wait_for("AuthRegisterResponse", |m| match m {
-            ServerToClientMessage::AuthRegisterResponse(r) => Some(r.username.clone()),
-            _ => None,
-        });
-        self.next_inventory()
-    }
-
     /// The next inventory of its player the server tells it of.
     fn next_inventory(&mut self) -> Inventory {
         self.wait_for_player("the inventory", |update| update.inventory.clone())
-    }
-
-    fn say(&mut self, content: &str) {
-        self.send(ClientToServerMessage::ChatMessage(ChatMessageRequest {
-            content: content.to_string(),
-        }));
-    }
-
-    fn answer(&mut self, starting: &str) -> String {
-        self.wait_for(starting, |m| match m {
-            ServerToClientMessage::ChatMessage(chat) if chat.content.starts_with(starting) => {
-                Some(chat.content.clone())
-            }
-            _ => None,
-        })
-    }
-
-    fn leave(mut self) {
-        self.send(ClientToServerMessage::Exit);
-        for _ in 0..5 {
-            self.pump();
-        }
-        self.client.disconnect();
-        let _ = self.transport.send_packets(&mut self.client);
     }
 }
 
@@ -240,24 +89,24 @@ fn an_ephemeral_server_writes_nothing_and_a_player_comes_back_with_nothing() {
     let before = files_under(game_folder.path());
     assert_eq!(before, [game_folder.path().join(server::OPS_FILE)]);
 
-    let mut alice = TestClient::connect(address, 1);
-    assert!(alice.join("Alice").inner.is_empty());
-    alice.say("/give dirt 5");
+    let mut alice = TestClient::enter(address, "Alice", 1, false);
+    assert!(alice.next_inventory().inner.is_empty());
+    alice.chat("/give dirt 5");
     alice.answer("Gave");
     let start = Instant::now();
     while alice.next_inventory().inner.is_empty() {
         assert!(start.elapsed() < WAIT_TIMEOUT, "the dirt never came");
     }
     // a whole world of rules for the network, and the mode of its maps
-    alice.say("/gamerule hunger false");
+    alice.chat("/gamerule hunger false");
     assert_eq!(alice.answer("hunger"), "hunger set to false");
-    alice.say("/gamemode adventure");
+    alice.chat("/gamemode adventure");
     assert_eq!(alice.answer("Game mode"), "Game mode set to adventure");
     // leaving saves the world and the player, which an ephemeral server drops
     alice.leave();
 
-    let mut alice = TestClient::connect(address, 1);
-    let inventory = alice.join("Alice");
+    let mut alice = TestClient::enter(address, "Alice", 1, false);
+    let inventory = alice.next_inventory();
     assert!(
         inventory.inner.is_empty(),
         "the player came back with {:?}",

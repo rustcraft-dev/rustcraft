@@ -162,6 +162,20 @@ impl TestClient {
         username: &str,
         client_id: u64,
     ) -> (Self, Content) {
+        let mut client = Self::enter(server_addr, username, client_id, false);
+        // joined once sent the content
+        let content = client.wait_for_content();
+        (client, content)
+    }
+
+    /// Connects as the client and the player `client_id`, and asks to join as `username`, saying
+    /// whether it keeps chunks (`chunk_cache`).
+    pub fn enter(
+        server_addr: std::net::SocketAddr,
+        username: &str,
+        client_id: u64,
+        chunk_cache: bool,
+    ) -> Self {
         let mut client = Self::connect(server_addr, client_id);
         client.wait_connected();
         client.send(ClientToServerMessage::AuthRegisterRequest(
@@ -170,12 +184,10 @@ impl TestClient {
                 render_distance: 2,
                 skin: Default::default(),
                 proof: None,
-                chunk_cache: false,
+                chunk_cache,
             },
         ));
-        // joined once sent the content
-        let content = client.wait_for_content();
-        (client, content)
+        client
     }
 
     pub fn connect(server_addr: std::net::SocketAddr, client_id: u64) -> Self {
@@ -452,6 +464,16 @@ impl TestClient {
                 "the player never stood on the ground"
             );
         }
+    }
+
+    /// Leaves a dedicated server, as the game's client does.
+    pub fn leave(mut self) {
+        self.send(ClientToServerMessage::Exit);
+        for _ in 0..5 {
+            self.pump();
+        }
+        self.client.disconnect();
+        let _ = self.transport.send_packets(&mut self.client);
     }
 
     /// Leaves, which stops the solo server.

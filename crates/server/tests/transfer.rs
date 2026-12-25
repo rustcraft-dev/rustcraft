@@ -2,23 +2,11 @@
 //! servers, a client of the first one told by `/transfer` to go to the second one, which it
 //! joins and plays on, as the game's client does in a session of the official network.
 
-use bevy_renet::netcode::{ClientAuthentication, NetcodeClientTransport};
-use bevy_renet::RenetClient;
-use shared::messages::{
-    AuthRegisterRequest, ChatMessageRequest, ClientToServerMessage, ServerToClientMessage,
-};
-use shared::{
-    game_message_to_payload, get_shared_renet_config, payload_to_game_message,
-    ChannelResolvableExt, GameFolderPaths, PROTOCOL_HASH,
-};
-use std::net::{IpAddr, Ipv4Addr, SocketAddr, UdpSocket};
-use std::thread;
-use std::time::{Duration, Instant, SystemTime};
+use shared::messages::ServerToClientMessage;
+use std::net::SocketAddr;
 
-/// What a wait gives up after: a hang, never a loaded machine, is that slow
-/// (`docs/how-to/run-the-tests.md`, "A loaded machine").
-const WAIT_TIMEOUT: Duration = Duration::from_secs(60);
-const PUMP_INTERVAL: Duration = Duration::from_millis(5);
+use crate::pack_harness::{paths_in, serve, TestClient};
+
 /// A seed whose terrain is bare and level around the spawn column.
 const FLAT_SPAWN_SEED: u32 = 147;
 
@@ -36,137 +24,20 @@ fn start_server(world_name: &str, ops: &str) -> (tempfile::TempDir, SocketAddr) 
         ),
     )
     .unwrap();
-    let paths = GameFolderPaths {
-        game_folder_path: tmp.path().to_path_buf(),
-        assets_folder_path: tmp.path().join("assets"),
-    };
-    let socket =
-        server::acquire_local_ephemeral_udp_socket(IpAddr::V4(Ipv4Addr::LOCALHOST)).unwrap();
-    let addr = socket.local_addr().unwrap();
     let config = server::testing::config(world_name, false);
-    thread::spawn(move || server::init(socket, config, paths).unwrap());
+    let (addr, _) = serve(&paths_in(tmp.path()), config);
     (tmp, addr)
 }
 
-struct TestClient {
-    client: RenetClient,
-    transport: NetcodeClientTransport,
-    inbox: Vec<ServerToClientMessage>,
-    last_pump: Instant,
-}
-
-impl TestClient {
-    fn connect(server_addr: SocketAddr, client_id: u64) -> Self {
-        let authentication = ClientAuthentication::Unsecure {
-            server_addr,
-            client_id,
-            user_data: None,
-            protocol_id: PROTOCOL_HASH,
-        };
-        let socket = UdpSocket::bind("127.0.0.1:0").unwrap();
-        let now = SystemTime::now()
-            .duration_since(SystemTime::UNIX_EPOCH)
-            .unwrap();
-        Self {
-            client: RenetClient::new(get_shared_renet_config()),
-            transport: NetcodeClientTransport::new(now, authentication, socket).unwrap(),
-            inbox: Vec::new(),
-            last_pump: Instant::now(),
-        }
-    }
-
-    fn pump(&mut self) {
-        let dt = self.last_pump.elapsed();
-        self.last_pump = Instant::now();
-        self.client.update(dt);
-        if self.transport.update(dt, &mut self.client).is_ok() {
-            for channel in server::testing::STC_READ_ORDER {
-                while let Some(payload) = self.client.receive_message(channel) {
-                    self.inbox.push(payload_to_game_message(&payload).unwrap());
-                }
-            }
-            let _ = self.transport.send_packets(&mut self.client);
-        }
-        thread::sleep(PUMP_INTERVAL);
-    }
-
-    fn send(&mut self, message: ClientToServerMessage) {
-        let channel = message.get_channel_id();
-        self.client
-            .send_message(channel, game_message_to_payload(message));
-    }
-
-    fn wait_for<T>(
-        &mut self,
-        what: &str,
-        mut pick: impl FnMut(&ServerToClientMessage) -> Option<T>,
-    ) -> T {
-        let start = Instant::now();
-        loop {
-            if let Some(index) = self.inbox.iter().position(|m| pick(m).is_some()) {
-                let message = self.inbox.remove(index);
-                return pick(&message).unwrap();
-            }
-            assert!(
-                start.elapsed() < WAIT_TIMEOUT,
-                "timed out after {WAIT_TIMEOUT:?} waiting for {what}"
-            );
-            self.pump();
-        }
-    }
-
-    /// Connects, authenticates as `username` and waits for the chunks: the player is in the
-    /// game, as the game's client enters it once the chunks around the spawn are in.
-    fn join(&mut self, username: &str) {
-        let start = Instant::now();
-        while !self.client.is_connected() {
-            assert!(start.elapsed() < WAIT_TIMEOUT, "never connected");
-            self.pump();
-        }
-        self.send(
-            AuthRegisterRequest {
-                username: username.to_string(),
-                render_distance: 2,
-                skin: Default::default(),
-                proof: None,
-                chunk_cache: false,
-            }
-            .into(),
-        );
-        self.wait_for("AuthRegisterResponse", |m| match m {
-            ServerToClientMessage::AuthRegisterResponse(r) => Some(r.username.clone()),
-            _ => None,
-        });
-        self.wait_for("the chunks of the spawn", |m| match m {
-            ServerToClientMessage::WorldUpdate(update) if !update.new_map.is_empty() => Some(()),
-            _ => None,
-        });
-    }
-
-    fn say(&mut self, content: &str) {
-        self.send(ClientToServerMessage::ChatMessage(ChatMessageRequest {
-            content: content.to_string(),
-        }));
-    }
-
-    fn answer(&mut self, starting: &str) -> String {
-        self.wait_for(starting, |m| match m {
-            ServerToClientMessage::ChatMessage(chat) if chat.content.starts_with(starting) => {
-                Some(chat.content.clone())
-            }
-            _ => None,
-        })
-    }
-
-    /// Leaves the server as the game's client does when it follows a transfer.
-    fn leave(mut self) {
-        self.send(ClientToServerMessage::Exit);
-        for _ in 0..5 {
-            self.pump();
-        }
-        self.client.disconnect();
-        let _ = self.transport.send_packets(&mut self.client);
-    }
+/// Joins as `username` and waits for the chunks: the player is in the game, as the game's client
+/// enters it once the chunks around the spawn are in.
+fn enter(server_addr: SocketAddr, username: &str, client_id: u64) -> TestClient {
+    let mut client = TestClient::enter(server_addr, username, client_id, false);
+    client.wait_for("the chunks of the spawn", |m| match m {
+        ServerToClientMessage::WorldUpdate(update) if !update.new_map.is_empty() => Some(()),
+        _ => None,
+    });
+    client
 }
 
 #[test]
@@ -174,26 +45,24 @@ fn a_player_transferred_by_an_operator_joins_the_other_server_and_plays_there() 
     let (_lobby_dir, lobby) = start_server("lobby", r#"["Alice"]"#);
     let (_game_dir, game) = start_server("game", "[]");
 
-    let mut alice = TestClient::connect(lobby, 1);
-    alice.join("Alice");
-    let mut bob = TestClient::connect(lobby, 2);
-    bob.join("Bob");
+    let mut alice = enter(lobby, "Alice", 1);
+    let mut bob = enter(lobby, "Bob", 2);
 
     // only an operator sends players away, and only those online
-    bob.say(&format!("/transfer Alice {game}"));
+    bob.chat(&format!("/transfer Alice {game}"));
     assert_eq!(
         bob.answer("You must"),
         "You must be an operator to use /transfer"
     );
-    alice.say(&format!("/transfer Nobody {game}"));
+    alice.chat(&format!("/transfer Nobody {game}"));
     assert_eq!(alice.answer("Nobody"), "Nobody is not online");
-    alice.say("/transfer Alice");
+    alice.chat("/transfer Alice");
     assert_eq!(
         alice.answer("Usage"),
         "Usage: /transfer <player> <host:port>"
     );
 
-    alice.say(&format!("/transfer alice {game}"));
+    alice.chat(&format!("/transfer alice {game}"));
     assert_eq!(alice.answer("Sending"), format!("Sending Alice to {game}"));
     let address = alice.wait_for("Transfer", |m| match m {
         ServerToClientMessage::Transfer { address, .. } => Some(address.clone()),
@@ -211,8 +80,7 @@ fn a_player_transferred_by_an_operator_joins_the_other_server_and_plays_there() 
 
     // the client leaves the first server and joins the second one at the address it was given
     alice.leave();
-    let mut alice = TestClient::connect(address.parse().unwrap(), 1);
-    alice.join("Alice");
-    alice.say("/list");
+    let mut alice = enter(address.parse().unwrap(), "Alice", 1);
+    alice.chat("/list");
     assert_eq!(alice.answer("1 player"), "1 player online: Alice");
 }

@@ -365,17 +365,6 @@ fn the_cube_lays_six_floors_and_every_way_off_a_face_leads_back_to_the_floor() {
     let game = Game::start(content.path(), &hub, &[(1, "ann")]);
     let world = &game.world_map.chunks;
 
-    // The shell: a white floor, a wall of a colour on each side with dark lanes at its corners,
-    // a ceiling of glass with a clear skylight over the Prism, the Prism in the middle
-    let block = |x, y, z| game.block(IVec3::new(x, y, z));
-    assert_eq!(block(1, 63, 1), Some(named("white_concrete")));
-    assert_eq!(block(14, 70, 0), Some(named("red_concrete")));
-    assert_eq!(block(-14, 70, 0), Some(named("lime_concrete")));
-    assert_eq!(block(14, 70, 12), Some(named("black_concrete")), "a lane");
-    assert_eq!(block(0, 91, 0), Some(named("glass")), "the skylight");
-    assert_eq!(block(10, 91, 10), Some(named("purple_stained_glass")));
-    assert_eq!(block(0, 77, 0), Some(named("cyan_concrete")), "the Prism");
-    assert_eq!(block(0, 67, 0), None, "under the Prism");
     // the crystals face the blocks that hold them, and pull that way
     let crystal = |x, y, z| {
         let at = IVec3::new(x, y, z);

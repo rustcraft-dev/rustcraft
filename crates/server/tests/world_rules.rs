@@ -78,11 +78,16 @@ fn player_mut(app: &mut App) -> &mut Player {
         .unwrap()
 }
 
-/// `count` inputs of a tick each, holding `buttons`, looking down at the block under the
-/// player, slot 0 selected, sent one per tick.
+/// `hold_with`, looking down at the block under the player.
 fn hold(app: &mut App, buttons: &[NetworkAction], count: u64) {
     let eye = player(app).position + Vec3::Y * EYE_HEIGHT;
     let camera = Transform::from_translation(eye).looking_at(eye + Vec3::NEG_Y, Vec3::Z);
+    hold_with(app, camera, buttons, count);
+}
+
+/// `count` inputs of a tick each, holding `buttons`, looking through `camera`, slot 0 selected,
+/// sent one per tick.
+fn hold_with(app: &mut App, camera: Transform, buttons: &[NetworkAction], count: u64) {
     let start = player(app).last_input_processed;
     for time in 1..=count {
         send_input(
@@ -113,32 +118,19 @@ fn a_player_in_adventure_breaks_nothing_and_places_nothing() {
         let broken = block_at(&app, under).is_none();
         assert_eq!(broken, mode == GameMode::Survival, "{mode:?}");
 
-        // dirt in the hand, against the side of the floor block next to the player's
+        // dirt in the hand
         let mut app = app_with(world(BlockId::Dirt, mode), WorldRules::default());
         player_mut(&mut app)
             .inventory
             .inner
             .insert(0, stack(ItemId::Dirt, 8));
-        // the player stands on (0, 0, 0): looking down, it places against the top of it, which
-        // is under itself; from a step aside, it places on (1, 1, 0)
+        // looking down, the player would place the block under itself: from a step aside, it
+        // places it on the floor block (1, 0, 1)
         player_mut(&mut app).position = Vec3::new(1.5, 1.0 + PLAYER_HEIGHT / 2.0, 3.5);
         let eye = player(&app).position + Vec3::Y * EYE_HEIGHT;
         let target = Vec3::new(1.5, 1.0, 1.5);
         let camera = Transform::from_translation(eye).looking_at(target, Vec3::Y);
-        for time in 1..=10 {
-            send_input(
-                &mut app,
-                ID,
-                PlayerFrameInput {
-                    time_ms: time * HIT_MS,
-                    delta_ms: HIT_MS,
-                    inputs: [NetworkAction::RightClick].into(),
-                    camera,
-                    ..Default::default()
-                },
-            );
-            app.update();
-        }
+        hold_with(&mut app, camera, &[NetworkAction::RightClick], 10);
         let placed = block_at(&app, IVec3::new(1, 1, 1)).is_some();
         assert_eq!(placed, mode == GameMode::Survival, "{mode:?}");
         let left = player(&app)

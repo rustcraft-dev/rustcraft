@@ -206,6 +206,21 @@ fn every_alcove_of_the_stations_is_free_and_generated_empty() {
     }
 }
 
+/// The folder where the server of `paths` keeps its world, and a map kept there, of the solar
+/// system of the pack.
+fn kept_world(paths: &shared::GameFolderPaths) -> (std::path::PathBuf, server::ServerWorldMap) {
+    let (_, mods) = generator_and_mods(paths, SEED);
+    let world = paths.game_folder_path.join("saves").join(WORLD);
+    let mut chunks = ChunkMap::default();
+    chunks.set_bodies(shared::world::Bodies::default().with_solar(mods.solar()));
+    let world_map = server::ServerWorldMap {
+        saved: Some(world.clone()),
+        chunks,
+        ..Default::default()
+    };
+    (world, world_map)
+}
+
 /// The bug caught: stations lost when their world opens, or a client that is not told of them
 /// and throws its player out of one's frame.
 #[test]
@@ -213,17 +228,8 @@ fn a_joining_player_is_sent_the_stations_its_world_kept() {
     use server::stations::{found_station, Stations};
     use shared::messages::ServerToClientMessage;
     use shared::world::solar::station::OrbitKind;
-    use shared::world::Bodies;
     let (_tmp, paths) = space();
-    let (_, mods) = generator_and_mods(&paths, SEED);
-    let world = paths.game_folder_path.join("saves").join(WORLD);
-    let mut chunks = ChunkMap::default();
-    chunks.set_bodies(Bodies::default().with_solar(mods.solar()));
-    let mut world_map = server::ServerWorldMap {
-        saved: Some(world.clone()),
-        chunks,
-        ..Default::default()
-    };
+    let (world, mut world_map) = kept_world(&paths);
     let solar = world_map.chunks.solar().unwrap().clone();
     let (lowest, highest) = solar.station_radii();
     let at = solar.centre + Vec3::new(0.6, 0.0, 0.8) * (lowest + highest) / 2.0;
@@ -262,17 +268,8 @@ fn a_joining_player_is_sent_the_thread_its_world_kept() {
     use server::stations::{found_station, lay_anchors, Stations};
     use shared::messages::ServerToClientMessage;
     use shared::world::solar::station::{alcove_cell, End, OrbitKind, StationMsg};
-    use shared::world::Bodies;
     let (_tmp, paths) = space();
-    let (_, mods) = generator_and_mods(&paths, SEED);
-    let world = paths.game_folder_path.join("saves").join(WORLD);
-    let mut chunks = ChunkMap::default();
-    chunks.set_bodies(Bodies::default().with_solar(mods.solar()));
-    let mut world_map = server::ServerWorldMap {
-        saved: Some(world.clone()),
-        chunks,
-        ..Default::default()
-    };
+    let (world, mut world_map) = kept_world(&paths);
     // founded straight over the ground anchor to be
     let ground = IVec3::new(100, 80, -50);
     let solar = world_map.chunks.solar().unwrap().clone();

@@ -3,23 +3,15 @@
 //! (`ChunksUnchanged`), and those that changed whole; one asked again comes whole.
 
 use bevy::math::IVec3;
-use bevy_renet::netcode::{ClientAuthentication, NetcodeClientTransport};
-use bevy_renet::RenetClient;
-use shared::messages::{AuthRegisterRequest, ClientToServerMessage, ServerToClientMessage};
+use shared::messages::{ClientToServerMessage, ServerToClientMessage};
 use shared::world::Chunk;
-use shared::{
-    game_message_to_payload, get_shared_renet_config, payload_to_game_message,
-    ChannelResolvableExt, GameFolderPaths, GameServerConfig, NewWorldSettings, PROTOCOL_HASH,
-};
+use shared::{GameFolderPaths, GameServerConfig, NewWorldSettings};
 use std::collections::{HashMap, HashSet};
-use std::net::{IpAddr, Ipv4Addr, SocketAddr, UdpSocket};
+use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::thread;
-use std::time::{Duration, Instant, SystemTime};
+use std::time::{Duration, Instant};
 
-/// What a wait gives up after: a hang, never a loaded machine, is that slow
-/// (`docs/how-to/run-the-tests.md`, "A loaded machine").
-const WAIT_TIMEOUT: Duration = Duration::from_secs(60);
-const PUMP_INTERVAL: Duration = Duration::from_millis(5);
+use crate::pack_harness::{TestClient, WAIT_TIMEOUT};
 
 /// Starts a dedicated server of a generated world of `seed` in a game folder of its own, and returns the
 /// folder and the address of the server. Nothing stops it: its thread lasts until the test ends.
@@ -49,88 +41,13 @@ fn start_server(world_name: &str, seed: u32) -> (tempfile::TempDir, SocketAddr) 
     (tmp, addr)
 }
 
-struct TestClient {
-    client: RenetClient,
-    transport: NetcodeClientTransport,
-    inbox: Vec<ServerToClientMessage>,
-    last_pump: Instant,
-}
-
 impl TestClient {
-    fn connect(server_addr: SocketAddr, client_id: u64) -> Self {
-        let authentication = ClientAuthentication::Unsecure {
-            server_addr,
-            client_id,
-            user_data: None,
-            protocol_id: PROTOCOL_HASH,
-        };
-        let socket = UdpSocket::bind("127.0.0.1:0").unwrap();
-        let now = SystemTime::now()
-            .duration_since(SystemTime::UNIX_EPOCH)
-            .unwrap();
-        Self {
-            client: RenetClient::new(get_shared_renet_config()),
-            transport: NetcodeClientTransport::new(now, authentication, socket).unwrap(),
-            inbox: Vec::new(),
-            last_pump: Instant::now(),
-        }
-    }
-
-    fn pump(&mut self) {
-        let dt = self.last_pump.elapsed();
-        self.last_pump = Instant::now();
-        self.client.update(dt);
-        if self.transport.update(dt, &mut self.client).is_ok() {
-            for channel in server::testing::STC_READ_ORDER {
-                while let Some(payload) = self.client.receive_message(channel) {
-                    self.inbox.push(payload_to_game_message(&payload).unwrap());
-                }
-            }
-            let _ = self.transport.send_packets(&mut self.client);
-        }
-        thread::sleep(PUMP_INTERVAL);
-    }
-
-    fn send(&mut self, message: ClientToServerMessage) {
-        let channel = message.get_channel_id();
-        self.client
-            .send_message(channel, game_message_to_payload(message));
-    }
-
-    /// Connects and authenticates as `username`, saying whether it keeps chunks, and returns
-    /// the key of the world the server gave.
-    fn join(&mut self, username: &str, chunk_cache: bool) -> Option<u64> {
-        let start = Instant::now();
-        while !self.client.is_connected() {
-            assert!(start.elapsed() < WAIT_TIMEOUT, "never connected");
-            self.pump();
-        }
-        self.send(
-            AuthRegisterRequest {
-                username: username.to_string(),
-                render_distance: 2,
-                skin: Default::default(),
-                proof: None,
-                chunk_cache,
-            }
-            .into(),
-        );
-        loop {
-            assert!(start.elapsed() < WAIT_TIMEOUT, "never authenticated");
-            if let Some(index) = self
-                .inbox
-                .iter()
-                .position(|m| matches!(m, ServerToClientMessage::AuthRegisterResponse(_)))
-            {
-                let ServerToClientMessage::AuthRegisterResponse(response) =
-                    self.inbox.remove(index)
-                else {
-                    unreachable!()
-                };
-                return response.world_cache;
-            }
-            self.pump();
-        }
+    /// The key of the world the server gives in its answer to the join.
+    fn world_key(&mut self) -> Option<u64> {
+        self.wait_for("the answer to the join", |m| match m {
+            ServerToClientMessage::AuthRegisterResponse(answer) => Some(answer.world_cache),
+            _ => None,
+        })
     }
 
     /// The chunks sent whole and those said unchanged, from the first one until none came for
@@ -158,15 +75,6 @@ impl TestClient {
         }
         (whole, unchanged)
     }
-
-    fn leave(mut self) {
-        self.send(ClientToServerMessage::Exit);
-        for _ in 0..5 {
-            self.pump();
-        }
-        self.client.disconnect();
-        let _ = self.transport.send_packets(&mut self.client);
-    }
 }
 
 /// The chunks of varied cells of `chunks`, with their hashes.
@@ -181,8 +89,8 @@ fn varied(chunks: &HashMap<IVec3, Chunk>) -> HashMap<IVec3, u64> {
 #[test]
 fn chunks_the_client_holds_unchanged_are_sent_as_their_position() {
     let (_folder, address) = start_server("cached", 147);
-    let mut first = TestClient::connect(address, 1);
-    let key = first.join("Alice", true);
+    let mut first = TestClient::enter(address, "Alice", 1, true);
+    let key = first.world_key();
     assert!(key.is_some(), "a dedicated server gives its world a key");
     first.send(ClientToServerMessage::CachedChunks(Vec::new()));
     let (received, unchanged) = first.chunks_until_quiet(Duration::from_millis(1500));
@@ -205,12 +113,8 @@ fn chunks_the_client_holds_unchanged_are_sent_as_their_position() {
             *hash ^= 1;
         }
     }
-    let mut second = TestClient::connect(address, 2);
-    assert_eq!(
-        second.join("Bob", true),
-        key,
-        "the same world, the same key"
-    );
+    let mut second = TestClient::enter(address, "Bob", 2, true);
+    assert_eq!(second.world_key(), key, "the same world, the same key");
     second.send(ClientToServerMessage::CachedChunks(told));
     let (whole, unchanged) = second.chunks_until_quiet(Duration::from_millis(1500));
     let expected: HashSet<IVec3> = positions[1..].iter().copied().collect();
@@ -239,8 +143,8 @@ fn chunks_the_client_holds_unchanged_are_sent_as_their_position() {
 #[test]
 fn a_client_that_never_says_what_it_holds_gets_its_chunks_all_the_same() {
     let (_folder, address) = start_server("silent", 147);
-    let mut client = TestClient::connect(address, 1);
-    assert!(client.join("Alice", true).is_some());
+    let mut client = TestClient::enter(address, "Alice", 1, true);
+    assert!(client.world_key().is_some());
     // no `CachedChunks`: the server waits a moment only
     let (whole, unchanged) = client.chunks_until_quiet(Duration::from_millis(2500));
     assert!(!varied(&whole).is_empty());
@@ -256,8 +160,8 @@ fn an_ephemeral_world_started_again_with_another_seed_keeps_its_key() {
         .into_iter()
         .map(|seed| {
             let (_folder, address) = start_server("lobby", seed);
-            let mut client = TestClient::connect(address, 1);
-            let key = client.join("Alice", true);
+            let mut client = TestClient::enter(address, "Alice", 1, true);
+            let key = client.world_key();
             client.leave();
             key
         })

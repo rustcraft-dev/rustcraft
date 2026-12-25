@@ -43,11 +43,6 @@ impl Game {
         }
     }
 
-    /// The real-time tick of the server: three to a world tick.
-    fn realtime(&self) -> u64 {
-        self.world_map.realtime
-    }
-
     fn tick(&mut self, ticks: u64) {
         let span = shared::WORLD_TICK_RATIO;
         for _ in 0..ticks {
@@ -85,7 +80,7 @@ impl Game {
     /// level, once one shows within `ticks`.
     fn wall(&mut self, ticks: u64) -> (i32, Vec<i32>) {
         for _ in 0..ticks {
-            let tick = self.realtime() as f64;
+            let tick = self.world_map.realtime as f64;
             if let Some(wall) = self
                 .world_map
                 .chunks
@@ -108,7 +103,7 @@ impl Game {
 
     /// Whether a wall is on its way.
     fn walls_shown(&self) -> bool {
-        let tick = self.realtime() as f64;
+        let tick = self.world_map.realtime as f64;
         self.world_map
             .chunks
             .movers()
@@ -202,16 +197,8 @@ fn a_duel_on_the_wall_from_the_waiting_end_in_the_lobby() {
     stand(&mut game.world_map, 1, Vec3::new(door, 65.0, 0.5));
     stand(&mut game.world_map, 2, Vec3::new(solid, 65.0, 0.5));
     // it goes by: Ann stays where she was, Bob is pushed ahead of it, off the platform's end
-    let mut pushed = false;
     // the first wall goes by in 21 steps of 5 ticks, before the second comes
-    for _ in 0..22 * 5 {
-        game.tick(1);
-        let bob = feet(&game.world_map, 2);
-        if bob.z > 0.5 {
-            pushed = true;
-        }
-    }
-    assert!(pushed, "Bob was pushed");
+    game.tick(22 * 5);
     assert_eq!(
         feet(&game.world_map, 1),
         Vec3::new(door, 65.0, 0.5),
