@@ -342,6 +342,11 @@ impl Hands {
             if input.seq != 0 && input.seq <= player.last_input_seq {
                 continue;
             }
+            // those that wait for their turn too
+            let now = Instant::now();
+            for job in self.jobs.iter_mut().filter(|job| job.player == id) {
+                job.moved = now;
+            }
             // a job that ended lets the next one take the same input
             while let Some(index) = self.jobs.iter().position(|job| job.player == id) {
                 match self.jobs[index].take_part(input, player, chunks, mobs) {
@@ -368,7 +373,6 @@ impl Job {
         chunks: &ChunkMap,
         mobs: &HashMap<MobId, ServerMob>,
     ) -> Part {
-        self.moved = Instant::now();
         if self.running.is_none() {
             let Some(step) = self.steps.pop_front() else {
                 return Part::Ended;

@@ -620,6 +620,18 @@ mod style {
         (IVec3::new(-1, base - 2, -1), IVec3::new(7, base + 7, 7))
     }
 
+    /// The bug caught: a panel, whose name holds `pane`, was told as a window.
+    #[test]
+    fn the_panels_on_a_house_are_no_openings() {
+        let mut chunks = hills();
+        let (min, max) = house(&mut chunks);
+        chunks.set_block(IVec3::new(3, max.y - 1, 3), block("solar_panel"));
+        let style = copy_style(&chunks, &nature(), min.to_array(), max.to_array());
+        let openings = style["openings"].to_string();
+        assert!(!openings.contains("solar_panel"), "{style}");
+        assert!(style.to_string().contains("solar_panel"), "{style}");
+    }
+
     /// The bug caught: the palette of a house mixed its uses: its walls told as its roof, its
     /// floor as its walls, the land under it as part of it.
     #[test]

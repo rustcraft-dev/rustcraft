@@ -75,9 +75,6 @@ impl Record {
     /// Notes that `at` held `before` and now holds `after`: the block before is the first one
     /// noted, the block after the last.
     pub fn add(&mut self, at: IVec3, before: Option<BlockData>, after: Option<BlockData>) {
-        if self.too_large {
-            return;
-        }
         self.area = Some(match self.area {
             Some((min, max)) => (min.min(at), max.max(at)),
             None => (at, at),
@@ -126,11 +123,6 @@ impl Record {
         for (at, (before, after)) in newer.cells {
             self.add(at, before, after);
         }
-    }
-
-    /// The cells it kept.
-    pub fn len(&self) -> usize {
-        self.cells.len()
     }
 
     /// The blocks it changed, counted once each while it keeps its cells.
@@ -412,7 +404,7 @@ mod tests {
         build(&mut chunks, &mut record, &tower);
         save(dir.path(), "b1", &record).unwrap();
         let record = load(dir.path(), "b1").expect("read back");
-        assert_eq!(record.len(), tower.len());
+        assert_eq!(record.blocks(), tower.len() as u64);
 
         // the player changes a cell of the tower since
         let changed = IVec3::new(0, 2, 0);
@@ -451,6 +443,21 @@ mod tests {
         save(dir.path(), "b1", &record).unwrap();
         assert!(load(dir.path(), "b1").is_none());
         assert!(!file_of(dir.path(), "b1").exists());
+    }
+
+    /// The bug caught: past the limit, a build stopped counting its blocks and growing its box,
+    /// and the first build of an agent, taken in whole, had no box and was not remembered.
+    #[test]
+    fn a_build_too_large_still_counts_its_blocks_and_grows_its_box() {
+        let corner = IVec3::new(3, 4, 5);
+        let mut record = Record::without_cells((IVec3::ZERO, corner), 1000);
+        let far = IVec3::new(90, 0, 0);
+        record.add(far, None, block(BlockId::Stone));
+        let area = Some((IVec3::ZERO, IVec3::new(90, 4, 5)));
+        assert_eq!((record.blocks(), record.area()), (1001, area));
+        let mut whole = Record::default();
+        whole.merge(record);
+        assert_eq!((whole.blocks(), whole.area()), (1001, area));
     }
 
     /// The bug caught: two agents told to build side by side were held apart, or two in the same

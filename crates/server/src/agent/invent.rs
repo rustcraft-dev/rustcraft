@@ -33,8 +33,6 @@ const PALETTE: usize = 16;
 const MOST_TEXTURES: usize = 8;
 /// The longest text of an invention, in bytes.
 const MOST_BYTES: usize = 32 * 1024;
-/// How the file of an invention lists its pictures, on its first line.
-const TEXTURES_LINE: &str = "// textures:";
 
 /// The world's pack of the world in `world_dir`.
 pub fn pack_of(world_dir: &Path) -> PathBuf {
@@ -310,7 +308,7 @@ pub fn invent(place: &Place, name: &str, ron: &str, grids: &[Grid]) -> Result<In
         .iter()
         .map(|(kind, texture, _)| format!("{}/{texture}", kind.folder()))
         .collect();
-    let text = format!("{TEXTURES_LINE} {}\n{ron}\n", listed.join(" "));
+    let text = format!("{ron}\n");
     let folder = trial(place.pack, name, Some(&text))?;
     let loaded = load_trial(place, &folder);
     let _ = std::fs::remove_dir_all(folder.parent().unwrap_or(&folder));
@@ -388,8 +386,8 @@ pub fn invent(place: &Place, name: &str, ron: &str, grids: &[Grid]) -> Result<In
     })
 }
 
-/// Takes the invention `name` out of the world's pack, its pictures with it: refused while
-/// another invention needs it.
+/// Takes the invention `name` out of the world's pack, with the pictures no other invention
+/// names: refused while another invention needs it.
 pub fn uninvent(place: &Place, name: &str) -> Result<(), String> {
     let file = place.pack.join(format!("{name}.ron"));
     if !is_invention_name(name) || !file.is_file() {
@@ -398,29 +396,24 @@ pub fn uninvent(place: &Place, name: &str) -> Result<(), String> {
     let folder = trial(place.pack, name, None)?;
     let loaded = load_trial(place, &folder);
     let _ = std::fs::remove_dir_all(folder.parent().unwrap_or(&folder));
-    loaded.map_err(|why| format!("another invention needs it: {why}"))?;
-    let text = std::fs::read_to_string(&file).unwrap_or_default();
-    let listed = text
-        .lines()
-        .next()
-        .and_then(|line| line.strip_prefix(TEXTURES_LINE))
-        .unwrap_or_default();
-    for texture in listed.split_whitespace() {
-        // `blocks/Name` or `items/Name`, nothing else
-        let named = texture
-            .split_once('/')
-            .filter(|(kind, name)| matches!(*kind, "blocks" | "items") && is_texture_name(name));
-        if let Some((kind, name)) = named {
-            let _ = std::fs::remove_file(
-                place
-                    .pack
-                    .join("textures")
-                    .join(kind)
-                    .join(format!("{name}.png")),
-            );
+    let left = loaded.map_err(|why| format!("another invention needs it: {why}"))?;
+    std::fs::remove_file(&file).map_err(|err| format!("{}: {err}", file.display()))?;
+    let of_blocks: BTreeSet<&String> = (left.blocks.iter())
+        .flat_map(|block| block.look.faces.iter().chain(&block.look.overlay))
+        .collect();
+    let of_items = left.item_idents.iter().collect();
+    for (kind, named) in [
+        (PackTextureKind::Block, of_blocks),
+        (PackTextureKind::Item, of_items),
+    ] {
+        let folder = place.pack.join("textures").join(kind.folder());
+        for texture in pictures_in(&folder) {
+            if !named.contains(&texture) {
+                let _ = std::fs::remove_file(folder.join(format!("{texture}.png")));
+            }
         }
     }
-    std::fs::remove_file(&file).map_err(|err| format!("{}: {err}", file.display()))
+    Ok(())
 }
 
 /// The pictures of the world's pack in `pack`, as they are sent to the players.
@@ -633,5 +626,31 @@ mod tests {
             Content::load_selected_packs_and(&folders.base, None, &folders_read, None).unwrap();
         assert_eq!(loaded.block_named("invented_test_glow"), None);
         assert!(uninvent(&place, "glow").is_err(), "gone already");
+    }
+
+    /// The bugs caught: an invention taken out took a picture another one names, and left those
+    /// of its earlier writings, still sent to every player.
+    #[test]
+    fn taking_an_invention_out_leaves_the_pictures_still_named_and_no_other() {
+        let folders = Folders::new();
+        let block = |name: &str, texture: &str| {
+            format!(r#"(blocks: {{"{name}": (like: "stone", faces: (all: "{texture}"))}})"#)
+        };
+        let moon = [grid("InventedTestMoon", checker())];
+        let rock = block("invented_test_moon", "InventedTestMoon");
+        try_invent(&folders, "moon", &rock, &moon).unwrap();
+        let wall = block("invented_test_wall", "InventedTestMoon");
+        try_invent(&folders, "wall", &wall, &[]).unwrap();
+        let (pack, textures) = (folders.pack(), folders.textures());
+        let place = Place {
+            base: &folders.base,
+            enabled: None,
+            pack: &pack,
+            textures: &textures,
+        };
+        uninvent(&place, "moon").unwrap();
+        assert_eq!(pack_textures(&pack).len(), 1);
+        uninvent(&place, "wall").unwrap();
+        assert!(pack_textures(&pack).is_empty());
     }
 }

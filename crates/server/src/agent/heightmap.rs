@@ -25,7 +25,7 @@ pub fn picture(rows: &[Vec<Option<Column>>]) -> Vec<u8> {
     let (low, high) = heights.fold((i32::MAX, i32::MIN), |(low, high), height| {
         (low.min(height), high.max(height))
     });
-    let span = (high - low).max(1) as f32;
+    let span = high.saturating_sub(low).max(1) as f32;
     let mut picture = RgbImage::new((width * PIXELS) as u32, (depth * PIXELS) as u32);
     for (z, row) in rows.iter().enumerate() {
         for (x, column) in row.iter().enumerate() {
@@ -158,6 +158,13 @@ mod tests {
             let color = column.map_or([0; 3], |column| shade(&column, 0.0));
             assert_eq!(pixel.0, color, "({x}, {y})");
         }
+    }
+
+    /// The bug caught: the heights of a map where nothing is loaded overflowed.
+    #[test]
+    fn a_map_with_nothing_loaded_is_drawn_black() {
+        let picture = image::load_from_memory(&picture(&[vec![None]])).unwrap();
+        assert!(picture.to_rgb8().pixels().all(|pixel| pixel.0 == [0; 3]));
     }
 
     /// Higher ground is drawn apart from lower ground: the map shows the heights.

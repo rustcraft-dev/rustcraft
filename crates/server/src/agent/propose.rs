@@ -84,6 +84,13 @@ impl Decision {
     }
 }
 
+/// The line that tells a thread whose call no longer waits that its proposal `id`, accepted,
+/// was refused as it was ordered, for `why`.
+pub fn not_built(id: u32, why: &Value) -> String {
+    let why = why.as_str().unwrap_or("refused");
+    format!("{CHOICE_NEWS}the player accepted your proposal {id}, but nothing was built: {why}]")
+}
+
 /// The proposals of the bridge: one shown at a time.
 #[derive(Default)]
 pub struct Proposals {

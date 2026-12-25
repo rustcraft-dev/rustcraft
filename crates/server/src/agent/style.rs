@@ -52,7 +52,6 @@ fn is_opening(block: &BlockData) -> bool {
     block.id.is_glass()
         || matches!(block.id.form(), Some(Form::Door { .. } | Form::Pane))
         || (name.contains("door") && !name.contains("trapdoor"))
-        || name.contains("pane")
         || name.contains("window")
 }
 

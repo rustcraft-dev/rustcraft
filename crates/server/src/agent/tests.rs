@@ -1107,6 +1107,26 @@ mod hands {
         assert!(hands.clear().is_empty(), "given up once");
     }
 
+    /// The bug caught: an act waiting behind a long one of the same player was given up as if
+    /// the player sent no input, though theirs went to the first.
+    #[test]
+    fn an_act_waiting_behind_another_of_its_player_is_not_given_up() {
+        let mut hands = Hands::default();
+        let hold = step(json!({ "keys": ["jump"], "hold": MAX_HOLD_SECS }));
+        hands.order(1, PLAYER, vec![hold.clone()]);
+        hands.order(2, PLAYER, vec![hold]);
+        let ordered = std::time::Instant::now();
+        while std::time::Instant::now() == ordered {}
+        let mut taken = input(1);
+        hands.lend(
+            [(PLAYER, &mut taken)].into_iter(),
+            &players(),
+            &chunks(),
+            &HashMap::default(),
+        );
+        assert!(hands.take_stalled(ordered + STALL).is_empty());
+    }
+
     #[test]
     fn the_answer_of_an_act_tells_the_slots_it_changed() {
         let mut players = players();
@@ -4825,6 +4845,36 @@ mod friends {
         order(&mut desk, HOST, choose);
         let chosen = desk.wait(answer, &request);
         assert_eq!(chosen["ok"], true, "{chosen}");
+    }
+
+    /// The bug caught: a proposal accepted late, where another agent builds since, was told to
+    /// its agent as being built, while nothing was.
+    #[test]
+    fn an_agent_is_told_that_its_proposal_accepted_late_could_not_be_built() {
+        let mut desk = open(tempfile::tempdir().unwrap(), "hello");
+        let (first, second) = (desk.start_agent(), desk.start_agent());
+        let at = feet_block(desk.player()) + IVec3::new(3, 0, 0);
+        let request = json!({ "op": "propose", "variants": [
+            { "palette": ["oak_planks"], "cells": [at.x, at.y, at.z, 0] }
+        ] });
+        let answer = desk.send(first, request.clone());
+        for _ in 0..5 {
+            desk.app.update();
+        }
+        // the call waited as long as it may
+        let mut bridge = desk.app.world_mut().resource_mut::<AgentBridge>();
+        let late = std::time::Instant::now() + super::super::propose::PROPOSAL_WAIT;
+        bridge.proposals.expire(late);
+        let proposal = desk.wait(answer, &request)["proposal"].as_u64().unwrap() as u32;
+        let built = glass(&mut desk, second, 3);
+        assert_eq!(built["ok"], true, "{built}");
+        let variant = Some(0);
+        order(&mut desk, HOST, ClaudeOrder::Choose { proposal, variant });
+        let news = super::super::propose::CHOICE_NEWS;
+        desk.until(|desk| told(desk, news));
+        let input = read(desk.folder(), "input.log");
+        let line = input.lines().find(|line| line.contains(news)).unwrap();
+        assert!(line.contains(&format!("agent {second}")), "{line}");
     }
 }
 

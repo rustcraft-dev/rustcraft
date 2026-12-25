@@ -2469,8 +2469,9 @@ fn choose(
         ..
     } = decision;
     let waited = reply.is_some();
-    // a call no longer waiting is told by a line: its answer goes nowhere
-    let reply = reply.unwrap_or_else(|| Reply::new().0);
+    // a call no longer waiting is told by a line, which reads its answer
+    let (late, answered) = Reply::new();
+    let reply = reply.unwrap_or(late);
     let blackbox = bridge.threads.blackbox().clone();
     let fields = json!({
         "tool": "propose",
@@ -2497,6 +2498,10 @@ fn choose(
         }))),
     }
     if !waited {
+        let line = match answered.try_recv() {
+            Ok(answer) if answer["ok"] == false => propose::not_built(id, &answer["error"]),
+            _ => line,
+        };
         bridge.proposals_told.push((thread, line));
     }
 }

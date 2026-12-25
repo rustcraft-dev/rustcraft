@@ -281,6 +281,7 @@ struct Job {
 
 /// What the functions of a script share.
 struct Shared {
+    start: Instant,
     thread: Option<ThreadId>,
     tools: Vec<String>,
     calls: Sender<Call>,
@@ -293,6 +294,11 @@ struct Shared {
 }
 
 impl Shared {
+    /// Whether the script ran its `MAX_SECONDS`.
+    fn late(&self) -> bool {
+        self.start.elapsed() > Duration::from_secs(MAX_SECONDS)
+    }
+
     fn log(&self, line: String) {
         if let Ok(mut log) = self.log.lock() {
             if log.len() < MAX_LOG {
@@ -340,6 +346,9 @@ impl Shared {
                 Err(RecvTimeoutError::Timeout) if start.elapsed() < CALL_TIME => {
                     if self.cancel.load(Ordering::Relaxed) {
                         return Err("stopped".into());
+                    }
+                    if self.late() {
+                        return Err("too long".into());
                     }
                 }
                 Err(_) => return Err(format!("no answer to {op}")),
@@ -422,6 +431,7 @@ impl Job {
             .as_u64()
             .unwrap_or_else(|| rand::thread_rng().gen_range(0..1_000_000));
         let shared = Arc::new(Shared {
+            start,
             thread: self.thread,
             tools: self.tools,
             calls: self.calls,
@@ -438,7 +448,7 @@ impl Job {
             let (shared, operations) = (shared.clone(), operations.clone());
             engine.on_progress(move |count| {
                 operations.store(count, Ordering::Relaxed);
-                let late = start.elapsed() > Duration::from_secs(MAX_SECONDS);
+                let late = shared.late();
                 (late || shared.cancel.load(Ordering::Relaxed))
                     .then(|| Dynamic::from(if late { "too long" } else { "stopped" }))
             });
@@ -833,6 +843,29 @@ mod tests {
         let (ended, _) = run("loop { }", Value::Null, Vec::new());
         assert!(ended.result.is_err());
         assert!(ended.operations > 0);
+    }
+
+    /// The bug caught: a script past its time went on waiting for its tool, longer than the
+    /// bridge waits for the script, whose answer was lost.
+    #[test]
+    fn a_script_out_of_time_does_not_wait_for_its_tool_any_longer() {
+        let (calls, _taken) = mpsc::channel::<Call>();
+        let time = Duration::from_secs(MAX_SECONDS + 1);
+        let shared = Shared {
+            start: Instant::now().checked_sub(time).expect("that far back"),
+            thread: Some(2),
+            tools: tools(&["wait"]),
+            calls,
+            cancel: Arc::default(),
+            log: Mutex::default(),
+            made: AtomicU32::new(0),
+            refused: AtomicU32::new(0),
+            rng: Mutex::new(StdRng::seed_from_u64(0)),
+            script: 1,
+        };
+        // never answered
+        let why = shared.call("wait", json!({ "seconds": 1.0 })).unwrap_err();
+        assert!(why.contains("too long"), "{why}");
     }
 
     #[test]

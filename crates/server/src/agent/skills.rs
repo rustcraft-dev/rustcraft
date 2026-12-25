@@ -196,18 +196,25 @@ impl Library {
             .chars()
             .take(DESCRIPTION_CHARS)
             .collect();
-        let mut skill = self.get(&name).map(|(_, skill)| skill).unwrap_or_default();
-        skill.name = name;
-        skill.description = description;
-        skill.source = candidate.source.clone();
-        skill.params = candidate.params.clone();
-        skill.checks += 1;
-        if !skill.checked_by.iter().any(|b| b == by) {
-            skill.checked_by.push(by.to_string());
-        }
+        let checked = |mut skill: Skill| {
+            skill.name = name.clone();
+            skill.description = description.clone();
+            skill.source = candidate.source.clone();
+            skill.params = candidate.params.clone();
+            skill.checks += 1;
+            if !skill.checked_by.iter().any(|b| b == by) {
+                skill.checked_by.push(by.to_string());
+            }
+            skill
+        };
+        let skill = checked(self.get(&name).map(|(_, skill)| skill).unwrap_or_default());
         self.write(Scope::World, &skill)?;
         if skill.checks >= GLOBAL_CHECKS || self.world.is_none() || by == "bench" {
-            self.write(Scope::Global, &skill)?;
+            // the counts of the global copy are its own: other worlds checked and ran it too
+            let global = (self.global.as_ref())
+                .and_then(|dir| Self::read(&dir.join(format!("{}.json", slug(&name)))))
+                .map_or_else(|| skill.clone(), checked);
+            self.write(Scope::Global, &global)?;
         }
         Ok(skill)
     }
@@ -315,6 +322,26 @@ mod tests {
             .as_array()
             .unwrap()
             .is_empty());
+    }
+
+    /// The bug caught: a skill checked again in one world lost the checks and the runs that the
+    /// copy of every world had from another.
+    #[test]
+    fn a_skill_checked_again_in_a_world_keeps_the_counts_of_the_other_worlds() {
+        let dir = tempfile::tempdir().unwrap();
+        let global = dir.path().join("agent");
+        let [one, two, three] = ["one", "two", "three"]
+            .map(|world| Library::new(Some(&dir.path().join(world)), Some(&global)));
+        one.keep(&candidate("House row"), "inspector").unwrap();
+        for _ in 0..3 {
+            two.keep(&candidate("House row"), "the player").unwrap();
+        }
+        three.ran("house row", true);
+        one.keep(&candidate("House row"), "inspector").unwrap();
+        let (scope, skill) = three.get("house row").unwrap();
+        assert_eq!(scope, Scope::Global);
+        assert_eq!((skill.checks, skill.runs, skill.failures), (4, 1, 1));
+        assert_eq!(skill.checked_by, ["the player", "inspector"]);
     }
 
     #[test]
