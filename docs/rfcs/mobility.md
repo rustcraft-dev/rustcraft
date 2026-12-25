@@ -321,7 +321,7 @@ The client (`crates/client/src/player/zipline.rs`) draws every cable in thin iro
 `SAG_PER_BLOCK` of its span (at most `MOST_SAG` 0.7) between the posts and the hands of its
 riders, through which it runs taut; it raises the right arm of a rider to the cable (`Motion::reach`,
 the grapple's), and plays the loop `player/zipline_whirr` for the local rider, louder and faster
-with its speed (`crates/client/src/audio/zipline.rs`). Sounds by `tools/assetgen/generate_feature_sounds.py`.
+with its speed (`crates/client/src/audio/glide.rs`). Sounds by `tools/assetgen/generate_feature_sounds.py`.
 A refused cable says nothing yet; the Codex gives the rules.
 
 ### 6. Wind rivers, Storm Wings, Veil Wings, rules

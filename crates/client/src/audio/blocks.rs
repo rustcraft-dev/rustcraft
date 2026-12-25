@@ -218,6 +218,13 @@ mod tests {
         })
     }
 
+    fn with(id: BlockId, level: u8) -> Option<BlockData> {
+        Some(BlockData {
+            level,
+            ..BlockData::new(id, BlockDirection::Front)
+        })
+    }
+
     #[test]
     fn a_removed_block_breaks_and_a_new_one_is_placed() {
         let stone = SoundMaterial::Stone;
@@ -251,12 +258,7 @@ mod tests {
 
     #[test]
     fn flowing_water_makes_no_block_sound() {
-        let flowing = |level| {
-            Some(BlockData {
-                level,
-                ..BlockData::new(BlockId::Water, BlockDirection::Front)
-            })
-        };
+        let flowing = |level| with(BlockId::Water, level);
         for local in [true, false] {
             assert_eq!(block_sound(flowing(3), None, local), None);
             assert_eq!(block_sound(None, flowing(1), local), None);
@@ -267,10 +269,7 @@ mod tests {
     #[test]
     fn a_source_taken_or_poured_by_a_bucket_splashes() {
         let source = block(BlockId::Water, 0);
-        let flowing = Some(BlockData {
-            level: 2,
-            ..BlockData::new(BlockId::Water, BlockDirection::Front)
-        });
+        let flowing = with(BlockId::Water, 2);
         for local in [true, false] {
             assert_eq!(block_sound(source, None, local), Some(Sound::Splash));
             assert_eq!(block_sound(None, source, local), Some(Sound::Splash));
@@ -288,12 +287,6 @@ mod tests {
     #[test]
     fn a_breaker_thrown_clacks_and_a_power_block_changing_its_state_is_silent() {
         use shared::world::power::state;
-        let with = |id: BlockId, level: u8| {
-            Some(BlockData {
-                level,
-                ..BlockData::new(id, BlockDirection::Front)
-            })
-        };
         for local in [true, false] {
             let (closed, open) = (
                 with(BlockId::Breaker, 0),
@@ -399,12 +392,6 @@ mod tests {
     #[test]
     fn a_plug_going_in_or_out_of_its_socket_clicks_once_and_one_left_as_it_was_is_silent() {
         use shared::world::power::state;
-        let with = |id: BlockId, level: u8| {
-            Some(BlockData {
-                level,
-                ..BlockData::new(id, BlockDirection::Front)
-            })
-        };
         for id in [BlockId::ShoreSocket, BlockId::ShipPlug] {
             let (out, plugged) = (with(id, 0), with(id, state::LIVE));
             let mut app = app();

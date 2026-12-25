@@ -102,9 +102,6 @@ impl Coast {
 /// Reads the coast around `ears`: a star of `RAYS` rays of columns every `STEP` blocks out to
 /// `SCAN_REACH`, at sea level. The shore is the nearest step along a ray from sea to land or from
 /// land to sea. Bounded work: 256 columns whatever the world.
-///
-/// The one place that knows where the shore is for the sound: a CPU map of it, if the sea's
-/// shaders build one, would be read here instead.
 pub fn scan_coast(map: &ChunkMap, ears: Vec3) -> Coast {
     // under the sea floor, in a cave: the sea is not heard
     if ears.y < SEA_LEVEL as f32 - 6. {

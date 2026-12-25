@@ -25,8 +25,8 @@ use super::mix::Bus;
 use super::playback::{PlayNamedSound, PlaySound};
 use super::settings::{AudioSettings, Channel};
 use super::sounds::{Sound, SoundLibrary};
-use super::voices::{Voice, VoiceSink};
-use super::weather::{ease, sink_gain};
+use super::voices::VoiceSink;
+use super::weather::{ease, silent_loop, sink_gain};
 use crate::player::CurrentPlayerMarker;
 use crate::state::GameState;
 use crate::trains::Trains;
@@ -358,18 +358,11 @@ fn spawn_hums(
         return;
     }
     for hum in Hum::ALL {
-        let Some(source) = library
-            .0
-            .get(&hum.sound())
-            .and_then(|variants| variants.first())
-        else {
+        let Some(voice) = silent_loop(&library, hum.sound(), Bus::Effects) else {
             continue;
         };
         commands.spawn((
-            Voice::new(source.clone(), Bus::Effects),
-            PlaybackSettings::LOOP
-                .with_volume(Volume::Linear(0.))
-                .paused(),
+            voice,
             VehicleHum {
                 hum,
                 volume: 0.,
@@ -589,8 +582,7 @@ fn sea_sounds(
             sounds.write(PlaySound::at(Sound::HullSlap, at.with_y(surface)));
         }
         if hull.wooden && amplitude > 0.0 {
-            let up = Vec3::Y;
-            let rocking = (vehicle.spin - up * vehicle.spin.dot(up)).length();
+            let rocking = vehicle.spin.with_y(0.0).length();
             if rng.gen_range(0.0..1.0) < creaks(rocking) * secs {
                 sounds.write(PlaySound::at(Sound::HullCreak, centre));
             }

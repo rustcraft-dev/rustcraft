@@ -307,16 +307,9 @@ fn spawn_weather_loops(
         return;
     }
     for sound in [Sound::Rain, Sound::RainIndoors, Sound::Wind] {
-        let Some(source) = library.0.get(&sound).and_then(|variants| variants.first()) else {
-            continue;
-        };
-        commands.spawn((
-            Voice::new(source.clone(), Bus::Ambience),
-            PlaybackSettings::LOOP
-                .with_volume(Volume::Linear(0.))
-                .paused(),
-            WeatherLoop { sound, volume: 0. },
-        ));
+        if let Some(voice) = silent_loop(&library, sound, Bus::Ambience) {
+            commands.spawn((voice, WeatherLoop { sound, volume: 0. }));
+        }
     }
 }
 
@@ -532,6 +525,20 @@ fn play_weather_loops(
     }
 }
 
+/// The voice of a loop of `sound` on `bus`, paused and silent; none when the library has no such
+/// sound.
+pub(crate) fn silent_loop(
+    library: &SoundLibrary,
+    sound: Sound,
+    bus: Bus,
+) -> Option<(Voice, PlaybackSettings)> {
+    let source = library.0.get(&sound)?.first()?;
+    let playback = PlaybackSettings::LOOP
+        .with_volume(Volume::Linear(0.))
+        .paused();
+    Some((Voice::new(source.clone(), bus), playback))
+}
+
 /// Plays the loop of `sink` at `gain`, paused while it is not heard.
 pub(super) fn set_gain(sink: &mut VoiceSink, gain: f32) {
     if gain <= 0. {
@@ -696,12 +703,6 @@ mod tests {
             shelter,
             under_water: false,
         }
-    }
-
-    #[test]
-    fn a_loop_is_weighed_by_its_channel() {
-        assert_eq!(sink_gain(0.8, 0.), 0.);
-        assert_eq!(sink_gain(0.8, 0.5), 0.4);
     }
 
     #[test]

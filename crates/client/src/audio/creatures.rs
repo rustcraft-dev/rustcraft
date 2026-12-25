@@ -127,6 +127,7 @@ pub fn creature_calls(
         if mob.kind.is_giant() {
             continue;
         }
+        let at = transform.translation;
         // An arrow is heard as it is let fly and as it sticks in a block
         if mob.kind == MobKind::Arrow {
             let sound = match &voice {
@@ -136,7 +137,6 @@ pub fn creature_calls(
                 }
                 _ => None,
             };
-            let at = transform.translation;
             if ears.hear(at) {
                 sounds.write_batch(sound.map(|sound| PlaySound::at(sound, at)));
             }
@@ -149,9 +149,7 @@ pub fn creature_calls(
                 first
             }
         };
-        let at = transform.translation;
-        let heard = ears.hear(at);
-        if let (Some(call), true) = (call, heard) {
+        if let Some(call) = call.filter(|_| ears.hear(at)) {
             sounds.write(PlaySound::at(Sound::Creature(mob.kind, call), at));
         }
     }

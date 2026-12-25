@@ -261,8 +261,6 @@ mod tests {
         ] {
             let thrown = InventoryActionOutcome {
                 thrown: dirt(1),
-                smelted: None,
-                dropped: Vec::new(),
                 ..outcome(action, before, after)
             };
             assert_eq!(inventory_sound(&thrown), None, "{action:?}");

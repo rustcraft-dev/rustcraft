@@ -19,7 +19,7 @@ use super::{smoothstep, ClientDisasters};
 use crate::audio::mix::{Bus, REFERENCE_DISTANCE};
 use crate::audio::settings::{AudioSettings, Channel};
 use crate::audio::sounds::{DisasterSound, SoundLibrary};
-use crate::audio::weather::{ease, sink_gain};
+use crate::audio::weather::{ease, silent_loop, sink_gain};
 use crate::audio::{PlaySound, Sound, Voice, VoiceSink};
 use crate::state::GameState;
 
@@ -155,20 +155,14 @@ fn spawn_loops(
         return;
     }
     for sound in LOOPS {
-        let Some(source) = library
-            .0
-            .get(&Sound::Disaster(sound))
-            .and_then(|variants| variants.first())
-        else {
+        let looped = silent_loop(&library, Sound::Disaster(sound), Bus::Effects);
+        let Some((voice, playback)) = looped else {
             continue;
         };
         commands.spawn((
             Name::new("Disaster loop"),
-            Voice::new(source.clone(), Bus::Effects),
-            PlaybackSettings::LOOP
-                .with_volume(Volume::Linear(0.))
-                .with_spatial(true)
-                .paused(),
+            voice,
+            playback.with_spatial(true),
             Transform::default(),
             DisasterLoop { sound, volume: 0. },
         ));

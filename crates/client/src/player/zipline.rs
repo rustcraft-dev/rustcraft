@@ -2,7 +2,7 @@
 //! (`ChunkMap::ziplines`), drawn from post to post sagging a little, and drawn taut through the
 //! hands of each player hanging from them; and the bounce off a bounce mushroom
 //! (`Footwork::bounce_ms`), a boing and a puff of spores under the feet, for every player. The
-//! whirr of the pulley is `audio::zipline`'s, the raised arm `model`'s.
+//! whirr of the pulley is `audio::glide`'s, the raised arm `model`'s.
 
 use std::collections::HashMap;
 

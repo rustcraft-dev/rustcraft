@@ -26,7 +26,6 @@ pub mod sea;
 pub mod settings;
 mod vehicles;
 pub(crate) mod weather;
-mod zipline;
 
 pub(crate) use rc_audio::{
     mix,
@@ -41,7 +40,6 @@ pub fn audio_plugin(app: &mut App) {
         .add_plugins((
             weather::weather_sound_plugin,
             glide::glide_sound_plugin,
-            zipline::zipline_sound_plugin,
             vehicles::vehicle_sound_plugin,
             music::music_plugin,
             ambience::ambience_plugin,
@@ -155,6 +153,13 @@ fn click_on_activate(_: On<Activate>, mut sounds: MessageWriter<PlaySound>) {
     sounds.write(PlaySound::here(Sound::Click));
 }
 
+/// The sounds asked for since the last call.
+#[cfg(test)]
+fn heard(app: &mut App) -> Vec<PlaySound> {
+    let mut sounds = app.world_mut().resource_mut::<Messages<PlaySound>>();
+    sounds.drain().collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -168,12 +173,7 @@ mod tests {
             .add_systems(Update, hurt_sounds);
         app.world_mut().write_message(LocalPlayerHurt);
         app.update();
-        let heard: Vec<_> = app
-            .world_mut()
-            .resource_mut::<Messages<PlaySound>>()
-            .drain()
-            .collect();
-        assert_eq!(heard, [PlaySound::here(Sound::Hurt)]);
+        assert_eq!(heard(&mut app), [PlaySound::here(Sound::Hurt)]);
     }
 
     #[test]
@@ -189,13 +189,8 @@ mod tests {
             struck: None,
         });
         app.update();
-        let heard: Vec<_> = app
-            .world_mut()
-            .resource_mut::<Messages<PlaySound>>()
-            .drain()
-            .collect();
         assert_eq!(
-            heard,
+            heard(&mut app),
             [PlaySound::at(
                 Sound::Creature(MobKind::Gnawer, CreatureCall::Hurt),
                 at
@@ -212,12 +207,7 @@ mod tests {
         let at = Vec3::new(1.0, 2.0, 3.0);
         app.world_mut().write_message(PortalOpened { at });
         app.update();
-        let heard: Vec<_> = app
-            .world_mut()
-            .resource_mut::<Messages<PlaySound>>()
-            .drain()
-            .collect();
-        assert_eq!(heard, [PlaySound::at(Sound::PortalOpen, at)]);
+        assert_eq!(heard(&mut app), [PlaySound::at(Sound::PortalOpen, at)]);
     }
 
     #[test]
@@ -227,11 +217,6 @@ mod tests {
             .add_observer(click_on_activate);
         let entity = app.world_mut().spawn_empty().id();
         app.world_mut().trigger(Activate { entity });
-        let heard: Vec<_> = app
-            .world_mut()
-            .resource_mut::<Messages<PlaySound>>()
-            .drain()
-            .collect();
-        assert_eq!(heard, [PlaySound::here(Sound::Click)]);
+        assert_eq!(heard(&mut app), [PlaySound::here(Sound::Click)]);
     }
 }
