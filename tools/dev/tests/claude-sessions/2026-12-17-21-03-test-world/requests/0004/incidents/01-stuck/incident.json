@@ -2,7 +2,7 @@
   "type": "stuck",
   "req": 4,
   "t_ms": 134000,
-  "goal": "coal",
+  "goal": "have 8 coal",
   "stage": "find coal_ore (2 of 3)",
   "reason": "vertical shaft",
   "summary": "The body stayed 10 s at (379, 63, 257): the path to the coal at (385, 64, 263) goes down a vertical shaft.",

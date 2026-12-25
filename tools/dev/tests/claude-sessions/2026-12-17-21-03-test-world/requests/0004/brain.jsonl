@@ -1,4 +1,4 @@
-{"t_ms": 123100, "tick": 122462, "day": 3.353, "req": 4, "thread": 0, "src": "brain", "ev": "goal_started", "goal": {"have": "coal", "count": 8}, "plan": ["torches", "find coal_ore", "mine coal_ore"]}
+{"t_ms": 123100, "tick": 122462, "day": 3.353, "req": 4, "thread": 0, "src": "brain", "ev": "goal_started", "goal": "have 8 coal", "plan": ["torches", "find coal_ore", "mine coal_ore"]}
 {"t_ms": 123120, "tick": 122462, "day": 3.353, "req": 4, "thread": 0, "src": "brain", "ev": "need_raised", "need": "torches", "underground": true, "by": "under_a_roof", "sees_sky": false, "under_a_roof": true, "surface_y": 70, "feet_y": 63, "torches": 0, "thresholds": {"low": 4, "none": 0}}
 {"t_ms": 123200, "tick": 122464, "day": 3.353, "req": 4, "thread": 0, "src": "brain", "ev": "target_chosen", "target": "coal_ore", "at": [385, 64, 263], "origin": "memory"}
 {"t_ms": 134100, "tick": 122682, "day": 3.362, "req": 4, "thread": 0, "src": "brain", "ev": "instinct_took_over", "instinct": "climb_out"}

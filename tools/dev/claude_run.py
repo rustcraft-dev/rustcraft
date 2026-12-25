@@ -208,14 +208,6 @@ def load_session(folder: Path) -> dict:
     # the client's lines, which tell their request by `req`
     timeline += read_jsonl(folder / CLIENT_FILE)
     timeline.sort(key=lambda line: number(line.get("t_ms"), 0))
-    # incidents kept beside the requests, which tell theirs by `req`
-    if (folder / "incidents").is_dir():
-        for place in sorted((folder / "incidents").glob("*")):
-            if place.is_dir():
-                incident = load_incident(place)
-                req = incident["incident"].get("req")
-                if req in requests:
-                    requests[req]["incidents"].append(incident)
     session = {"dir": folder, "name": folder.name, "head": head, "timeline": timeline}
     session["requests"] = [story(r, timeline) for r in sorted(requests.values(), key=sort_key)]
     mark_outliers(session["requests"])
@@ -250,19 +242,13 @@ def story(request: dict, timeline: list[dict]) -> dict:
     calls = [l for l in claude if l.get("ev") == "called"]
     answers = [l for l in claude if l.get("ev") == "answered"]
     effects = [l for l in tools if l.get("ev") == "effect"] + [l for l in world]
-    edits = read_jsonl(request["dir"] / "edits.jsonl")
-    changed = changed_world(calls, answers, effects, edits)
+    changed = changed_world(answers, effects)
 
     origin = record.get("origin") or asked.get("origin") or {}
-    if not isinstance(origin, dict):
-        origin = {"kind": str(origin)}
     message = record.get("message", asked.get("message", ""))
-    kind = record.get("kind") or kind_of(calls, origin, changed)
-    if kind not in KINDS:
-        kind = "other"
+    kind = kind_of(calls, origin, changed)
 
-    written = [signal_name(s) for s in record.get("signals") or []]
-    written = [s for s in written if s]
+    written = list(record.get("signals") or [])
     derived = derive_signals(request["incidents"], sources, record, calls, answers, effects, ends, changed)
     derived = [s for s in derived if s not in written]
 
@@ -287,7 +273,6 @@ def story(request: dict, timeline: list[dict]) -> dict:
         "sources": sources,
         "incidents": request["incidents"],
         "images": request["images"],
-        "edits": edits,
         "origin": origin,
         "message": message if isinstance(message, str) else json.dumps(message),
         "kind": kind,
@@ -309,23 +294,13 @@ def story(request: dict, timeline: list[dict]) -> dict:
     }
 
 
-def signal_name(signal) -> str | None:
-    if isinstance(signal, str):
-        return signal
-    if isinstance(signal, dict):
-        return signal.get("name") or signal.get("signal") or signal.get("kind")
-    return None
-
-
-def changed_world(calls, answers, effects, edits) -> bool:
+def changed_world(answers, effects) -> bool:
     for effect in effects:
         if effect.get("src") == "world" and effect.get("ev") != "edit_undone":
             return True
         for key in ("laid", "placed", "changed", "blocks", "removed"):
             if (number(effect.get(key), 0) or 0) > 0:
                 return True
-    if edits:
-        return True
     if effects:
         return False
     # no effect written: a tool that changes the world and answered well
@@ -359,8 +334,8 @@ def kind_of(calls: list[dict], origin: dict, changed: bool) -> str:
 
 
 def derive_signals(incidents, sources, record, calls, answers, effects, ends, changed) -> list[str]:
-    """The signals of the reports that the lines of a request show (lot 4 of the black box
-    writes them in `request.json`; until then, and for older sessions, they are read here)."""
+    """The signals of the reports that the lines of a request show: `request.json` has those of
+    the last end of a turn, a request that still runs or that a crash cut shows its own here."""
     claude, player = sources["claude"], sources["player"]
     signals = []
 
@@ -561,7 +536,7 @@ def ron_text(text) -> str:
 
 def game_context(record: dict) -> dict:
     """What the context sent to Claude (`[Game: …]`) tells of the player: `feet`, `time`,
-    `mode`, `difficulty`, `health`, `food`, `inventory`, those it holds."""
+    `mode`, `difficulty`, `health`, `food`, those it holds."""
     context = str(record.get("context") or "")
     told = {}
     if "[Game: " not in context:
@@ -570,42 +545,14 @@ def game_context(record: dict) -> dict:
     try:
         here = json.loads(body).get("here") or {}
     except (ValueError, AttributeError):
-        here = None
-    if isinstance(here, dict):
-        cell = here.get("block") or here.get("feet")
-        if isinstance(cell, list) and len(cell) == 3:
-            told["feet"] = [int(number(v, 0) // 1) for v in cell]
-        for key in ("time", "mode", "difficulty", "health", "food", "inventory"):
-            if here.get(key) is not None:
-                told[key] = here[key]
         return told
-    # the context as words: "the player stands at (372, 70, 250)…; inventory: 12 oak_planks, …"
-    at = re.search(r"stands at \((-?\d+), (-?\d+), (-?\d+)\)", body)
-    if at:
-        told["feet"] = [int(v) for v in at.groups()]
-    held = re.search(r"inventory: ([^;\]]+)", body)
-    if held:
-        told["inventory"] = held.group(1)
+    cell = here.get("block")
+    if isinstance(cell, list) and len(cell) == 3:
+        told["feet"] = [int(number(v, 0)) for v in cell]
+    for key in ("time", "mode", "difficulty", "health", "food"):
+        if here.get(key) is not None:
+            told[key] = here[key]
     return told
-
-
-def inventory_of(value) -> list[tuple[str, int]]:
-    """An inventory as the context tells it (a text "12 oak_planks, 1 stone_pickaxe", a map or a
-    list of stacks), as (item, count)."""
-    if isinstance(value, dict):
-        return [(str(k), int(number(v, 1))) for k, v in value.items()]
-    if isinstance(value, list):
-        out = []
-        for stack in value:
-            if isinstance(stack, dict) and (stack.get("item") or stack.get("name")):
-                out.append((str(stack.get("item") or stack.get("name")), int(number(stack.get("count") or stack.get("nb"), 1))))
-        return out
-    out = []
-    for part in str(value or "").split(","):
-        words = part.split()
-        if len(words) == 2 and words[0].isdigit():
-            out.append((words[1], int(words[0])))
-    return out
 
 
 def first_tick(request: dict) -> int | None:
@@ -627,7 +574,7 @@ def proposed_checks(request: dict) -> list[tuple[str, str]]:
     """The checks a case of `request` could have, each with why: from its kind, its effects and
     its signals. Proposed only: a person reads them before keeping them."""
     kind, signals = request["kind"], set(request["signals"])
-    effects = [e for e in request["effects"] + request["edits"] if e.get("ev") == "effect" or "laid" in e]
+    effects = [e for e in request["effects"] if e.get("ev") == "effect" or "laid" in e]
     changed = sum(int(number(e.get("laid"), 0)) for e in effects)
     boxes = [e["bbox"] for e in effects if isinstance(e.get("bbox"), list) and len(e["bbox"]) == 2 and number(e.get("laid"), 0) > 0]
     out = []
@@ -656,13 +603,10 @@ def proposed_checks(request: dict) -> list[tuple[str, str]]:
 
 
 def case_text(session: dict, request: dict) -> str:
-    """The case of the bench (`agent/bench/cases.ron`) that replays `request`: the game's own when
-    it made one (`record.case`), else one made here, its checks proposed in comments."""
-    record = request["record"]
-    if isinstance(record.get("case"), str) and record["case"].strip():
-        return record["case"].rstrip() + "\n"
+    """The case of the bench (`agent/bench/cases.ron`) that replays `request`, its checks proposed
+    in comments."""
     head = session["head"]
-    told = game_context(record)
+    told = game_context(request["record"])
     mode = str(told.get("mode") or head.get("mode") or "creative").capitalize()
     tick = number(told.get("time"), first_tick(request))
     feet = told.get("feet")
@@ -707,25 +651,24 @@ def stage_of(text) -> int | None:
 
 def trial_text(session: dict, request: dict, which: str | None = None) -> str:
     """The trial of the arena (`agent/brain/arena/trials.rs`) that replays an incident of the body
-    of `request` (the first, or the one named `which`): the game's own when it made one
-    (`trial.ron` beside the incident), else one made here."""
+    of `request` (the first, or the one named `which`)."""
     incidents = request["incidents"]
     incident = next((i for i in incidents if which in (None, i["name"]) or which == str(i["incident"].get("type"))), None)
-    if incident and (incident["dir"] / "trial.ron").is_file():
-        return (incident["dir"] / "trial.ron").read_text()
     head = session["head"]
     told = game_context(request["record"])
     facts = incident["incident"] if incident else {}
     body = facts.get("body") if isinstance(facts.get("body"), dict) else {}
     feet = body.get("feet") or told.get("feet")
     started = next((l for l in request["sources"].get("brain", []) if l.get("ev") == "goal_started"), {})
-    goal = started.get("goal")
-    words = " ".join(str(v) for v in (facts.get("goal"), facts.get("stage"), goal, request["message"]))
-    stage = stage_of(facts.get("goal")) or stage_of(facts.get("stage")) or stage_of(goal)
-    finish = stage is not None or goal == "finish" or "finish" in words or "termine" in words
+    goal = facts.get("goal") or started.get("goal")
+    # as `Goal` is written (`agent/brain/planner.rs`)
+    have = re.fullmatch(r"have (\d+) (\w+)", goal or "")
+    reach = re.fullmatch(r"reach y (-?\d+)", goal or "")
+    words = " ".join(str(v) for v in (goal, facts.get("stage"), request["message"]))
+    stage = stage_of(goal) or stage_of(facts.get("stage"))
+    finish = stage is not None or "finish" in words or "termine" in words
     name = f"{re.sub(r'[^a-z0-9]+', '-', str(facts.get('type') or 'incident'))}-{re.sub(r'[^a-z0-9]+', '-', str(facts.get('goal') or 'goal').lower()).strip('-')}"
     tick = tick_near(request, facts.get("t_ms")) if incident else number(told.get("time"), first_tick(request))
-    inventory = inventory_of(body.get("inventory") or told.get("inventory"))
     summary = facts.get("summary") or facts.get("reason") or ""
     origin = "{}, request {} ({}): {}".format(session["name"], request["req"], request["message"][:80], summary)
     out = [
@@ -744,12 +687,8 @@ def trial_text(session: dict, request: dict, which: str | None = None) -> str:
         out.append(f"    feet: ({int(feet[0])}, {int(feet[1])}, {int(feet[2])}),")
     else:
         out.append("    feet: (0, 0, 0), // not in the black box: where the body stood")
-    items = ", ".join(f"({ron_text(item)}, {count})" for item, count in inventory)
-    out.append(f"    // what the player held when it asked, as its context tells it: read it again for the incident")
-    out.append(f"    inventory: [{items}],")
     held = body.get("held")
-    if held and not any(item == held for item, _ in inventory):
-        out.append(f"    // it held {held}")
+    out.append(f"    inventory: [], // not in the black box{f': it held {held}' if held else ''}")
     for key in ("health", "food"):
         value = body.get(key, told.get(key))
         if number(value) is not None:
@@ -759,12 +698,13 @@ def trial_text(session: dict, request: dict, which: str | None = None) -> str:
     out.append(f"    time: {int(tick) if tick is not None else 18000},")
     if finish:
         out += ["    goal: Finish,", f"    stage: {stage or 1},"]
-    elif isinstance(goal, dict) and goal.get("have"):
-        out.append(f"    goal: Have(item: {ron_text(goal['have'])}, count: {int(number(goal.get('count'), 1))}),")
-    elif facts.get("goal"):
-        out.append(f"    goal: Have(item: {ron_text(facts['goal'])}, count: 1),")
+    elif have:
+        out.append(f"    goal: Have(item: {ron_text(have.group(2))}, count: {have.group(1)}),")
+    elif reach:
+        out.append(f"    goal: ReachY({reach.group(1)}),")
     else:
-        out.append("    goal: Finish, // the goal of the body: not in the black box")
+        why = f"\"{goal}\", which no trial tells" if goal else "not in the black box"
+        out.append(f"    goal: Finish, // the goal of the body: {why}")
         out.append("    stage: 1,")
     out.append(f"    // its time in the arena: half a day, the cap of a stage, until measured")
     out.append(f"    expect: (ticks: {STAGE_TICKS}, times: 3.0),")
@@ -975,9 +915,9 @@ def request_markdown(r: dict) -> str:
         else:
             out += [f"**{at} {ev}**: {what(line)}", ""]
 
-    effects = r["effects"] + r["edits"]
+    effects = r["effects"]
     out += ["## Effects", ""]
-    out += [f"- {clock(l.get('t_ms'))} {l.get('src', 'edit')}/{l.get('ev', '?')} {what(l)}" for l in effects] or ["No effect written."]
+    out += [f"- {clock(l.get('t_ms'))} {l.get('src', '?')}/{l.get('ev', '?')} {what(l)}" for l in effects] or ["No effect written."]
     out += ["", "## Pictures", ""]
     out += [f"- {path}" for path in r["images"]] or ["None."]
     reaction = r["sources"]["player"]
@@ -1028,7 +968,6 @@ def request_json(r: dict) -> dict:
     detail = request_summary(r)
     detail["record"] = r["record"]
     detail["lines"] = {src: lines for src, lines in r["sources"].items() if lines}
-    detail["edits"] = r["edits"]
     detail["images"] = r["images"]
     detail["incidents"] = [
         {"name": i["name"], "type": i["type"], "dir": str(i["dir"]), "incident": i["incident"], "shots": i["shots"], "cells": i["cells"]}

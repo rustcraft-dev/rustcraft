@@ -12,7 +12,7 @@
   "corrected_by": null,
   "message": "how many diamonds does a pickaxe take?",
   "lang": "en",
-  "context": "how many diamonds does a pickaxe take?\n\n[Game: you are in the world test-world, day 3, 08:12; the player stands at (372, 70, 250), facing north; inventory: 12 oak_planks, 1 stone_pickaxe]",
+  "context": "how many diamonds does a pickaxe take?\n\n[Game: {\"here\": {\"name\": \"Tester\", \"feet\": [372.5, 70.0, 250.5], \"block\": [372, 70, 250], \"facing\": \"north\", \"mode\": \"survival\", \"flying\": false, \"health\": 20, \"food\": 18, \"time\": 122462, \"hour\": 8.2, \"difficulty\": \"normal\"}, \"agents\": []}]",
   "memory_bytes": 2048,
   "prompt": {
     "fingerprint": "5f3a9c0e1b7d2a44",

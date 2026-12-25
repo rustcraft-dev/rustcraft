@@ -70,14 +70,13 @@ writes this text beside it in `summary.md`, and leaves a `summary.md` it finds a
   its message as it is, the seed of the world, where the player stood (`start: At(x, y, z)`) and
   the tick (`time: Tick(n)`). One check is held (`Answered`); the others are proposed in comments
   from what the request did (the blocks it changed, the size of its work, its signals), to read
-  before keeping them. When the game wrote the case itself (`record.case` of `request.json`), it
-  is printed as it is.
+  before keeping them.
 - `just claude-run <N> --trial [INCIDENT]` prints an incident of the body of the request (the
   first, or the one named, as `01-stuck`) as a trial of the arena ([Run the arena](./run-the-arena.md),
   "Trials"): the seed, the cell of the feet, the health and the food at the incident, the tick,
-  the goal (`Finish` and its stage, or `Have`), what the player held when it asked, and the
-  expectation, the stage passed in less than 3 times its time in the arena. A `trial.ron` the game
-  wrote beside the incident is printed as it is.
+  the goal (`Finish` and its stage, `Have` or `ReachY`; another is said in a comment), and the
+  expectation, the stage passed in less than 3 times its time in the arena. What the body carried
+  is not in the black box: its inventory is to be written.
 
 The same texts are the admin's "Copy as bench case" and "Copy as arena trial" of a report sent
 to the hub.

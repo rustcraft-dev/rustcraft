@@ -155,13 +155,6 @@ class Example(unittest.TestCase):
         question = next(r for r in self.session["requests"] if r["kind"] == "question")
         self.assertIn("// Unchanged,", run("--dir", self.root, question["req"], "--case"))
 
-    def test_a_case_the_game_made_is_given_as_it_is(self):
-        record = self.dir / "requests/0001/request.json"
-        written = json.loads(record.read_text())
-        written["case"] = '(id: "made", prompt: "x", checks: [Answered])'
-        record.write_text(json.dumps(written))
-        self.assertEqual(run("--dir", self.root, 1, "--case"), written["case"] + "\n")
-
     def test_a_trial_starts_from_the_incident_where_the_body_stood(self):
         piloted = next(r for r in self.session["requests"] if r["incidents"])
         incident = piloted["incidents"][0]["incident"]
@@ -172,17 +165,26 @@ class Example(unittest.TestCase):
         self.assertIn(f"health: {incident['body']['health']},", trial)
         self.assertIn("expect: (ticks: ", trial)
         self.assertEqual(trial.count("("), trial.count(")"), trial)
-        # the trial the game wrote beside its incident is given as it is
-        (piloted["incidents"][0]["dir"] / "trial.ron").write_text("(name: \"made\")\n")
-        self.assertEqual(run("--dir", self.root, piloted["req"], "--trial"), "(name: \"made\")\n")
 
-    def test_a_trial_of_the_goal_finish_names_its_stage(self):
+    def trial_of_goal(self, goal: str) -> str:
+        """The trial of the incident of the example, its body after `goal`."""
         piloted = next(r for r in self.session["requests"] if r["incidents"])
         place = piloted["incidents"][0]["dir"] / "incident.json"
         incident = json.loads(place.read_text())
-        incident["goal"] = "stage 2 of 9"
+        incident["goal"] = goal
         place.write_text(json.dumps(incident))
-        trial = run("--dir", self.root, piloted["req"], "--trial")
+        return run("--dir", self.root, piloted["req"], "--trial")
+
+    def test_a_trial_has_the_goal_the_body_was_given(self):
+        self.assertIn('goal: Have(item: "coal", count: 8),', self.trial_of_goal("have 8 coal"))
+        self.assertIn("goal: ReachY(12),", self.trial_of_goal("reach y 12"))
+        # a goal the arena has no trial of is said, not made up
+        farm = self.trial_of_goal("farm 3 wheat")
+        self.assertNotIn("Have(", farm)
+        self.assertIn('// the goal of the body: "farm 3 wheat"', farm)
+
+    def test_a_trial_of_the_goal_finish_names_its_stage(self):
+        trial = self.trial_of_goal("stage 2 of 9")
         self.assertIn("goal: Finish,", trial)
         self.assertIn("stage: 2,", trial)
 
@@ -222,11 +224,9 @@ class Example(unittest.TestCase):
         figures = json.loads(run("--dir", self.root, "--stats", "--json"))
         self.assertEqual(figures["requests"], len(self.session["requests"]))
         self.assertEqual(sum(k["requests"] for k in figures["kinds"].values()), figures["requests"])
-        for kind in figures["kinds"].values():
-            self.assertLessEqual(0, kind["succeeded"])
-            self.assertLessEqual(kind["succeeded"], 1)
-        for tool in figures["failing_tools"]:
-            self.assertLessEqual(tool["failed"], tool["calls"])
+        # of the hut and its correction, the first was corrected
+        self.assertEqual(figures["kinds"]["build"]["succeeded"], 0.5)
+        self.assertEqual([(t["tool"], t["calls"], t["failed"]) for t in figures["failing_tools"]], [("build", 3, 2)])
         self.assertIn("## By kind", run("--dir", self.root, "--stats"))
 
     def test_a_game_folder_is_read_as_its_sessions(self):
