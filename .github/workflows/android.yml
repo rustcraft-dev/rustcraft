@@ -70,32 +70,7 @@ env:
   ARTIFACT: ${{ inputs.name && 'archive-android' || 'android' }}
 
 jobs:
-  # What to build: the caller's commit, or the branch's head by hand
-  plan:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-
-    outputs:
-      commit: ${{ steps.plan.outputs.commit }}
-      version: ${{ steps.plan.outputs.version }}
-
-    steps:
-    - name: Choose the commit
-      id: plan
-      env:
-        CALLED_COMMIT: ${{ inputs.commit }}
-        CALLED_VERSION: ${{ inputs.version }}
-      run: |
-        commit=${CALLED_COMMIT:-$GITHUB_SHA}
-        {
-          echo "commit=$commit"
-          echo "version=$CALLED_VERSION"
-        } >> "$GITHUB_OUTPUT"
-        echo "Android: ${commit:0:7} ${CALLED_VERSION:-(version of the crates)}, as $ASSET" >> "$GITHUB_STEP_SUMMARY"
-
   build:
-    needs: plan
-    if: needs.plan.outputs.commit
     runs-on: ubuntu-latest
     # 4 cores: Bevy for arm64 in release from nothing takes about 2 h
     timeout-minutes: 300
@@ -104,7 +79,8 @@ jobs:
     - name: Checkout code
       uses: actions/checkout@v7
       with:
-        ref: ${{ needs.plan.outputs.commit }}
+        # the caller's commit, or the branch's head by hand
+        ref: ${{ inputs.commit || github.sha }}
         persist-credentials: false
         # the number of commits is the app's versionCode, which must grow from one APK to the next
         fetch-depth: 0
@@ -145,8 +121,8 @@ jobs:
 
     - name: Build the app
       env:
-        RUSTCRAFT_VERSION: ${{ needs.plan.outputs.version }}
-        RUSTCRAFT_COMMIT_FULL: ${{ needs.plan.outputs.commit }}
+        RUSTCRAFT_VERSION: ${{ inputs.version }}
+        RUSTCRAFT_COMMIT_FULL: ${{ inputs.commit || github.sha }}
         PROFILE: ${{ inputs.profile || 'dist' }}
         RUSTCRAFT_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.RUSTCRAFT_ANDROID_KEYSTORE_PASSWORD }}
         RUSTCRAFT_ANDROID_KEY_ALIAS: ${{ secrets.RUSTCRAFT_ANDROID_KEY_ALIAS }}
@@ -158,6 +134,7 @@ jobs:
         export RUSTCRAFT_DIRTY=0
         # the NDK the app is made with (apps/android/README.md), not the image's default
         export ANDROID_NDK_HOME=$ANDROID_NDK_LATEST_HOME
+        echo "Android: $RUSTCRAFT_COMMIT ${RUSTCRAFT_VERSION:-(version of the crates)}, as $ASSET" >> "$GITHUB_STEP_SUMMARY"
         [ -n "$RUSTCRAFT_VERSION" ] || unset RUSTCRAFT_VERSION
         tools/dev/android.sh build --release --profile "$PROFILE" --abi arm64-v8a
         mv apps/android/app/build/outputs/apk/release/app-release.apk "$ASSET"

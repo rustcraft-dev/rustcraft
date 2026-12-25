@@ -55,32 +55,7 @@ env:
   ARTIFACT: ${{ inputs.name && 'archive-ios' || 'ios' }}
 
 jobs:
-  # What to build: the caller's commit, or the branch's head by hand
-  plan:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-
-    outputs:
-      commit: ${{ steps.plan.outputs.commit }}
-      version: ${{ steps.plan.outputs.version }}
-
-    steps:
-    - name: Choose the commit
-      id: plan
-      env:
-        CALLED_COMMIT: ${{ inputs.commit }}
-        CALLED_VERSION: ${{ inputs.version }}
-      run: |
-        commit=${CALLED_COMMIT:-$GITHUB_SHA}
-        {
-          echo "commit=$commit"
-          echo "version=$CALLED_VERSION"
-        } >> "$GITHUB_OUTPUT"
-        echo "iOS: ${commit:0:7} ${CALLED_VERSION:-(version of the crates)}, as $ASSET" >> "$GITHUB_STEP_SUMMARY"
-
   build:
-    needs: plan
-    if: needs.plan.outputs.commit
     runs-on: macos-latest
     # 3 cores: a release build from nothing takes about 2 h there (archives.yml)
     timeout-minutes: 300
@@ -89,7 +64,8 @@ jobs:
     - name: Checkout code
       uses: actions/checkout@v7
       with:
-        ref: ${{ needs.plan.outputs.commit }}
+        # the caller's commit, or the branch's head by hand
+        ref: ${{ inputs.commit || github.sha }}
         persist-credentials: false
         # the number of commits is the app's build number
         fetch-depth: 0
@@ -121,13 +97,14 @@ jobs:
 
     - name: Build the app
       env:
-        RUSTCRAFT_VERSION: ${{ needs.plan.outputs.version }}
-        RUSTCRAFT_COMMIT_FULL: ${{ needs.plan.outputs.commit }}
+        RUSTCRAFT_VERSION: ${{ inputs.version }}
+        RUSTCRAFT_COMMIT_FULL: ${{ inputs.commit || github.sha }}
         PROFILE: ${{ inputs.profile || 'release' }}
       run: |
         export RUSTCRAFT_COMMIT=${RUSTCRAFT_COMMIT_FULL:0:7}
         export RUSTCRAFT_BRANCH=${GITHUB_REF_NAME}
         export RUSTCRAFT_DIRTY=0
+        echo "iOS: $RUSTCRAFT_COMMIT ${RUSTCRAFT_VERSION:-(version of the crates)}, as $ASSET" >> "$GITHUB_STEP_SUMMARY"
         [ -n "$RUSTCRAFT_VERSION" ] || unset RUSTCRAFT_VERSION
         tools/dev/ios.sh build --profile "$PROFILE" --out ios-out
         mv ios-out/rustcraft.ipa "$ASSET"
