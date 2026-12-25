@@ -27,6 +27,7 @@ use crate::threshold::hall;
 use crate::{Cell, Column, Material, Shape, Stone, LAKE_TOP, SLAB_BOTTOM, WINDOW_RADIUS};
 
 pub(crate) use cavern::Cavern;
+pub(crate) use forest::voxelise;
 pub(crate) use pillars::Pillar;
 
 /// How thick the cavern's skin of rock is at its walls.

@@ -18,12 +18,11 @@
 //! cells and the cradles' are the garden: a column finds its runs of them (`garden_hits`), put
 //! in the shaft's air (`garden_cell`).
 
-use std::collections::BTreeMap;
 use std::f32::consts::TAU;
 
 use crate::cradles::Cradle;
 use crate::gardens::near_terrace;
-use crate::inverted::unit;
+use crate::inverted::{unit, voxelise};
 use crate::leaning::{span_at, Planter, Span};
 use crate::noise::{plane, Circle};
 use crate::rivers::SPILL;
@@ -510,71 +509,16 @@ pub(crate) fn plant(
             )
         })
         .collect();
-    // their cells in a box around them, then the runs of each column of it
-    let (mut x0, mut x1, mut y0, mut y1, mut z0, mut z1) =
-        (i32::MAX, i32::MIN, i32::MAX, i32::MIN, i32::MAX, i32::MIN);
-    for &(lx, ly, lz, radius, high) in &lumps {
-        x0 = x0.min((lx - radius).floor() as i32);
-        x1 = x1.max((lx + radius).ceil() as i32);
-        y0 = y0.min((ly - high).floor() as i32);
-        y1 = y1.max((ly + high).ceil() as i32);
-        z0 = z0.min((lz - radius).floor() as i32);
-        z1 = z1.max((lz + radius).ceil() as i32);
-    }
-    let (wide, deep, tall) = (
-        (x1 - x0 + 1) as usize,
-        (z1 - z0 + 1) as usize,
-        (y1 - y0 + 1) as usize,
-    );
-    let mut leaves = vec![false; wide * deep * tall];
-    let at = |x: i32, y: i32, z: i32| {
-        ((x - x0) as usize * deep + (z - z0) as usize) * tall + (y - y0) as usize
-    };
-    for &(lx, ly, lz, radius, high) in &lumps {
-        for x in (lx - radius).floor() as i32..=(lx + radius).ceil() as i32 {
-            let ex = x as f32 + 0.5 - lx;
-            for z in (lz - radius).floor() as i32..=(lz + radius).ceil() as i32 {
-                let ez = z as f32 + 0.5 - lz;
-                let across = (ex * ex + ez * ez) / (radius * radius);
-                if across > 1.0 {
-                    continue;
-                }
-                for y in (ly - high).floor() as i32..=(ly + high).ceil() as i32 {
-                    let ey = y as f32 + 0.5 - ly;
-                    let e = across + (ey / high).powi(2);
-                    let cell = at(x, y, z);
-                    if leaves[cell]
-                        || e > 1.0
-                        || e > RIM && hash(site, LEAF_SALT, x, y, z).is_multiple_of(RAGGED_ONE_IN)
-                    {
-                        continue;
-                    }
-                    leaves[cell] = true;
-                }
-            }
-        }
-    }
-    let mut lowest: BTreeMap<(i32, i32), i32> = BTreeMap::new();
-    for x in x0..=x1 {
-        for z in z0..=z1 {
-            let mut run: Option<(i32, i32)> = None;
-            for y in y0..=y1 + 1 {
-                let leaf = y <= y1 && leaves[at(x, y, z)];
-                match (&mut run, leaf) {
-                    (Some(r), true) => r.1 = y,
-                    (None, true) => run = Some((y, y)),
-                    (Some(r), false) => {
-                        planter.put_run(x, z, *r, LEAF, foliage);
-                        lowest.entry((x, z)).or_insert(r.0);
-                        run = None;
-                    }
-                    (None, false) => {}
-                }
-            }
+    let ragged = |x, y, z| hash(site, LEAF_SALT, x, y, z).is_multiple_of(RAGGED_ONE_IN);
+    let leaves = voxelise(&lumps, RIM, ragged);
+    for (&(x, z), runs) in &leaves {
+        for &run in runs {
+            planter.put_run(x, z, run, LEAF, foliage);
         }
     }
     // the lianas, from the lowest leaf of some columns, in the shaft's air
-    for (&(x, z), &low) in &lowest {
+    for (&(x, z), runs) in &leaves {
+        let low = runs[0].0;
         let l = hash(site, LIANA_SALT, x, 0, z);
         if !l.is_multiple_of(LIANA_ONE_IN) || columns.iter().any(|c| (c.0, c.1) == (x, z)) {
             continue;
@@ -600,38 +544,10 @@ pub(crate) fn plant(
 mod tests {
     use std::collections::HashMap;
 
+    use crate::basins::tests::open;
     use crate::needles::tests::of_a_needle;
     use crate::*;
     use {Cell::*, Material::*};
-
-    /// Whether water beside the cell, or over it, would flow into it: air, or what holds no
-    /// water (plants, leaves, lianas, cascade).
-    fn open(cell: Cell) -> bool {
-        match cell {
-            Air => true,
-            Put(m) | Face(m) | Fill(m) => matches!(
-                m,
-                Falls
-                    | Liana
-                    | HangingRoots
-                    | Leaves
-                    | OakLeaves
-                    | JungleLeaves
-                    | Blossom
-                    | LeaningLeaves
-                    | TallGrass
-                    | Fern
-                    | Glowcap
-                    | Reed
-                    | Plume
-                    | Chain
-                    | CliffBeard
-                    | LanternFruit
-                    | WyvernEgg
-            ),
-            Keep | Dam | Pruned => false,
-        }
-    }
 
     /// The cells from `lo` to `hi` of every column within `scan` of the centre along x and z,
     /// indexed `[(x + scan) * side + z + scan][y - lo]`, worked out on 16 threads.

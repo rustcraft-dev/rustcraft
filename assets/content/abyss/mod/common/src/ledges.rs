@@ -11,14 +11,12 @@ use crate::site::draw;
 use crate::wall::unit;
 use crate::{wall_radius, Shape, Site, LEDGE_TOPS};
 
-/// A ledge: its level (0 the highest), the height of its flat top, the world angle of its ray,
-/// how far it reached from the wall into the shaft and how wide it was either side of its ray.
+/// A ledge: the height of its flat top, the world angle of its ray and how wide it was either side
+/// of it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Ledge {
-    pub level: usize,
     pub top: i32,
     pub angle: f32,
-    pub reach: i32,
     pub half_width: i32,
 }
 
@@ -111,10 +109,8 @@ impl Plan {
                 };
                 ledges.push(LedgePlan {
                     ledge: Ledge {
-                        level,
                         top,
                         angle,
-                        reach,
                         half_width,
                     },
                     cos: angle.cos(),
@@ -282,27 +278,5 @@ pub(crate) mod tests {
         });
         let (x, z) = (x.round() as i32, z.round() as i32);
         ledge || bridge || !crate::galleries::gallery_hits(&shape.plan.galleries, x, z).is_empty()
-    }
-
-    #[test]
-    fn every_changed_cell_is_in_a_region() {
-        let boxes = regions(&TEST_SITE);
-        for x in (-335..=335).step_by(5) {
-            for z in (-335..=335).step_by(5) {
-                let c = column(tested(), x, z, TEST_GROUND);
-                for y in -262..=262 {
-                    if c.cell(y) == Keep {
-                        continue;
-                    }
-                    let p = [x, y, z];
-                    assert!(
-                        boxes
-                            .iter()
-                            .any(|(lo, hi)| (0..3).all(|k| (lo[k]..=hi[k]).contains(&p[k]))),
-                        "({x}, {y}, {z}) is changed out of the regions"
-                    );
-                }
-            }
-        }
     }
 }

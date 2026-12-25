@@ -21,9 +21,9 @@
 //! Every cell is planned in `Shape::new` (`Leaning::new`): a column finds the runs of its cells
 //! a tree holds (`hits`).
 
-use std::collections::{BTreeMap, BTreeSet};
 use std::f32::consts::TAU;
 
+use crate::lagoon::{LEAF, LOG};
 use crate::life::unit;
 use crate::rivers::in_gorge;
 use crate::site::{draw, mix};
@@ -340,20 +340,25 @@ fn tree(
     }
     // the trunk, its first blocks 2 by 2 out from the centre
     let (sx, sz) = (-ux.signum() as i32, -uz.signum() as i32);
-    let mut logs = BTreeSet::new();
+    let mut planter = Planter::default();
     for k in 0..(length / STEP) as i32 {
         let t = k as f32 * STEP;
         let cell = [bx + t * dx, by + t * dy, bz + t * dz].map(|v| v.floor() as i32);
-        logs.insert((cell[0], cell[2], cell[1]));
+        planter.put(cell[0], cell[1], cell[2], LOG, Material::LeaningLog);
         if t < THICK {
             for (ox, oz) in [(sx, 0), (0, sz), (sx, sz)] {
-                logs.insert((cell[0] + ox, cell[2] + oz, cell[1]));
+                planter.put(
+                    cell[0] + ox,
+                    cell[1],
+                    cell[2] + oz,
+                    LOG,
+                    Material::LeaningLog,
+                );
             }
         }
     }
     // the crown, its edge wavering by a hash of each cell
     let key = draw(site, draws + 3);
-    let mut leaves = BTreeSet::new();
     let (wide, high) = (crown.ceil() as i32 + 1, CROWN_HIGH.ceil() as i32 + 1);
     for x in cx - wide..=cx + wide {
         for z in cz - wide..=cz + wide {
@@ -367,27 +372,9 @@ fn tree(
                 let h = mix(key ^ LEAF_SALT ^ mix(u64::from(x as u32) << 32 | u64::from(z as u32)))
                     ^ u64::from(y as u32);
                 let jitter = JITTER * unit(mix(h)) - JITTER / 2.0;
-                if at < 1.0 + jitter && !logs.contains(&(x, z, y)) {
-                    leaves.insert((x, z, y));
+                if at < 1.0 + jitter {
+                    planter.put(x, y, z, LEAF, Material::LeaningLeaves);
                 }
-            }
-        }
-    }
-    // the runs of each column: its logs first, then its leaves
-    let mut columns: BTreeMap<(i32, i32), Vec<Span>> = BTreeMap::new();
-    for (cells, what) in [
-        (logs, Material::LeaningLog),
-        (leaves, Material::LeaningLeaves),
-    ] {
-        for (x, z, y) in cells {
-            let spans = columns.entry((x, z)).or_default();
-            match spans.last_mut() {
-                Some(s) if s.what == Some(what) && s.hi + 1 == y => s.hi = y,
-                _ => spans.push(Span {
-                    lo: y,
-                    hi: y,
-                    what: Some(what),
-                }),
             }
         }
     }
@@ -397,7 +384,7 @@ fn tree(
         tip,
         crown,
     };
-    Some((tree, Planted::new(columns)?))
+    Some((tree, planter.planted()?))
 }
 
 /// The leaning trees of the shape.

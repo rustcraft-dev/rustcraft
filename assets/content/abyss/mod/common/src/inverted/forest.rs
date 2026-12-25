@@ -501,7 +501,8 @@ fn grow(
             lumps.push(lump(mix(k ^ (0x10 + m)), tip, small, m == 0));
         }
     }
-    let leaf_cells = voxelise(key, &lumps);
+    let ragged = |x, y, z| hash(key, LEAF_SALT, x, y, z).is_multiple_of(RAGGED_ONE_IN);
+    let leaf_cells = voxelise(&lumps, RIM, ragged);
     let trunk_columns: Vec<(i32, i32)> = roots.iter().map(|c| (c.0, c.1)).collect();
     for (&(lx, lz), runs) in &leaf_cells {
         for &(lo, hi) in runs {
@@ -559,10 +560,12 @@ fn materials(h: u64) -> (Material, Material) {
     (log, leaves)
 }
 
-/// The cells of the lumps, ragged at their rims, as the runs of each column from the bottom up.
-fn voxelise(
-    key: u64,
+/// The cells of the lumps, each `(x, y, z, radius, half height)`, without those past `rim` of one
+/// that `ragged` takes, as the runs of each column from the bottom up.
+pub(crate) fn voxelise(
     lumps: &[(f32, f32, f32, f32, f32)],
+    rim: f32,
+    ragged: impl Fn(i32, i32, i32) -> bool,
 ) -> BTreeMap<(i32, i32), Vec<(i32, i32)>> {
     let (mut x0, mut x1, mut y0, mut y1, mut z0, mut z1) =
         (i32::MAX, i32::MIN, i32::MAX, i32::MIN, i32::MAX, i32::MIN);
@@ -592,10 +595,7 @@ fn voxelise(
                     let ey = y as f32 + 0.5 - ly;
                     let e = across + (ey / high).powi(2);
                     let cell = at(x, y, z);
-                    if leaves[cell]
-                        || e > 1.0
-                        || e > RIM && hash(key, LEAF_SALT, x, y, z).is_multiple_of(RAGGED_ONE_IN)
-                    {
+                    if leaves[cell] || e > 1.0 || e > rim && ragged(x, y, z) {
                         continue;
                     }
                     leaves[cell] = true;

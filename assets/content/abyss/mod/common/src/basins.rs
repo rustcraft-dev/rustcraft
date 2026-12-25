@@ -1492,7 +1492,7 @@ pub(crate) mod tests {
     use {Cell::*, Material::*};
 
     /// Whether water beside the cell, or over it, would flow into it.
-    fn open(cell: Cell) -> bool {
+    pub(crate) fn open(cell: Cell) -> bool {
         match cell {
             Air => true,
             Put(m) | Face(m) | Fill(m) => matches!(
