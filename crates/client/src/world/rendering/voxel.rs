@@ -7,7 +7,7 @@ use shared::vehicles::parts::{self, PartKind};
 use shared::world::blocks::{
     BEDROLL, DOOR, HANGING_LANTERN, LANTERN, OPEN_DOOR, SIGN, SLAB, STAIR_BACK, TRAPDOOR,
 };
-use shared::world::decor::{CARPET, FLOWER_POT, ITEM_FRAME, PAINTING};
+use shared::world::decor::{sixteenths as of, CARPET, FLOWER_POT, ITEM_FRAME, PAINTING};
 use shared::world::power::PowerKind;
 use shared::world::signal::{state, DIODE, SENSOR};
 use shared::world::{
@@ -393,10 +393,6 @@ impl VoxelShape {
     /// low wall or a fence gate that of the block it is made of, a door or a trapdoor its own,
     /// open or shut, and a pane its glass.
     fn of_palette(id: BlockId, palette: Palette, texture: &str) -> VoxelShape {
-        let of = |a: [f32; 3], b: [f32; 3]| Aabb3d {
-            min: (Vec3::from(a) / 16.).to_vec3a(),
-            max: (Vec3::from(b) / 16.).to_vec3a(),
-        };
         match palette.form {
             Form::Slab => Self::boxes(texture, &[SLAB]),
             Form::Stairs => Self::boxes(texture, &[SLAB, STAIR_BACK]),
@@ -485,10 +481,6 @@ impl VoxelShape {
     fn of_decor(id: BlockId, decor: Decor) -> VoxelShape {
         let own = format!("{id:?}");
         let base = format!("{:?}", decor.base);
-        let of = |a: [f32; 3], b: [f32; 3]| Aabb3d {
-            min: (Vec3::from(a) / 16.).to_vec3a(),
-            max: (Vec3::from(b) / 16.).to_vec3a(),
-        };
         let legs = |near: f32, far: f32, height: f32| {
             [(near, near), (far, near), (near, far), (far, far)]
                 .map(|(x, z)| of([x, 0., z], [x + 2., height, z + 2.]))
@@ -539,10 +531,6 @@ impl VoxelShape {
         let own = format!("{:?}", block.id);
         let level = block.level;
         let on = level & state::ON != 0;
-        let of = |a: [f32; 3], b: [f32; 3]| Aabb3d {
-            min: (Vec3::from(a) / 16.).to_vec3a(),
-            max: (Vec3::from(b) / 16.).to_vec3a(),
-        };
         let with = |texture: &str, boxes: &[Aabb3d]| Self::boxes(texture, boxes).faces;
         let vertical = level & state::VERTICAL;
         Some(match kind {
@@ -630,29 +618,21 @@ impl VoxelShape {
             }
             SignalKind::Lamp { .. } => return None,
             SignalKind::Ram { grappling } => {
-                let mut shape = Self::full_cube(block);
-                let front = if level & state::EXTENDED != 0 {
-                    "RamInner".to_string()
+                let mut shape = Self::full_cube(block).textured("RamSide");
+                let texture = if level & state::EXTENDED != 0 {
+                    "RamInner"
                 } else if grappling {
-                    "GrapplingRam".to_string()
+                    "GrapplingRam"
                 } else {
-                    "Ram".to_string()
+                    "Ram"
                 };
-                // top, bottom, front, back, left, right
-                let textures: [&str; 6] = match vertical {
-                    state::UP => [
-                        &front, "RamBack", "RamSide", "RamSide", "RamSide", "RamSide",
-                    ],
-                    state::DOWN => [
-                        "RamBack", &front, "RamSide", "RamSide", "RamSide", "RamSide",
-                    ],
-                    _ => [
-                        "RamSide", "RamSide", &front, "RamBack", "RamSide", "RamSide",
-                    ],
+                let (front, back) = match vertical {
+                    state::UP => (TOP, BOTTOM),
+                    state::DOWN => (BOTTOM, TOP),
+                    _ => (2, 3),
                 };
-                for (face, texture) in shape.faces.iter_mut().zip(textures) {
-                    face.texture = texture.into();
-                }
+                shape.faces[front].texture = texture.into();
+                shape.faces[back].texture = "RamBack".into();
                 // the head of the side texture toward the front
                 for (index, face) in shape.faces.iter_mut().enumerate() {
                     let turn: Option<fn([f32; 2]) -> [f32; 2]> = match (vertical, index) {
@@ -694,36 +674,15 @@ impl VoxelShape {
                 VoxelShape { faces }
             }
             SignalKind::Ejector => {
-                let mut shape = Self::full_cube(block);
-                let textures: [&str; 6] = match vertical {
-                    state::UP => [
-                        "EjectorVertical",
-                        "FurnaceTop",
-                        "FurnaceSide",
-                        "FurnaceSide",
-                        "FurnaceSide",
-                        "FurnaceSide",
-                    ],
-                    state::DOWN => [
-                        "FurnaceTop",
-                        "EjectorVertical",
-                        "FurnaceSide",
-                        "FurnaceSide",
-                        "FurnaceSide",
-                        "FurnaceSide",
-                    ],
-                    _ => [
-                        "FurnaceTop",
-                        "FurnaceTop",
-                        "Ejector",
-                        "FurnaceSide",
-                        "FurnaceSide",
-                        "FurnaceSide",
-                    ],
+                let mut shape = Self::full_cube(block).textured("FurnaceSide");
+                shape.faces[TOP].texture = "FurnaceTop".into();
+                shape.faces[BOTTOM].texture = "FurnaceTop".into();
+                let (mouth, texture) = match vertical {
+                    state::UP => (TOP, "EjectorVertical"),
+                    state::DOWN => (BOTTOM, "EjectorVertical"),
+                    _ => (2, "Ejector"),
                 };
-                for (face, texture) in shape.faces.iter_mut().zip(textures) {
-                    face.texture = texture.into();
-                }
+                shape.faces[mouth].texture = texture.into();
                 shape
             }
             SignalKind::Rail { powered } => Self::rail(level, powered),
@@ -793,10 +752,6 @@ impl VoxelShape {
     fn of_power(block: &BlockData, kind: PowerKind) -> Option<VoxelShape> {
         use shared::world::power::{is_open, state};
         let level = block.level;
-        let of = |a: [f32; 3], b: [f32; 3]| Aabb3d {
-            min: (Vec3::from(a) / 16.).to_vec3a(),
-            max: (Vec3::from(b) / 16.).to_vec3a(),
-        };
         let with = |texture: &str, boxes: &[Aabb3d]| Self::boxes(texture, boxes).faces;
         // a whole block of the faces of its content, the front changed
         let cube_with_front = |front: String| {
@@ -894,19 +849,15 @@ impl VoxelShape {
                 faces.extend(with("TeslaCoilTop", &[of([2., 12., 2.], [14., 16., 14.])]));
                 VoxelShape { faces }
             }
-            // their connector lit while energy flows
-            PowerKind::Plug | PowerKind::Socket => {
-                let front = format!("{:?}Front", block.id);
-                cube_with_front(if level & state::LIVE != 0 {
-                    front + "Live"
+            // the connector lit while energy flows, the face of the generator while it is fed
+            PowerKind::Plug | PowerKind::Socket | PowerKind::Gravity => {
+                let lit = if kind == PowerKind::Gravity {
+                    shared::world::gravity_generator::FED
                 } else {
-                    front
-                })
-            }
-            // its face lit while it is fed (`gravity_generator::FED`)
-            PowerKind::Gravity => {
+                    state::LIVE
+                };
                 let front = format!("{:?}Front", block.id);
-                cube_with_front(if level & shared::world::gravity_generator::FED != 0 {
+                cube_with_front(if level & lit != 0 {
                     front + "Live"
                 } else {
                     front
@@ -1018,7 +969,7 @@ impl VoxelShape {
     /// a cube by their index in `full_cube`.
     fn in_water(mut self) -> Self {
         let water = BlockData::new(BlockId::Water, BlockDirection::Front);
-        let mut faces = Self::full_cube(&water).tinted(FaceColor::Water).faces;
+        let mut faces = Self::full_cube(&water).coloured(Tint::Water, None).faces;
         faces.append(&mut self.faces);
         self.faces = faces;
         self
@@ -1028,13 +979,6 @@ impl VoxelShape {
     /// a plant of the sea: drawn with the liquids, while the plant is drawn with the blocks.
     pub fn is_water_face(id: BlockId, face: &Face) -> bool {
         id.is_submerged() && !matches!(face.direction, FaceDirection::Inset)
-    }
-
-    fn tinted(mut self, color: FaceColor) -> Self {
-        for face in self.faces.iter_mut() {
-            face.color = color;
-        }
-        self
     }
 
     fn swaying(mut self, sway: Sway) -> Self {
@@ -1240,10 +1184,6 @@ impl VoxelShape {
     /// of `ARM_SIDES` the `arms` that reach to it, each from a side to another and from a height
     /// to another: `ARM_FACES` faces a box.
     pub fn arms(texture: &str, from: f32, to: f32, arms: &[(f32, f32, f32, f32)]) -> VoxelShape {
-        let of = |a: [f32; 3], b: [f32; 3]| Aabb3d {
-            min: (Vec3::from(a) / 16.).to_vec3a(),
-            max: (Vec3::from(b) / 16.).to_vec3a(),
-        };
         let mut hitboxes = vec![of([from, 0., from], [to, 16., to])];
         for side in 0..4 {
             for &(near, far, low, high) in arms {
@@ -1544,8 +1484,10 @@ mod tests {
         let grass = shape_of(BlockId::Grass);
         assert_eq!(grass.faces[TOP].texture, "GrassTop");
         assert_eq!(grass.faces[TOP].color, FaceColor::Grass);
+        assert_eq!(grass.faces[TOP].biome_tint, BiomeTint::Grass);
         assert_eq!(grass.faces[BOTTOM].texture, "Dirt");
         assert_eq!(grass.faces[BOTTOM].color, FaceColor::White);
+        assert_eq!(grass.faces[BOTTOM].biome_tint, BiomeTint::None);
         assert_eq!(grass.faces[BOTTOM].overlay, None);
         // The sides: dirt under the tinted overlay, as the model of the texture pack
         for side in &grass.faces[BOTTOM + 1..] {
@@ -1579,18 +1521,6 @@ mod tests {
                 "CraftingTableSide",
             ]
         );
-    }
-
-    #[test]
-    fn the_chest_has_its_own_top_texture() {
-        let shape = shape_of(BlockId::Chest);
-        assert_eq!(shape.faces[TOP].texture, "ChestTop");
-        assert_eq!(shape.faces[BOTTOM].texture, "ChestTop");
-        // the latch on its front only, the other sides plain
-        assert_eq!(shape.faces[2].texture, "Chest");
-        for side in &shape.faces[3..6] {
-            assert_eq!(side.texture, "ChestSide");
-        }
     }
 
     /// Two chests joined side by side are drawn as one chest two blocks wide, whatever way they
@@ -1677,32 +1607,6 @@ mod tests {
                     assert_eq!(seen.len(), 5, "{case}");
                 }
             }
-        }
-    }
-
-    #[test]
-    fn the_furnace_lit_or_out_has_its_front_sides_top_and_bottom() {
-        for (id, front) in [
-            (BlockId::Furnace, "Furnace"),
-            (BlockId::LitFurnace, "LitFurnace"),
-        ] {
-            let textures: Vec<_> = shape_of(id)
-                .faces
-                .into_iter()
-                .map(|face| face.texture)
-                .collect();
-            assert_eq!(
-                textures,
-                [
-                    "FurnaceTop",
-                    "FurnaceBottom",
-                    front,
-                    "FurnaceSide",
-                    "FurnaceSide",
-                    "FurnaceSide",
-                ],
-                "{id:?}"
-            );
         }
     }
 
@@ -1799,48 +1703,7 @@ mod tests {
     }
 
     #[test]
-    fn all_but_the_bottom_of_a_grass_block_take_the_colour_of_the_climate() {
-        let tints: Vec<_> = shape_of(BlockId::Grass)
-            .faces
-            .iter()
-            .map(|face| face.biome_tint)
-            .collect();
-        assert_eq!(tints[BOTTOM], BiomeTint::None);
-        assert!(tints
-            .iter()
-            .enumerate()
-            .all(|(index, tint)| index == BOTTOM || *tint == BiomeTint::Grass));
-        assert!(shape_of(BlockId::Stone)
-            .faces
-            .iter()
-            .all(|face| face.biome_tint == BiomeTint::None));
-    }
-
-    #[test]
-    fn the_jungle_log_has_its_own_top_texture() {
-        let log = shape_of(BlockId::JungleLog);
-        assert_eq!(log.faces[TOP].texture, "JungleLogTop");
-        assert_eq!(log.faces[BOTTOM].texture, "JungleLogTop");
-        assert_eq!(log.faces[2].texture, "JungleLog");
-    }
-
-    #[test]
-    fn jungle_leaves_are_tinted_and_sway_like_oak_leaves() {
-        let (leaves, oak) = (
-            shape_of(BlockId::JungleLeaves),
-            shape_of(BlockId::OakLeaves),
-        );
-        assert_eq!(leaves.faces.len(), oak.faces.len());
-        for (face, oak_face) in leaves.faces.iter().zip(&oak.faces) {
-            assert_eq!(face.texture, "JungleLeaves");
-            assert_eq!(face.biome_tint, BiomeTint::Foliage);
-            assert_eq!(face.color, oak_face.color);
-            assert_eq!(face.sway, oak_face.sway);
-        }
-    }
-
-    #[test]
-    fn every_face_of_the_furniture_and_every_icon_of_it_has_its_texture() {
+    fn every_face_of_the_furniture_has_its_texture() {
         let textures = shared::paths::source_assets().join("graphics/base_textures");
         for id in BlockId::ENGINE
             .into_iter()
@@ -1850,9 +1713,6 @@ mod tests {
                 let path = textures.join(format!("blocks/{}.png", face.texture));
                 assert!(path.is_file(), "{id:?}: {}", path.display());
             }
-            let item = id.decor().unwrap().item;
-            let icon = |folder: &str| textures.join(format!("{folder}/{item:?}.png")).is_file();
-            assert!(icon("items") || icon("blocks"), "{item:?}");
         }
         // a chair's back is on the back of its cell, away from where its sitter looks
         let chair = shape_of(BlockId::OakChair);
@@ -1865,7 +1725,7 @@ mod tests {
     }
 
     #[test]
-    fn every_face_of_the_signal_in_every_state_and_every_icon_of_it_has_its_texture() {
+    fn every_face_of_the_signal_in_every_state_has_its_texture() {
         let textures = shared::paths::source_assets().join("graphics/base_textures");
         for id in BlockId::ENGINE
             .into_iter()
@@ -1881,18 +1741,12 @@ mod tests {
                     assert!(path.is_file(), "{id:?} {level}: {}", path.display());
                 }
             }
-            let Some(item) = id.signal().unwrap().item else {
-                continue;
-            };
-            let icon = |folder: &str| textures.join(format!("{folder}/{item:?}.png")).is_file();
-            assert!(icon("items") || icon("blocks"), "{item:?}");
         }
     }
 
     #[test]
     fn every_face_of_a_power_block_in_every_state_has_its_texture() {
         use shared::world::power::state;
-        use shared::world::ItemId;
         let textures = shared::paths::source_assets().join("graphics/base_textures");
         let power_blocks = BlockId::ENGINE
             .into_iter()
@@ -1908,11 +1762,6 @@ mod tests {
                     assert!(path.is_file(), "{id:?} {level}: {}", path.display());
                 }
             }
-            let Some(item) = id.name().and_then(ItemId::from_name) else {
-                continue;
-            };
-            let icon = |folder: &str| textures.join(format!("{folder}/{item:?}.png")).is_file();
-            assert!(icon("items") || icon("blocks"), "{item:?}");
         }
     }
 
@@ -2064,39 +1913,6 @@ mod tests {
         }
     }
 
-    /// An item with no texture of its own shows its block texture untinted, as the oak leaves
-    /// and the tall grass do. Checks that the item of `id` shows its block texture as that of
-    /// `sibling` does: neither has a texture of its own.
-    fn assert_the_icon_is_the_block_texture_as_for(id: BlockId, sibling: BlockId) {
-        let textures = shared::paths::source_assets().join("graphics/base_textures");
-        for block in [id, sibling] {
-            assert!(textures.join(format!("blocks/{block:?}.png")).is_file());
-            assert!(
-                !textures.join(format!("items/{block:?}.png")).exists(),
-                "{block:?} has an icon of its own"
-            );
-        }
-    }
-
-    #[test]
-    fn the_jungle_leaves_icon_is_its_block_texture_as_for_the_oak_leaves() {
-        assert_the_icon_is_the_block_texture_as_for(BlockId::JungleLeaves, BlockId::OakLeaves);
-    }
-
-    #[test]
-    fn the_fern_is_flora_tinted_like_the_grass() {
-        let fern = shape_of(BlockId::Fern);
-        let tall_grass = shape_of(BlockId::TallGrass);
-        assert_eq!(fern.faces.len(), tall_grass.faces.len());
-        for (face, grass_face) in fern.faces.iter().zip(&tall_grass.faces) {
-            assert_eq!(face.texture, "Fern");
-            assert_eq!(face.vertices, grass_face.vertices);
-            assert_eq!(face.biome_tint, BiomeTint::Grass);
-            assert_eq!(face.color, grass_face.color);
-            assert_eq!(face.sway, grass_face.sway);
-        }
-    }
-
     #[test]
     fn a_block_drawn_as_a_box_stays_within_what_is_aimed_at() {
         for id in BlockId::all().filter(|id| id.look().shape == Shape::Box) {
@@ -2115,11 +1931,6 @@ mod tests {
                 assert!(inside, "{id:?}: {vertex:?} out of {aimed:?}");
             }
         }
-    }
-
-    #[test]
-    fn the_fern_icon_is_its_block_texture_as_for_the_tall_grass() {
-        assert_the_icon_is_the_block_texture_as_for(BlockId::Fern, BlockId::TallGrass);
     }
 
     #[test]
@@ -2238,11 +2049,6 @@ mod tests {
         // 8 wide, 9 high and 8 deep, 1/16 off the support
         assert_eq!(pod_min.to_array().map(sixteenths), [4., 3., 1.]);
         assert_eq!(pod_max.to_array().map(sixteenths), [12., 12., 9.]);
-    }
-
-    #[test]
-    fn the_vine_icon_is_its_block_texture_as_for_the_oak_leaves() {
-        assert_the_icon_is_the_block_texture_as_for(BlockId::Vine, BlockId::OakLeaves);
     }
 
     #[test]

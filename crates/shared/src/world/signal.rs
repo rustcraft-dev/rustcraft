@@ -21,9 +21,10 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 
-use bevy::math::{IVec3, Vec3, Vec3A};
+use bevy::math::{IVec3, Vec3};
 use bevy::shape::Aabb3d;
 
+use super::decor::sixteenths;
 use super::liquid::{is_source, Liquid};
 use super::{
     global_block_to_chunk_pos, to_global_pos, BlockData, BlockDirection, BlockHitbox, BlockId,
@@ -139,14 +140,6 @@ pub mod state {
     /// The power a gauge gives, in its low four bits, and its mode.
     pub const GAUGE_POWER: u8 = 15;
     pub const SUBTRACT: u8 = 16;
-}
-
-/// The box from `a` to `b`, in sixteenths of a block.
-const fn sixteenths(a: [f32; 3], b: [f32; 3]) -> Aabb3d {
-    Aabb3d {
-        min: Vec3A::new(a[0] / 16.0, a[1] / 16.0, a[2] / 16.0),
-        max: Vec3A::new(b[0] / 16.0, b[1] / 16.0, b[2] / 16.0),
-    }
 }
 
 /// The boxes of the blocks of the signal, turned to the front: what lies on a wall lies against
