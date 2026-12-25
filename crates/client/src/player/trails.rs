@@ -117,7 +117,6 @@ impl TrailLooks {
                 let colour = crate::scenery::color_of(colour);
                 materials.add(StandardMaterial {
                     base_color: colour,
-                    emissive: colour.to_linear() * 1.5,
                     unlit: true,
                     alpha_mode: AlphaMode::Add,
                     ..default()

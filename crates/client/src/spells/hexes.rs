@@ -91,7 +91,6 @@ pub fn show_hexes(
                 .get_or_insert_with(|| {
                     materials.add(StandardMaterial {
                         base_color: Color::srgb(1.0, 0.5, 0.1),
-                        emissive: LinearRgba::rgb(5.0, 1.8, 0.3),
                         unlit: true,
                         ..default()
                     })

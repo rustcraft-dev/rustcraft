@@ -79,14 +79,12 @@ impl FxLooks {
         self.mesh("sphere", meshes, || Sphere::new(0.5).mesh().ico(2).unwrap())
     }
 
-    /// A material that glows in `colour`, `k` times as bright, added to what is behind it or
-    /// solid.
+    /// An unlit material of `colour`, added to what is behind it or solid.
     fn glow(
         &mut self,
         name: &'static str,
         materials: &mut Assets<StandardMaterial>,
         colour: LinearRgba,
-        k: f32,
         added: bool,
     ) -> Handle<StandardMaterial> {
         self.materials
@@ -94,7 +92,6 @@ impl FxLooks {
             .or_insert_with(|| {
                 materials.add(StandardMaterial {
                     base_color: Color::from(colour),
-                    emissive: scale(colour, k),
                     unlit: true,
                     alpha_mode: if added {
                         AlphaMode::Add
@@ -140,16 +137,16 @@ impl FxLooks {
     ) -> Handle<StandardMaterial> {
         let of = |glyph| glyph_colour(Some(glyph));
         match name {
-            "spark" => self.glow(name, materials, glyph_colour(None), 6.0, false),
-            "fire" => self.glow(name, materials, of(Glyph::Fire), 6.0, false),
-            "ember" => self.glow(name, materials, LinearRgba::rgb(1.0, 0.85, 0.3), 8.0, false),
+            "spark" => self.glow(name, materials, glyph_colour(None), false),
+            "fire" => self.glow(name, materials, of(Glyph::Fire), false),
+            "ember" => self.glow(name, materials, LinearRgba::rgb(1.0, 0.85, 0.3), false),
             "smoke" => self.dull(name, materials, Color::srgba(0.25, 0.22, 0.2, 0.75)),
-            "frost" => self.glow(name, materials, of(Glyph::Frost), 5.0, false),
+            "frost" => self.glow(name, materials, of(Glyph::Frost), false),
             "snow" => self.dull(name, materials, Color::srgba(0.92, 0.96, 1.0, 0.9)),
-            "storm" => self.glow(name, materials, of(Glyph::Storm), 8.0, false),
-            "bloom" => self.glow(name, materials, of(Glyph::Bloom), 4.0, false),
-            "petal" => self.glow(name, materials, LinearRgba::rgb(1.0, 0.55, 0.8), 2.0, false),
-            "blink" => self.glow(name, materials, of(Glyph::Blink), 4.0, false),
+            "storm" => self.glow(name, materials, of(Glyph::Storm), false),
+            "bloom" => self.glow(name, materials, of(Glyph::Bloom), false),
+            "petal" => self.glow(name, materials, LinearRgba::rgb(1.0, 0.55, 0.8), false),
+            "blink" => self.glow(name, materials, of(Glyph::Blink), false),
             "shadow" => self.dull(name, materials, Color::srgba(0.12, 0.04, 0.2, 0.75)),
             _ => unreachable!("no shared material is named {name}"),
         }
@@ -378,7 +375,7 @@ fn show_casts(
             }
             (Spell::Glyph(Glyph::Fire), false) => {
                 let colour = glyph_colour(Some(Glyph::Fire));
-                let material = looks.glow("firebolt", &mut materials, colour, 8.0, false);
+                let material = looks.glow("firebolt", &mut materials, colour, false);
                 spawn_bolt(
                     &mut commands,
                     bolt(BoltKind::Fire, total),
@@ -608,13 +605,7 @@ fn spawn_beam(
         Glyph::Blink => "beam_blink",
         _ => "beam",
     };
-    let material = looks.glow(
-        name,
-        materials,
-        scale(glyph_colour(Some(glyph)), 0.6),
-        2.0,
-        true,
-    );
+    let material = looks.glow(name, materials, scale(glyph_colour(Some(glyph)), 0.6), true);
     commands.spawn((
         Beam {
             age: 0.0,
@@ -949,7 +940,6 @@ fn show_impacts(
                     "rune",
                     &mut materials,
                     glyph_colour(Some(Glyph::Wall)),
-                    4.0,
                     false,
                 );
                 burst(
@@ -1065,7 +1055,7 @@ fn run_later(
                 let fall = (METEOR_MS - METEOR_SHOWS_MS) as f32 / 1000.0;
                 let mesh = looks.sphere(&mut meshes);
                 let colour = glyph_colour(Some(Glyph::Fire));
-                let material = looks.glow("meteor", &mut materials, colour, 10.0, false);
+                let material = looks.glow("meteor", &mut materials, colour, false);
                 commands.spawn((
                     Meteor {
                         sky,

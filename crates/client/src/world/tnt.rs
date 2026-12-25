@@ -302,7 +302,6 @@ fn show_blasts(
             .get_or_insert_with(|| {
                 materials.add(StandardMaterial {
                     base_color: Color::srgb(1.0, 0.55, 0.15),
-                    emissive: LinearRgba::rgb(4.0, 1.6, 0.3),
                     unlit: true,
                     ..default()
                 })

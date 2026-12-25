@@ -134,7 +134,6 @@ pub(super) fn setup_looks(mut commands: Commands, mut meshes: ResMut<Assets<Mesh
 fn cue_material(color: u32) -> StandardMaterial {
     StandardMaterial {
         base_color: color_of(color),
-        emissive: LinearRgba::from(color_of(color)) * 1.5,
         unlit: true,
         alpha_mode: AlphaMode::Blend,
         fog_enabled: false,
@@ -317,12 +316,10 @@ fn bob_cues(
         let alpha = super::labels::fade(distance, CUE_DISTANCE);
         visibility.set_if_neq(shown_if(alpha > 0.0));
         let wanted = (alpha * 20.0).round() / 20.0;
-        if wanted != cue.alpha || cue.lit > 0.01 {
+        if wanted != cue.alpha {
             cue.alpha = wanted;
             if let Some(mut material) = materials.get_mut(material) {
-                let base = color_of(cue.color);
-                material.base_color = base.with_alpha(wanted);
-                material.emissive = LinearRgba::from(base) * (1.5 + 2.5 * cue.lit);
+                material.base_color = color_of(cue.color).with_alpha(wanted);
             }
         }
     }

@@ -106,7 +106,6 @@ fn materials_of(
             let mut unlit = |color: Color| {
                 materials.add(StandardMaterial {
                     base_color: color,
-                    emissive: color.to_linear() * 2.0,
                     unlit: true,
                     ..default()
                 })

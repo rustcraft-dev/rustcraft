@@ -38,10 +38,9 @@ const FROST_RATE: f32 = 14.0;
 const VEIL_IN_SECONDS: f32 = 0.25;
 const VEIL_OUT_SECONDS: f32 = 0.45;
 
-/// The colours of the ice: its body, the light of its edges, and the tint of the skin within.
+/// The colours of the ice: its body, its light, and the tint of the skin within.
 const ICE: Color = Color::srgba(0.72, 0.9, 1.0, 0.34);
 const ICE_GLOW: LinearRgba = LinearRgba::rgb(0.12, 0.42, 0.8);
-const EDGE_GLOW: LinearRgba = LinearRgba::rgb(1.6, 3.6, 6.0);
 const SKIN_TINT: Color = Color::srgb(0.55, 0.78, 1.0);
 const SKIN_GLOW: LinearRgba = LinearRgba::rgb(0.04, 0.12, 0.22);
 const FROST: Color = Color::srgb(0.75, 0.93, 1.0);
@@ -58,12 +57,11 @@ pub struct Frozen {
 
 /// The ice round the frozen player `player`, which follows it: not a child of its entity, so that
 /// the red flash of a hurt, which dresses the whole model (`mob::hurt`), leaves the ice alone. With
-/// the materials it flickers.
+/// the material it breathes.
 #[derive(Component)]
 pub struct IceShell {
     player: Entity,
     ice: Handle<StandardMaterial>,
-    edges: Handle<StandardMaterial>,
 }
 
 /// The frost over the local screen.
@@ -93,13 +91,11 @@ impl FromWorld for FrostLooks {
         let mut materials = world.resource_mut::<Assets<StandardMaterial>>();
         let frost = materials.add(StandardMaterial {
             base_color: FROST,
-            emissive: LinearRgba::rgb(0.6, 1.2, 2.0),
             unlit: true,
             ..default()
         });
         let shard = materials.add(StandardMaterial {
             base_color: Color::srgba(0.8, 0.95, 1.0, 0.75),
-            emissive: LinearRgba::rgb(0.5, 1.4, 2.6),
             alpha_mode: AlphaMode::Blend,
             unlit: true,
             ..default()
@@ -267,7 +263,6 @@ fn spawn_shell(
     });
     let edges = materials.add(StandardMaterial {
         base_color: Color::srgb(0.7, 0.95, 1.0),
-        emissive: EDGE_GLOW,
         unlit: true,
         ..default()
     });
@@ -284,7 +279,6 @@ fn spawn_shell(
             IceShell {
                 player: entity,
                 ice: ice.clone(),
-                edges: edges.clone(),
             },
             Transform::from_scale(Vec3::splat(grown(0.0).max(0.01))),
             Visibility::default(),
@@ -455,16 +449,8 @@ pub fn crack_the_ice(
             None => local && first_person,
         };
         visibility.set_if_neq(shown_if(!own));
-        // the edges breathe, then flicker faster and brighter as it is about to break
+        // the ice breathes, and brightens as it is about to break
         let breath = 0.8 + 0.2 * (now * 3.0).sin();
-        let flicker = if crack > 0.0 {
-            1.0 + crack * (1.5 + 1.5 * (now * (20.0 + 30.0 * crack)).sin())
-        } else {
-            1.0
-        };
-        if let Some(mut edges) = materials.get_mut(&shell.edges) {
-            edges.emissive = EDGE_GLOW * (breath * flicker);
-        }
         if let Some(mut ice) = materials.get_mut(&shell.ice) {
             ice.emissive = ICE_GLOW * (breath * (1.0 + crack));
         }

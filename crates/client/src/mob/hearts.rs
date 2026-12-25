@@ -102,12 +102,10 @@ pub fn show_hearts(
     let (mesh, material) = hearts
         .0
         .get_or_insert_with(|| {
-            let red = HEART_RED.to_linear();
             (
                 meshes.add(heart_mesh()),
                 materials.add(StandardMaterial {
                     base_color: HEART_RED,
-                    emissive: red * 2.0,
                     unlit: true,
                     ..default()
                 }),

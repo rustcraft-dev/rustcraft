@@ -180,11 +180,6 @@ impl Looks {
                 let base_color = Color::srgb_u8(colour[0], colour[1], colour[2]);
                 materials.add(StandardMaterial {
                     base_color,
-                    emissive: if glows {
-                        base_color.to_linear() * 4.0
-                    } else {
-                        LinearRgba::BLACK
-                    },
                     perceptual_roughness: 1.0,
                     unlit: glows,
                     ..default()
