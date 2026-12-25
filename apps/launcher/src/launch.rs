@@ -127,7 +127,7 @@ pub fn plan_with(
         }
         None => {
             current_dir = game_folder.to_path_buf();
-            beside = folders_beside_bin(install);
+            beside = folders_of(install);
             copied_from = launch.and_then(|launch| launch.binary_in(install));
         }
     }
@@ -160,10 +160,10 @@ pub fn plan_with(
     }
 }
 
-/// The folders of a version beside its `bin/`: its data, which an older version run in its game
-/// folder looks for there.
-fn folders_beside_bin(install: &Path) -> Vec<PathBuf> {
-    let Ok(entries) = fs::read_dir(install) else {
+/// The folders in `parent` but `bin/`: the data that an older version run in its game folder
+/// looks for there, or beside its binary.
+fn folders_of(parent: &Path) -> Vec<PathBuf> {
+    let Ok(entries) = fs::read_dir(parent) else {
         return Vec::new();
     };
     let mut folders: Vec<PathBuf> = entries
@@ -262,6 +262,12 @@ pub fn launch(
     }
     if let Some(source) = &plan.copied_from {
         copy_binary(source, &plan.program)?;
+        // v0.4 and v0.5 look for their `assets/` beside the binary that runs
+        if let (Some(bin), Some(beside_copy)) = (source.parent(), plan.program.parent()) {
+            for folder in folders_of(bin) {
+                place_beside(&folder, beside_copy)?;
+            }
+        }
     }
     let mut command = Command::new(&plan.program);
     command.args(&plan.args);
@@ -717,5 +723,30 @@ mod tests {
             fs::read_to_string(folder.join("world_save.ron")).unwrap(),
             "mine"
         );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_version_that_keeps_its_assets_beside_its_binary_finds_them_beside_the_copy() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let install = dir.path().join("versions/0.5.0");
+        fs::create_dir_all(install.join("bin/assets")).unwrap();
+        fs::write(install.join("bin/assets/stone.txt"), "stone").unwrap();
+        let block = fixture_launch("0.7.0");
+        let binary = block.binary_in(&install).unwrap();
+        fs::write(&binary, "#!/bin/sh\ncat \"${0%/*}/assets/stone.txt\"\n").unwrap();
+        fs::set_permissions(&binary, fs::Permissions::from_mode(0o755)).unwrap();
+        let build = serde_json::json!({
+            "version": "0.5.0", "channel": "older", "launch": block,
+        });
+        fs::write(install.join("build.json"), build.to_string()).unwrap();
+        let layout = Layout::new(dir.path());
+        let folder = dir.path().join("profiles/v0.5");
+
+        let running = launch(&layout, &install, &folder, "v0.5", "", &[]).unwrap();
+        let exit = running.finished.recv().unwrap();
+        assert!(exit.success);
+        assert_eq!(tail(&exit.log, 1), ["stone"]);
     }
 }

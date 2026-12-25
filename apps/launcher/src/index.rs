@@ -195,6 +195,11 @@ impl Build {
     pub fn time(&self) -> Option<u64> {
         crate::i18n::parse_time(&self.built_at).or_else(|| crate::i18n::parse_time(&self.day()))
     }
+    /// Whether it is played on a folder of its own only: an older version, whose worlds and
+    /// settings had other formats.
+    pub fn keeps_apart(&self) -> bool {
+        self.channel == Channel::Older || self.launch.is_some()
+    }
 }
 
 impl Index {

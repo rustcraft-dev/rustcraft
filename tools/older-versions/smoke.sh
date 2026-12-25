@@ -19,12 +19,18 @@ tar -xzf "$archive" -C "$install"
 
 args=()
 cwd=$install
+program=$install/$BINARY
 if [ "$GAME_FOLDER" = cwd ]; then
-  # run in the game folder, its data linked beside it, as the launcher does
+  # run in the game folder from a copy of the binary, its data linked beside it and what is beside
+  # the binary beside the copy, as the launcher does
   cwd=$game
-  for folder in "$install"/*/; do
-    name=$(basename "$folder")
-    [ "$name" = bin ] || ln -s "$install/$name" "$game/$name"
+  program=$game/$BINARY
+  mkdir -p "$(dirname "$program")"
+  cp "$install/$BINARY" "$program"
+  for folder in "$install"/*/ "$(dirname "$install/$BINARY")"/*/; do
+    [ -d "$folder" ] || continue
+    folder=${folder%/}
+    [ "$folder" = "$install/bin" ] || ln -s "$folder" "$game${folder#"$install"}"
   done
 else
   args+=("$GAME_FOLDER" "$game")
@@ -36,7 +42,7 @@ fi
 log=$work/game.log
 set +e
 (cd "$cwd" && xvfb-run -a -s "-screen 0 1280x720x24" \
-  timeout --kill-after=5 "$seconds" "$install/$BINARY" "${args[@]}") > "$log" 2>&1
+  timeout --kill-after=5 "$seconds" "$program" "${args[@]}") > "$log" 2>&1
 code=$?
 set -e
 echo "exit $code after at most $seconds s; the end of its log:" >&2

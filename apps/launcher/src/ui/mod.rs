@@ -454,8 +454,7 @@ impl App {
                 .as_ref()
                 .is_some_and(|index| index.is_older(build));
         }
-        crate::install::build_of(&self.layout, version)
-            .is_some_and(|b| b.channel == Channel::Older || b.launch.is_some())
+        crate::install::build_of(&self.layout, version).is_some_and(|b| b.keeps_apart())
     }
 
     /// Whether installation `id` runs an older version: solo only, its folder and settings
@@ -1161,12 +1160,17 @@ impl App {
         }
     }
 
-    fn crashed(&mut self, game: Game, exit: Exit, tail: Vec<String>) {
-        let previous = self
-            .installed
+    /// The newest installed version before `version` that can play on the same folder.
+    fn previous_to(&self, version: &str) -> Option<String> {
+        self.installed
             .iter()
-            .find(|v| crate::index::compare_versions(v, &game.version).is_lt())
-            .cloned();
+            .filter(|v| crate::index::compare_versions(v, version).is_lt())
+            .find(|v| !self.build(v).is_some_and(|build| build.keeps_apart()))
+            .cloned()
+    }
+
+    fn crashed(&mut self, game: Game, exit: Exit, tail: Vec<String>) {
+        let previous = self.previous_to(&game.version);
         self.dialog = Some(Dialog::Crash(dialogs::Crash {
             installation: game.installation,
             version: game.version,
@@ -1404,6 +1408,28 @@ mod tests {
         assert_eq!(app.games.len(), 1);
         assert!(app.dialog.is_none());
         assert_eq!(storage::backups(&app.layout.backups()).len(), 1);
+    }
+
+    #[test]
+    fn after_a_crash_no_version_that_keeps_its_own_folder_is_offered() {
+        let dir = tempfile::tempdir().unwrap();
+        let layout = Layout::new(dir.path());
+        let install = |build: serde_json::Value| {
+            let folder = layout.version(build["version"].as_str().unwrap());
+            std::fs::create_dir_all(&folder).unwrap();
+            std::fs::write(folder.join("build.json"), build.to_string()).unwrap();
+            std::fs::write(folder.join(".complete"), "").unwrap();
+        };
+        install(serde_json::json!({"version": "9.2.0", "channel": "stable"}));
+        install(serde_json::json!({
+            "version": "0.7.0", "channel": "older", "launch": {"binary": "bin/minecraft-rust"},
+        }));
+        let app = App::idle(layout.clone(), Config::default());
+        assert_eq!(app.previous_to("9.2.0"), None);
+
+        install(serde_json::json!({"version": "9.1.0", "channel": "stable"}));
+        let app = App::idle(layout.clone(), Config::default());
+        assert_eq!(app.previous_to("9.2.0").as_deref(), Some("9.1.0"));
     }
 
     #[test]
