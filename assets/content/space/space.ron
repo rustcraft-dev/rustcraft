@@ -23,7 +23,6 @@
         "space_rust_dust": (
             name: (en: "Rust Dust", fr: "Poussière de rouille", pt: "Poeira de ferrugem"),
             like: "sand",
-            drops: [(1, "space_rust_dust", 1)],
         ),
         "space_rust_rock": (
             name: (en: "Rust Rock", fr: "Roche de rouille", pt: "Rocha ferruginosa"),
@@ -35,7 +34,6 @@
             name: (en: "Frost Ice", fr: "Glace de Givre", pt: "Gelo de geada"),
             like: "ice",
             hardness: 1.0,
-            drops: [(1, "space_frost_ice", 1)],
         ),
         "space_frost_crystal": (
             name: (en: "Frost Crystal", fr: "Cristal de Givre", pt: "Cristal de geada"),

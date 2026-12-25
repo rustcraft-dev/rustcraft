@@ -96,7 +96,6 @@ impl Crater {
     }
 }
 
-/// The Pâle of a world.
 #[derive(Debug, Clone)]
 pub struct Pale {
     key: u64,
@@ -118,7 +117,6 @@ struct Column {
 }
 
 impl Pale {
-    /// The Pâle of the world of `seed`.
     pub fn new(seed: u64, lay: Lay) -> Self {
         let key = splitmix64(seed ^ SALT_PLACE);
         let mut pale = Self {
@@ -194,9 +192,6 @@ impl Pale {
 
     /// What the cell of `column` at the height `y` is made of, if anything, but for the crystals.
     fn rock(&self, column: &Column, y: i32) -> Option<Material> {
-        if y < GROUND.bottom {
-            return None;
-        }
         let cell = [column.at[0], y, column.at[1]];
         if GROUND.is_bedrock(self.key, cell) {
             return Some(Material::Bedrock);

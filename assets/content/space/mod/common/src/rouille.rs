@@ -61,7 +61,6 @@ const ORES: [(u64, Material); 3] = [
 
 const SALT: u64 = 0x524F_5549;
 
-/// Rouille, in a world.
 #[derive(Debug, Clone)]
 pub struct Rouille {
     key: u64,
@@ -142,9 +141,6 @@ impl Rouille {
 
     /// What the cell of `column` at the height `y` is made of, if anything.
     fn material(&self, column: &Column, y: i32) -> Option<Material> {
-        if y < GROUND.bottom {
-            return None;
-        }
         let cell = [column.at[0], y, column.at[1]];
         if GROUND.is_bedrock(self.key, cell) {
             return Some(Material::Bedrock);

@@ -137,7 +137,6 @@ impl Worldgen for SpaceGen {
 
     fn generate(&mut self, chunk: BlockPos, cells: &mut Cells) -> bool {
         let mut changed = false;
-        let mut facings = Vec::new();
         let palette = &self.palette;
         self.space
             .fill_chunk([chunk.x, chunk.y, chunk.z], &mut |index, material| {
@@ -147,12 +146,9 @@ impl Worldgen for SpaceGen {
                     changed = true;
                 }
                 if let Material::Crystal(facing) = material {
-                    facings.push((index, way(facing)));
+                    cells.set_facing(index, way(facing));
                 }
             });
-        for (index, facing) in facings {
-            cells.set_facing(index, facing);
-        }
         changed
     }
 

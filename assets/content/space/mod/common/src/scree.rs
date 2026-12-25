@@ -51,7 +51,6 @@ enum Kind {
     Icy,
 }
 
-/// An asteroid of the Éboulis.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Asteroid {
     /// Its centre cell.
@@ -156,40 +155,23 @@ pub fn asteroid_in(seed: u64, cell: [i32; 3]) -> Option<Asteroid> {
     })
 }
 
-/// Lays the asteroids that meet the chunk whose lowest cell is `low`, and returns whether any
-/// did. Only the cells of the Éboulis the chunk meets are asked (two along an axis at most): a
-/// chunk that meets no asteroid is answered at once.
+/// Lays the asteroid that meets the chunk whose lowest cell is `low`, and returns whether one
+/// did: a chunk lies wholly in one cell of the Éboulis, `CELL` being three chunks.
 pub(crate) fn fill_chunk(seed: u64, low: [i32; 3], put: &mut dyn FnMut(usize, Material)) -> bool {
-    let high = low.map(|c| c + 15);
-    if !crate::meet((low, high), belt_box()) {
+    let Some(asteroid) = asteroid_in(seed, low.map(|c| c.div_euclid(CELL))) else {
         return false;
-    }
-    let first = low.map(|c| c.div_euclid(CELL));
-    let last = high.map(|c| c.div_euclid(CELL));
+    };
+    let (a, b) = asteroid.cell_box();
+    let from = [0, 1, 2].map(|i| a[i].max(low[i]));
+    let to = [0, 1, 2].map(|i| b[i].min(low[i] + 15));
     let mut any = false;
-    for cx in first[0]..=last[0] {
-        for cy in first[1]..=last[1] {
-            for cz in first[2]..=last[2] {
-                let Some(asteroid) = asteroid_in(seed, [cx, cy, cz]) else {
-                    continue;
-                };
-                let (a, b) = asteroid.cell_box();
-                let from = [0, 1, 2].map(|i| a[i].max(low[i]));
-                let to = [0, 1, 2].map(|i| b[i].min(high[i]));
-                if (0..3).any(|i| from[i] > to[i]) {
-                    continue;
-                }
-                for x in from[0]..=to[0] {
-                    for y in from[1]..=to[1] {
-                        for z in from[2]..=to[2] {
-                            if let Some(material) = asteroid.material_at([x, y, z]) {
-                                let local =
-                                    [x - low[0], y - low[1], z - low[2]].map(|c| c as usize);
-                                put(crate::cell_index(local[0], local[1], local[2]), material);
-                                any = true;
-                            }
-                        }
-                    }
+    for x in from[0]..=to[0] {
+        for y in from[1]..=to[1] {
+            for z in from[2]..=to[2] {
+                if let Some(material) = asteroid.material_at([x, y, z]) {
+                    let local = [x - low[0], y - low[1], z - low[2]].map(|c| c as usize);
+                    put(crate::cell_index(local[0], local[1], local[2]), material);
+                    any = true;
                 }
             }
         }

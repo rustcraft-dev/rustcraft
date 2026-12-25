@@ -197,9 +197,6 @@ impl Givre {
     /// What the cell of `column` at the height `y` is made of, if anything, with `spires` those
     /// that may hold it.
     fn material(&self, column: &Column, y: i32, spires: &[Spire]) -> Option<Material> {
-        if y < GROUND.bottom {
-            return None;
-        }
         let cell = [column.at[0], y, column.at[1]];
         if GROUND.is_bedrock(self.key, cell) {
             return Some(Material::Bedrock);
