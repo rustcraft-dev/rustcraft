@@ -93,6 +93,13 @@ pub(crate) struct Blob {
     pub(crate) cap: f32,
 }
 
+impl Blob {
+    /// Its radius at the widest of its wobble.
+    pub(crate) fn widest(&self) -> f32 {
+        self.r * (1.0 + self.wobble.iter().copied().fold(0.0, f32::max))
+    }
+}
+
 /// A rise of a blob's floor: to `top` within `flat` of its radius `r` round `(x, z)`, falling
 /// away outside it (an island, a beach).
 #[derive(Clone, Copy, Debug)]
@@ -421,7 +428,7 @@ fn blob_spans(site: &Site, b: &Blob, x: f32, z: f32) -> Option<[Span; 3]> {
     let r = b.r * (1.0 + wobble(&b.wobble, dz.atan2(dx) + b.turn));
     // the skin round the widest of the wobble, and under the lowest of the bumps, so that its
     // neighbours' wobble and bumps never bring a carved cell nearer than `SHELL` to its edge
-    let widest = b.r * (1.0 + b.wobble.iter().copied().fold(0.0, f32::max));
+    let widest = b.widest();
     if d >= widest.max(r) + SHELL {
         return None;
     }
@@ -806,18 +813,9 @@ pub(super) mod tests {
     }
 
     /// The shapes of the six test sites, with their scans, made once.
-    fn scans() -> &'static Vec<(Shape, Scan)> {
-        static SCANS: std::sync::OnceLock<Vec<(Shape, Scan)>> = std::sync::OnceLock::new();
-        SCANS.get_or_init(|| {
-            SITES
-                .iter()
-                .map(|&site| {
-                    let shape = Shape::new(site, &|_, _| TEST_GROUND);
-                    let scan = Scan::new(&shape);
-                    (shape, scan)
-                })
-                .collect()
-        })
+    fn scans() -> &'static Vec<(&'static Shape, Scan)> {
+        static SCANS: std::sync::OnceLock<Vec<(&Shape, Scan)>> = std::sync::OnceLock::new();
+        SCANS.get_or_init(|| site_shapes().iter().map(|s| (s, Scan::new(s))).collect())
     }
 
     /// Which of les Yeux `(x, z, radius)` the hall's door reaches with never more than `most` of
@@ -1306,23 +1304,26 @@ pub(super) mod tests {
 
     #[test]
     fn every_body_of_the_lagoons_water_has_an_eye_clear_of_the_needles_and_the_others() {
-        for site in SITES {
-            let shape = Shape::new(site, &|_, _| TEST_GROUND);
+        for shape in site_shapes() {
+            let site = shape.site;
             let eyes = &shape.drowned.eyes;
-            for body in bodies::bodies(&shape).iter().filter(|b| b.cells >= 100) {
+            for body in bodies::bodies(shape)
+                .iter()
+                .filter(|b| b.inner.len() >= 100)
+            {
                 let has = body.inner.iter().any(|&(x, z, _)| {
                     eyes.iter()
                         .any(|e| (x as f32 + 0.5 - e.x).hypot(z as f32 + 0.5 - e.z) < 1.0)
                 });
                 let at = (body.inner[0].0, body.inner[0].1);
-                assert!(has, "{site:?}: the body of {} at {at:?}", body.cells);
+                assert!(has, "{site:?}: the body of {} at {at:?}", body.inner.len());
             }
             for (i, eye) in eyes.iter().enumerate() {
                 let what = format!("{site:?}: {eye:?}");
                 assert!((2.0..=14.0).contains(&eye.r), "{what}");
                 for p in &shape.needles.plans {
                     assert!(
-                        !plan::near_needle(&shape, p, (eye.x, eye.z), eye.lip() + 2.0),
+                        !plan::near_needle(shape, p, (eye.x, eye.z), eye.lip() + 2.0),
                         "{what}: near a needle"
                     );
                 }
@@ -1336,12 +1337,12 @@ pub(super) mod tests {
                 // a hole, its rim of travertine under a block of water, its water down into
                 // the caves
                 let (x, z) = (eye.x.floor() as i32, eye.z.floor() as i32);
-                let c = column(&shape, x, z, TEST_GROUND);
+                let c = column(shape, x, z, TEST_GROUND);
                 for y in FLOOR_Y - 6..=WATER_TOP {
                     assert_eq!(c.cell(y), Cell::Put(Material::Water), "{what}: at {y}");
                 }
                 let rim = (x..x + 30)
-                    .map(|x| column(&shape, x, z, TEST_GROUND))
+                    .map(|x| column(shape, x, z, TEST_GROUND))
                     .find(|c| c.cell(WATER_TOP - 1) != Cell::Put(Material::Water))
                     .expect("a rim");
                 assert_eq!(
@@ -1351,7 +1352,7 @@ pub(super) mod tests {
                 );
                 assert_eq!(rim.cell(WATER_TOP), Cell::Put(Material::Water), "{what}");
             }
-            for t in floor_trees(&shape) {
+            for t in floor_trees(shape) {
                 for eye in eyes {
                     let d = (t.x as f32 - eye.x).hypot(t.z as f32 - eye.z);
                     assert!(d > eye.outer() + t.crown, "{site:?}: {t:?} near {eye:?}");

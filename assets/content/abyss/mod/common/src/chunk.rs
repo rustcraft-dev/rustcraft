@@ -213,13 +213,11 @@ pub fn fill_chunk_from(
     assert_eq!(columns.len(), 256, "the columns of a chunk column");
     let min_y = cy * 16;
     let mut changed = false;
-    // where the engine left air or a liquid (a fill writes there)
-    let open = |engine: u16| {
-        engine == palette.air
-            || engine == palette.water
-            || engine == palette.lava
-            || palette.submerged.contains(engine)
+    let liquid = |engine: u16| {
+        engine == palette.water || engine == palette.lava || palette.submerged.contains(engine)
     };
+    // where the engine left air or a liquid (a fill writes there)
+    let open = |engine: u16| engine == palette.air || liquid(engine);
     for x in 0..16 {
         for z in 0..16 {
             let column = &columns[x * 16 + z];
@@ -236,24 +234,9 @@ pub fn fill_chunk_from(
                     levels.push((index, level));
                 }
                 let new = match cell {
-                    Cell::Keep => engine,
-                    Cell::Dam
-                        if engine == palette.water
-                            || engine == palette.lava
-                            || palette.submerged.contains(engine) =>
-                    {
-                        palette.limestone
-                    }
-                    Cell::Dam => engine,
                     Cell::Pruned if palette.canopy.contains(engine) => palette.air,
-                    Cell::Pruned
-                        if engine == palette.water
-                            || engine == palette.lava
-                            || palette.submerged.contains(engine) =>
-                    {
-                        palette.limestone
-                    }
-                    Cell::Pruned => engine,
+                    Cell::Dam | Cell::Pruned if liquid(engine) => palette.limestone,
+                    Cell::Keep | Cell::Dam | Cell::Pruned => engine,
                     Cell::Air => palette.air,
                     Cell::Face(_) if engine == palette.air || palette.soft.contains(engine) => {
                         engine

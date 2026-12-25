@@ -11,7 +11,8 @@
 
 use std::collections::BTreeSet;
 
-use crate::lagoon::{FloorTree, TreeKind, HANGER, LEAF, LOG, SOIL};
+use crate::gardens::small_oak;
+use crate::lagoon::{FloorTree, TreeKind, HANGER, SOIL};
 use crate::leaning::Planter;
 use crate::site::{draw, mix};
 use crate::wall::WallAngle;
@@ -166,20 +167,7 @@ pub(crate) fn plan(
             let k = mix(h);
             let trunk = (TRUNK.0 + k % (TRUNK.1 - TRUNK.0 + 1)) as i32;
             let leaves = (LEAVES.0 + (k >> 8) % (LEAVES.1 - LEAVES.0 + 1)) as i32;
-            for y in top + 1..=top + trunk {
-                planter.put(tx, y, tz, LOG, Material::OakLog);
-            }
-            let crown = top + trunk;
-            for x in tx - leaves..=tx + leaves {
-                for z in tz - leaves..=tz + leaves {
-                    for y in crown - 1..=crown + leaves {
-                        let d = (x - tx).pow(2) + (z - tz).pow(2) + (y - crown).pow(2);
-                        if d <= leaves * leaves + 1 {
-                            planter.put(x, y, z, LEAF, Material::OakLeaves);
-                        }
-                    }
-                }
-            }
+            small_oak(planter, (tx, top, tz), (trunk, leaves));
         } else {
             for &(x, z) in &grass {
                 let near = (x as f32 + 0.5 - px).hypot(z as f32 + 0.5 - pz) <= PATCH;

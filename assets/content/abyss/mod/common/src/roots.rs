@@ -1699,10 +1699,6 @@ mod tests {
     use Cell::*;
     use Material::{Amber, Dirt, Glowcap, Grass, HangingRoots, Moss, Stone};
 
-    fn shapes() -> &'static [Shape] {
-        site_shapes()
-    }
-
     /// Every planted run of the roots of `shape`: its column and span.
     fn runs(shape: &Shape) -> Vec<((i32, i32), Span)> {
         shape
@@ -1774,7 +1770,7 @@ mod tests {
 
     #[test]
     fn no_root_stands_in_the_void_or_the_veil() {
-        for shape in shapes() {
+        for shape in site_shapes() {
             for ((x, z), s) in runs(shape) {
                 let (r, _) = centre_polar(&shape.site, x, z);
                 assert!(
@@ -1789,7 +1785,7 @@ mod tests {
 
     #[test]
     fn roots_keep_clear_of_the_basins_cradles_mouths_and_curtains() {
-        for shape in &shapes()[..3] {
+        for shape in &site_shapes()[..3] {
             let site = shape.site;
             let mouths = galleries(shape);
             let near_basin = |x: i32, y: i32, z: i32| {
@@ -1848,7 +1844,7 @@ mod tests {
         // the most balls in a row (a ball about every block) out of touch with the needle
         const LOOSE: usize = 10;
         let mut counts = Vec::new();
-        for shape in shapes() {
+        for shape in site_shapes() {
             let site = shape.site;
             let needles = &shape.needles;
             let wrapping: Vec<&Root> = roots(shape)
@@ -1924,7 +1920,7 @@ mod tests {
     #[test]
     fn root_bridges_join_needles_under_the_veil() {
         let mut counts = Vec::new();
-        for shape in shapes() {
+        for shape in site_shapes() {
             let site = shape.site;
             let bridges = root_bridges(shape);
             counts.push((
@@ -1987,7 +1983,7 @@ mod tests {
                 Put(Material::Root | Material::JungleLog | Moss | Amber | Grass | Dirt)
             )
         };
-        for shape in shapes() {
+        for shape in site_shapes() {
             let site = shape.site;
             for (b, bridge) in root_bridges(shape).iter().enumerate() {
                 let main = roots(shape)
@@ -2051,7 +2047,7 @@ mod tests {
 
     #[test]
     fn two_aerial_roots_hang_clear_of_all() {
-        for shape in shapes() {
+        for shape in site_shapes() {
             let site = shape.site;
             let mains: Vec<&Root> = roots(shape)
                 .iter()

@@ -433,10 +433,6 @@ mod tests {
     use crate::*;
     use {Cell::*, Material::*};
 
-    fn shapes() -> &'static [Shape] {
-        site_shapes()
-    }
-
     /// The world angle of a point of `shape`.
     fn angle_of(shape: &Shape, x: f32, z: f32) -> f32 {
         (z - shape.site.z as f32).atan2(x - shape.site.x as f32)
@@ -444,7 +440,7 @@ mod tests {
 
     #[test]
     fn twelve_leaning_trees_lean_over_the_void() {
-        for shape in shapes() {
+        for shape in site_shapes() {
             let site = shape.site;
             let trees = leaning_trees(shape);
             assert_eq!(trees.len(), 12, "{site:?}");
@@ -521,7 +517,7 @@ mod tests {
     #[test]
     fn a_leaning_tree_never_replaces_the_wall() {
         // its logs and leaves only in the shaft's air or over the lip's ground
-        for shape in shapes() {
+        for shape in site_shapes() {
             let site = shape.site;
             let (mut put, mut filled) = (0, 0);
             for t in leaning_trees(shape) {

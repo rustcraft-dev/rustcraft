@@ -496,10 +496,6 @@ mod tests {
     use crate::*;
     use {Cell::*, Material::*};
 
-    fn shapes() -> &'static [Shape] {
-        site_shapes()
-    }
-
     /// The angle of a world point of `shape`.
     fn angle_of(shape: &Shape, x: f32, z: f32) -> f32 {
         (z - shape.site.z as f32).atan2(x - shape.site.x as f32)
@@ -522,7 +518,7 @@ mod tests {
 
     #[test]
     fn six_staircases_apart_from_each_other_and_the_curtains() {
-        for shape in shapes() {
+        for shape in site_shapes() {
             let site = shape.site;
             let list = staircases(shape);
             assert_eq!(list.len(), 6, "{site:?}");
@@ -542,7 +538,7 @@ mod tests {
 
     #[test]
     fn each_staircase_reaches_the_veil() {
-        for shape in shapes() {
+        for shape in site_shapes() {
             let site = shape.site;
             for s in staircases(shape) {
                 let (first, last) = (s.shelves[0], s.shelves[s.shelves.len() - 1]);
@@ -586,7 +582,7 @@ mod tests {
     fn each_shelf_has_four_air_cells_over_it() {
         // and one of its cells, at least, out past the wall a block up: a player falling along
         // the wall lands on it
-        for shape in shapes() {
+        for shape in site_shapes() {
             let site = shape.site;
             for s in staircases(shape) {
                 for shelf in &s.shelves {
@@ -610,7 +606,7 @@ mod tests {
 
     #[test]
     fn the_beard_hangs_under_the_shelves() {
-        for shape in shapes() {
+        for shape in site_shapes() {
             let site = shape.site;
             for s in staircases(shape) {
                 for shelf in &s.shelves {

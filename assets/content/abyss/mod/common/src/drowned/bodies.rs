@@ -8,11 +8,10 @@ use std::f32::consts::TAU;
 use crate::lagoon::{floor_ground, TALUS_Y};
 use crate::{centre_polar, wall_radius, Shape, REACH, WATER_TOP};
 
-/// A body of water: its columns' count, and its columns with their distance from the shore (to
+/// A body of water: its columns with their distance from the shore (to
 /// the nearest dry column, in blocks, about), the farthest first.
 #[derive(Clone, Debug)]
 pub(crate) struct Body {
-    pub(crate) cells: usize,
     pub(crate) inner: Vec<(i32, i32, f32)>,
 }
 
@@ -144,12 +143,14 @@ pub(crate) fn bodies(shape: &Shape) -> Vec<Body> {
                 }
             }
             inner.sort_by(|a, b| b.2.total_cmp(&a.2).then((a.0, a.1).cmp(&(b.0, b.1))));
-            bodies.push(Body {
-                cells: inner.len(),
-                inner,
-            });
+            bodies.push(Body { inner });
         }
     }
-    bodies.sort_by(|a, b| b.cells.cmp(&a.cells).then(a.inner[0].0.cmp(&b.inner[0].0)));
+    bodies.sort_by(|a, b| {
+        b.inner
+            .len()
+            .cmp(&a.inner.len())
+            .then(a.inner[0].0.cmp(&b.inner[0].0))
+    });
     bodies
 }

@@ -7,7 +7,7 @@ use std::f32::consts::{PI, TAU};
 
 use super::{
     Bell, Blob, Cone, DrownedLayout, DrownedPlan, Eye, Form, Path, Prim, Raise, Zone, AMBER_REACH,
-    NEAR, RIM, SHELL, TOP, WOBBLE,
+    RIM, SHELL, TOP, WOBBLE,
 };
 use crate::lagoon::TALUS_Y;
 use crate::needles::NeedlePlan;
@@ -238,7 +238,6 @@ struct Planner<'a> {
     /// The naves' pillars and stalactites, kept at the end where no tunnel goes by them.
     nave_cones: Vec<Cone>,
     bells: Vec<Bell>,
-    stations: Vec<Station>,
     dead_ends: Vec<([f32; 3], f32)>,
     /// Where the way's tunnels may take a pocket of air (`pockets`): a bead's centre and radius.
     pockets: Vec<([f32; 3], f32)>,
@@ -344,39 +343,43 @@ impl Planner<'_> {
     /// forms that meets `b` (within 2) with a water line other than `wl`: blobs that meet share
     /// their water line, or the air of one would lie beside the other's water.
     fn met_blob(&self, b: &Blob, among: usize, wl: i32) -> Option<(i32, [f32; 3])> {
-        self.prims[..among]
-            .iter()
-            .enumerate()
-            .find_map(|(i, p)| match &p.form {
+        self.met(
+            b,
+            among,
+            |line| line != wl,
+            |i, p| {
+                let tunnel = matches!(p.form, Form::Bead { .. }) && p.wl == i32::MAX;
+                (!tunnel || self.gallery_prims.contains(&i)).then_some(2.0)
+            },
+        )
+    }
+
+    /// The water line and centre of the first of the first `among` forms that meets `b`, of a
+    /// line that `clash` takes: within `clear` of it aside (`None` for a form passed over), and 2
+    /// over and under it.
+    fn met(
+        &self,
+        b: &Blob,
+        among: usize,
+        clash: impl Fn(i32) -> bool,
+        clear: impl Fn(usize, &Prim) -> Option<f32>,
+    ) -> Option<(i32, [f32; 3])> {
+        let widest = b.widest();
+        self.prims[..among].iter().enumerate().find_map(|(i, p)| {
+            let clear = clear(i, p)?;
+            let (line, c, r, low, high) = match &p.form {
                 // (an eye's chamber, all water up to its flat ceiling, takes a bell at that line)
                 Form::Blob(o) if p.wl == i32::MAX && p.zone == Zone::Way && o.cap < TOP as f32 => {
-                    let line = o.cap as i32;
-                    let widest =
-                        |b: &Blob| b.r * (1.0 + b.wobble.iter().copied().fold(0.0, f32::max));
-                    let apart = flat(o.c, b.c) - widest(o) - widest(b) - 2.0;
-                    let rows =
-                        o.c[1] - o.down - 2.0 < b.c[1] + b.up && b.c[1] - b.down - 2.0 < o.cap;
-                    (line != wl && apart < 0.0 && rows).then_some((line, o.c))
+                    (o.cap as i32, o.c, o.widest(), o.c[1] - o.down, o.cap)
                 }
-                Form::Blob(o) if p.wl != wl => {
-                    let widest =
-                        |b: &Blob| b.r * (1.0 + b.wobble.iter().copied().fold(0.0, f32::max));
-                    let apart = flat(o.c, b.c) - widest(o) - widest(b) - 2.0;
-                    let rows = o.c[1] - o.down - 2.0 < b.c[1] + b.up
-                        && b.c[1] - b.down - 2.0 < o.c[1] + o.up;
-                    (apart < 0.0 && rows).then_some((p.wl, o.c))
-                }
-                // (a gallery's bead, half air or under the line)
-                Form::Bead { c, r }
-                    if p.wl != wl && (p.wl != i32::MAX || self.gallery_prims.contains(&i)) =>
-                {
-                    let widest = b.r * (1.0 + b.wobble.iter().copied().fold(0.0, f32::max));
-                    let apart = flat(*c, b.c) - r - widest - 2.0;
-                    let rows = c[1] - r - 2.0 < b.c[1] + b.up && b.c[1] - b.down - 2.0 < c[1] + r;
-                    (apart < 0.0 && rows).then_some((p.wl, *c))
-                }
-                _ => None,
-            })
+                Form::Blob(o) => (p.wl, o.c, o.widest(), o.c[1] - o.down, o.c[1] + o.up),
+                Form::Bead { c, r } => (p.wl, *c, *r, c[1] - r, c[1] + r),
+                Form::Path(_) => return None,
+            };
+            let apart = flat(c, b.c) - r - widest - clear;
+            let rows = low - 2.0 < b.c[1] + b.up && b.c[1] - b.down - 2.0 < high;
+            (clash(line) && apart < 0.0 && rows).then_some((line, c))
+        })
     }
 
     /// Whether `(x, z)` at `margin` keeps clear of the hall.
@@ -393,10 +396,10 @@ impl Planner<'_> {
         let site = self.site();
         let mut eyes: Vec<Eye> = Vec::new();
         for body in super::bodies::bodies(shape) {
-            if body.cells < BODY_LEAST {
+            if body.inner.len() < BODY_LEAST {
                 break;
             }
-            let wanted = 1 + body.cells / BODY_MORE;
+            let wanted = 1 + body.inner.len() / BODY_MORE;
             let mut own: Vec<(f32, f32)> = Vec::new();
             for &(x, z, far) in &body.inner {
                 if own.len() == wanted {
@@ -710,8 +713,7 @@ impl Planner<'_> {
                 if p.wl == i32::MAX && top <= wl as f32 {
                     return false;
                 }
-                let widest = |b: &Blob| b.r * (1.0 + b.wobble.iter().copied().fold(0.0, f32::max));
-                let apart = flat(o.c, b.c) - widest(o) - widest(b) - 2.0;
+                let apart = flat(o.c, b.c) - o.widest() - b.widest() - 2.0;
                 let rows = o.c[1] - o.down - 2.0 < b.c[1] + b.up && b.c[1] - b.down - 2.0 < top;
                 apart < 0.0 && rows
             }
@@ -952,7 +954,7 @@ impl Planner<'_> {
             // times at most, else none: the nave's blobs laid there and round it make the way
             let mut c = if near { [p[0], y - 1.0 - r, p[2]] } else { p };
             let mut sink = near;
-            let mut clear = false;
+            let mut clear = None;
             for _ in 0..=GALLERY_SINKS {
                 let ball = Blob {
                     c,
@@ -974,7 +976,7 @@ impl Planner<'_> {
                     self.met_other_line(&ball, own, wl)
                 };
                 let Some((line, _)) = met else {
-                    clear = true;
+                    clear = Some(ball);
                     break;
                 };
                 // (a tunnel's water reaches up to the line)
@@ -982,10 +984,10 @@ impl Planner<'_> {
                 c[1] = c[1].min(under as f32 - 1.0 - r);
                 sink = true;
             }
-            if !clear {
+            let Some(ball) = clear else {
                 last = None;
                 continue;
-            }
+            };
             // a shaft of beads down to the lower of the two, under the higher one
             if let Some((q, qr)) = last {
                 let (high, low) = if q[1] > c[1] { (q, c) } else { (c, q) };
@@ -1010,19 +1012,7 @@ impl Planner<'_> {
                 self.push(Form::Bead { c, r }, i32::MAX, Zone::Way);
             } else {
                 self.push(Form::Bead { c: p, r }, wl, Zone::Way);
-                let blob = Blob {
-                    c: p,
-                    r,
-                    wobble: [0.0; WOBBLE],
-                    turn: 0.0,
-                    up: r,
-                    down: r,
-                    floor: f32::MIN,
-                    bumps: 0.0,
-                    raise: None,
-                    cap: f32::MAX,
-                };
-                self.galleries.push((blob, wl));
+                self.galleries.push((ball, wl));
             }
         }
     }
@@ -1171,34 +1161,10 @@ impl Planner<'_> {
         among: usize,
         clash: impl Fn(i32) -> bool,
     ) -> Option<(i32, [f32; 3])> {
-        let widest = |b: &Blob| b.r * (1.0 + b.wobble.iter().copied().fold(0.0, f32::max));
-        self.prims[..among].iter().find_map(|p| match &p.form {
+        self.met(b, among, clash, |_, p| match p.form {
             Form::Blob(_) if p.zone == Zone::Eye => None,
-            Form::Blob(o) if p.wl == i32::MAX && p.zone == Zone::Way && o.cap < TOP as f32 => {
-                // (an all-water hall up to its line takes a bell at that line)
-                let line = o.cap as i32;
-                let apart = flat(o.c, b.c) - widest(o) - widest(b) - 2.0;
-                let rows = o.c[1] - o.down - 2.0 < b.c[1] + b.up && b.c[1] - b.down - 2.0 < o.cap;
-                (clash(line) && apart < 0.0 && rows).then_some((line, o.c))
-            }
-            Form::Blob(o) if clash(p.wl) => {
-                let apart = flat(o.c, b.c) - widest(o) - widest(b) - 2.0;
-                let rows =
-                    o.c[1] - o.down - 2.0 < b.c[1] + b.up && b.c[1] - b.down - 2.0 < o.c[1] + o.up;
-                (apart < 0.0 && rows).then_some((p.wl, o.c))
-            }
-            // (a gallery's bead half air at another line, a tunnel's)
-            Form::Bead { c, r } if clash(p.wl) => {
-                let clear = if p.wl == i32::MAX {
-                    NAVE_TUNNEL_CLEAR
-                } else {
-                    2.0
-                };
-                let apart = flat(*c, b.c) - r - widest(b) - clear;
-                let rows = c[1] - r - 2.0 < b.c[1] + b.up && b.c[1] - b.down - 2.0 < c[1] + r;
-                (apart < 0.0 && rows).then_some((p.wl, *c))
-            }
-            _ => None,
+            Form::Bead { .. } if p.wl == i32::MAX => Some(NAVE_TUNNEL_CLEAR),
+            _ => Some(2.0),
         })
     }
 
@@ -1299,10 +1265,7 @@ impl Planner<'_> {
             let mut stations = vec![a.clone()];
             for i in 1..=n {
                 let t = i as f32 / (n + 1) as f32;
-                // (going down, slowly at first: it leaves the stations at its start's height
-                // before it drops under them)
-                let fall = t;
-                let port = a.port + (b.port - a.port) * fall;
+                let port = a.port + (b.port - a.port) * t;
                 let along = a.r + r + (room - 2.0 * r * n as f32) * t + 2.0 * r * (i - 1) as f32;
                 stations.push(Station {
                     c: [a.c[0] + ux * along, port + PORT, a.c[2] + uz * along],
@@ -1658,7 +1621,6 @@ pub(crate) fn plan(shape: &Shape) -> DrownedPlan {
         cones: Vec::new(),
         nave_cones: Vec::new(),
         bells: Vec::new(),
-        stations: Vec::new(),
         dead_ends: Vec::new(),
         pockets: Vec::new(),
         galleries: Vec::new(),
@@ -1678,7 +1640,7 @@ pub(crate) fn plan(shape: &Shape) -> DrownedPlan {
     let cathedral = p.cathedral(kx, kz, radius);
     let last = p.last_bell(last_c, (-ax, -az));
     // each eye's station, and the route from it to the one it joins in the tree
-    let mut stations = vec![cathedral.clone(), last.clone()];
+    let mut stations = Vec::new();
     // (the eyes' stations first, which the routes' stations keep clear of or share the water
     // line of)
     let tree = Planner::tree((kx, kz), (last_c[0], last_c[2]), &eyes);
@@ -1787,7 +1749,6 @@ pub(crate) fn plan(shape: &Shape) -> DrownedPlan {
         }
     }
     p.gallery_prims = first..p.prims.len();
-    p.stations = stations.clone();
     // the dry passage, from the last bell's beach to the door
     let start = [last_c[0] - ax * 0.7 * LAST_R, last_c[2] - az * 0.7 * LAST_R];
     let flat_end = (
@@ -1823,8 +1784,7 @@ pub(crate) fn plan(shape: &Shape) -> DrownedPlan {
     debug_assert!(path.floor(s) == SLAB_TOP, "the passage reaches la Dalle");
     p.push(Form::Path(path), i32::MIN, Zone::Way);
     // the dead ends, off some of the stations between, clear of all that
-    let between: Vec<Station> = stations[2..].to_vec();
-    for s in &between {
+    for s in &stations {
         if s.blobs.is_empty() || p.dice.unit() < 0.45 {
             continue;
         }
@@ -1870,11 +1830,10 @@ pub(crate) fn plan(shape: &Shape) -> DrownedPlan {
                 continue;
             }
             Form::Bead { c, r } => (c, *r),
-            Form::Blob(b) => {
+            Form::Blob(_) => {
                 if prim.wl != i32::MAX {
                     prim.amber = prim.wl;
                 }
-                let _ = b;
                 continue;
             }
             Form::Path(_) => {
@@ -1963,7 +1922,6 @@ pub(crate) fn plan(shape: &Shape) -> DrownedPlan {
         };
         layout.rows = (layout.rows.0.min(rows.0), layout.rows.1.max(rows.1));
     }
-    let _ = NEAR;
     let mut plan = DrownedPlan {
         eyes,
         prims: p.prims,

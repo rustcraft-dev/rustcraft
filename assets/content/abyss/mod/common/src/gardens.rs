@@ -564,7 +564,9 @@ pub(crate) fn plant(shape: &Shape, planter: &mut Planter) {
             for &(x, g, z) in &trunks {
                 let h = hash(&shape.site, salt ^ 0x5452, x, z);
                 if h.is_multiple_of(2) {
-                    small_oak(planter, (x, g, z), h);
+                    let trunk = span(SMALL_TRUNK, h >> 8) as i32;
+                    let leaves = span(SMALL_LEAVES, h >> 16) as i32;
+                    small_oak(planter, (x, g, z), (trunk, leaves));
                 } else {
                     let trunk = span(HALF_OAK_TRUNK, h >> 8) as i32;
                     let crown =
@@ -686,11 +688,13 @@ fn trunks(shape: &Shape, grass: &[(i32, i32, i32)], count: u64, salt: u64) -> Ve
     chosen
 }
 
-/// Plants a small oak on the grass at `(x, g, z)`, as the needles' tops grow: 3 to 5 logs under
-/// leaves of radius 2 or 3.
-fn small_oak(planter: &mut Planter, (x, g, z): (i32, i32, i32), h: u64) {
-    let trunk = span(SMALL_TRUNK, h >> 8) as i32;
-    let leaves = span(SMALL_LEAVES, h >> 16) as i32;
+/// Plants a small oak on the grass at `(x, g, z)`, as the needles' tops grow: `trunk` logs under
+/// leaves of radius `leaves`.
+pub(crate) fn small_oak(
+    planter: &mut Planter,
+    (x, g, z): (i32, i32, i32),
+    (trunk, leaves): (i32, i32),
+) {
     for y in g + 1..=g + trunk {
         planter.put(x, y, z, LOG, Material::OakLog);
     }

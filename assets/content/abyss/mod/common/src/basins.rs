@@ -436,10 +436,7 @@ impl BasinPlan {
             let v = v0 + (v1 - v0) * k as f32 / nv;
             edge.extend([self.world(site, (u0, v)), self.world(site, (u1, v))]);
         }
-        let (mut x0, mut x1, mut z0, mut z1) = (f32::MAX, f32::MIN, f32::MAX, f32::MIN);
-        for &(x, z) in &edge {
-            (x0, x1, z0, z1) = (x0.min(x), x1.max(x), z0.min(z), z1.max(z));
-        }
+        let (x0, x1, z0, z1) = bounds(&edge);
         let (cx, cz) = ((x0 + x1) / 2.0, (z0 + z1) / 2.0);
         let far = edge
             .iter()
@@ -1580,10 +1577,6 @@ pub(crate) mod tests {
         (cells, lo, hi)
     }
 
-    pub(super) fn shapes() -> &'static [Shape] {
-        site_shapes()
-    }
-
     #[test]
     fn a_stair_of_tiers_steps_down_under_each_curtain() {
         // a stair under each curtain, of 8 tiers but the ones left out (6 at least, 7 on
@@ -1591,7 +1584,7 @@ pub(crate) mod tests {
         // first under the curtain, which ends at its water; side basins and flowering trees on
         // some
         let mut counts = Vec::new();
-        for shape in shapes() {
+        for shape in site_shapes() {
             let site = shape.site;
             assert!(Shape::for_life(site, &|_, _| TEST_GROUND)
                 .basins
@@ -1655,7 +1648,7 @@ pub(crate) mod tests {
         // it and under it, never air or a plant, and a fall beside it only where it spills;
         // each pool is 3 deep at least under its open top over its travertine, but in its
         // notch; each notch spills into a fall; nothing is within r 90
-        for shape in shapes() {
+        for shape in site_shapes() {
             let site = shape.site;
             let (cells, lo, hi) = basin_cells(shape);
             let plans = &shape.basins.plans;
@@ -1748,7 +1741,7 @@ pub(crate) mod tests {
     fn lianas_hang_under_the_mossy_lips_out_of_the_drips() {
         // under the rim of every stair's shells, lianas by the hundred, each straight under its
         // shell's travertine (or the rock it meets), and none where the drips gather
-        for shape in shapes() {
+        for shape in site_shapes() {
             let site = shape.site;
             let (cells, ..) = basin_cells(shape);
             let (mut lianas, mut columns) = (0, 0);
@@ -1785,7 +1778,7 @@ pub(crate) mod tests {
     fn each_sheet_lands_in_a_pool_under_its_notch() {
         // at each sheet's middle, out of the notch: a fall from the water's top down, then
         // water of the target pool (or the Lagoon's ground or water)
-        for shape in shapes() {
+        for shape in site_shapes() {
             let site = shape.site;
             for (n, p) in shape.basins.plans.iter().enumerate() {
                 let s = p.sheet.expect("every basin spills");
@@ -1836,7 +1829,7 @@ pub(crate) mod tests {
     #[test]
     fn the_last_tier_stands_over_the_lagoon() {
         // every column of its water over the Lagoon's ground
-        for shape in shapes() {
+        for shape in site_shapes() {
             let site = shape.site;
             for p in shape.basins.plans.iter().filter(|p| p.basin.tier == 7) {
                 for (x, z) in p.points(&site, 1.0) {
@@ -1892,7 +1885,7 @@ pub(crate) mod tests {
     fn basins_keep_clear_of_the_gardens_and_the_mouths() {
         // no cell of a basin's plan, sheet or tree's room is a needle's or an island's, of a
         // terrace, or near a cradle's box
-        for shape in shapes() {
+        for shape in site_shapes() {
             let site = shape.site;
             let needles = &shape.needles;
             for p in &shape.basins.plans {

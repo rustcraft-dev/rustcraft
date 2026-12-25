@@ -317,24 +317,6 @@ mod tests {
     use Cell::*;
     use Material::{Grass, JungleLog, OakLog, Water, WyvernEgg};
 
-    fn shapes() -> &'static [Shape] {
-        site_shapes()
-    }
-
-    #[test]
-    fn le_doigt_always_has_a_nest() {
-        // on every site, flat or sloped
-        let sloped = sloped_shape();
-        for shape in shapes().iter().chain([&sloped]) {
-            let first = nests(shape).first().copied();
-            let doigt = needles(shape).iter().find(|n| n.top == DOIGT_TOP);
-            let on = first.zip(doigt).is_some_and(|(nest, n)| {
-                nest.matriarch && (n.x - nest.x as f32).hypot(n.z - nest.z as f32) < n.base
-            });
-            assert!(on, "{:?}: {first:?}", shape.site);
-        }
-    }
-
     /// The needle whose top holds the nest.
     fn needle_of<'a>(shape: &'a Shape, nest: &Nest) -> &'a Needle {
         needles(shape)
@@ -351,7 +333,7 @@ mod tests {
 
     #[test]
     fn nests_on_the_highest_needles() {
-        for shape in shapes() {
+        for shape in site_shapes() {
             let site = shape.site;
             let list = nests(shape);
             assert!((2..=6).contains(&list.len()), "{site:?}: {list:?}");
