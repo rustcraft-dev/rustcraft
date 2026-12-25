@@ -637,7 +637,7 @@ mod tests {
             ),
             (
                 r#"(blocks: {"amber": (aliases: ["Amber"])})"#,
-                "aliases: \"Amber\" is not words in lowercase",
+                "aliases: alias \"Amber\": a name is words in lowercase",
             ),
             (
                 r#"(items: {"apple": (aliases: ["stick"])})"#,

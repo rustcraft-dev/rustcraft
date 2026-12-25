@@ -203,7 +203,16 @@ mod tests {
                 );
             }
             let modules: BTreeSet<String> = experience.enabled_modules.iter().cloned().collect();
-            assert_eq!(base.module_issues(&modules), vec![], "{}", experience.id);
+            for module in base.modules.iter().filter(|m| modules.contains(&m.id)) {
+                for required in &module.requires {
+                    assert!(
+                        modules.contains(required),
+                        "{}: {} without {required}",
+                        experience.id,
+                        module.id
+                    );
+                }
+            }
             let enabled: BTreeSet<String> = experience.enabled_packs.iter().cloned().collect();
             let manifests: Vec<_> = packs.iter().map(|p| p.manifest.clone()).collect();
             resolve_pack_order(&manifests, &enabled)

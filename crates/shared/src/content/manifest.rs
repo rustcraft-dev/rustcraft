@@ -6,8 +6,6 @@
 //!
 //! A folder without a manifest is still a pack: a third-party pack made before the manifests
 //! reads as one whose manifest is made up from its folder's name (`PackManifest::synthesized`).
-//! A pack made before `pack.toml` has a `pack.ron` (`LEGACY_PACK_FILE`), read when there is no
-//! `pack.toml`, with a warning.
 //!
 //! ```toml
 //! schema = 1
@@ -28,25 +26,14 @@ use serde::{Deserialize, Serialize};
 /// The name of a pack's manifest, at the root of its folder.
 pub const PACK_FILE: &str = "pack.toml";
 
-/// The name of the manifest of a pack made before `pack.toml`, in RON: read when the folder has
-/// no `PACK_FILE`.
-pub const LEGACY_PACK_FILE: &str = "pack.ron";
-
-/// Whether the file named `name` is a pack's manifest, of today or of before (never content).
+/// Whether the file named `name` is a pack's manifest (never content).
 pub fn is_manifest_file(name: &std::ffi::OsStr) -> bool {
-    name == PACK_FILE || name == LEGACY_PACK_FILE
+    name == PACK_FILE
 }
 
-/// The manifest of the pack in `pack_dir`: its `pack.toml`, else its `pack.ron` when it has one,
-/// else where its `pack.toml` would be.
+/// Where the manifest of the pack in `pack_dir` is, if it has one.
 pub fn manifest_path(pack_dir: &Path) -> PathBuf {
-    let path = pack_dir.join(PACK_FILE);
-    let legacy = pack_dir.join(LEGACY_PACK_FILE);
-    if !crate::web_files::is_file(&path) && crate::web_files::is_file(&legacy) {
-        legacy
-    } else {
-        path
-    }
+    pack_dir.join(PACK_FILE)
 }
 
 /// The newest version of the manifest's layout this game reads.
@@ -190,8 +177,7 @@ impl<'de> Deserialize<'de> for LocalizedText {
 
 /// A pack another one needs, or may use: its id and the versions that do
 /// (`version_matches`). A `pack.toml` writes it `{ id = "rustcraft", version = ">=1.0" }`,
-/// `["rustcraft", ">=1.0"]`, or `"rustcraft"` for any version (a `pack.ron` of before:
-/// `(id: "rustcraft", version: ">=1.0")`, `("rustcraft", ">=1.0")` or `"rustcraft"`).
+/// `["rustcraft", ">=1.0"]`, or `"rustcraft"` for any version.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct PackDep {
     pub id: String,
@@ -291,17 +277,6 @@ impl SettingKind {
             Self::Bool(value) => value.to_string(),
             Self::Enum { default, .. } => default.clone(),
             Self::Range { default, .. } => default.to_string(),
-        }
-    }
-
-    /// Whether `value` is one this setting may take.
-    pub fn accepts(&self, value: &str) -> bool {
-        match self {
-            Self::Bool(_) => matches!(value, "true" | "false"),
-            Self::Enum { options, .. } => options.iter().any(|option| option == value),
-            Self::Range { min, max, .. } => value
-                .parse::<i32>()
-                .is_ok_and(|number| (*min..=*max).contains(&number)),
         }
     }
 
@@ -479,9 +454,8 @@ impl PackManifest {
         }
     }
 
-    /// The manifest of the pack in `pack_dir` (`manifest_path`): its `pack.toml`, else its
-    /// `pack.ron` of before, with a warning; `None` when the folder has neither. Fails with the
-    /// file's path and the reason when it cannot be read or is not valid (`flaw`).
+    /// The manifest of the pack in `pack_dir` (`manifest_path`), `None` when it has none. Fails
+    /// with the file's path and the reason when it cannot be read or is not valid (`flaw`).
     pub fn load(pack_dir: &Path) -> Result<Option<PackManifest>, String> {
         let path = manifest_path(pack_dir);
         let text = match crate::web_files::read_to_string(&path) {
@@ -489,22 +463,9 @@ impl PackManifest {
             Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(None),
             Err(err) => return Err(format!("{}: {err}", path.display())),
         };
-        let legacy = path
-            .file_name()
-            .is_some_and(|name| name == LEGACY_PACK_FILE);
-        let manifest = if legacy {
-            bevy_log::warn!(
-                "{}: a pack.ron is still read, but pack.toml replaces it: write the pack's \
-                 manifest in TOML (docs/reference/content-format.md)",
-                path.display()
-            );
-            Self::parse_ron(&text)
-        } else {
-            Self::parse(&text)
-        };
-        Ok(Some(
-            manifest.map_err(|err| format!("{}: {err}", path.display()))?,
-        ))
+        Self::parse(&text)
+            .map(Some)
+            .map_err(|err| format!("{}: {err}", path.display()))
     }
 
     /// The manifest of the pack in `pack_dir`, made up from its folder's name when it has none.
@@ -518,14 +479,6 @@ impl PackManifest {
     /// The manifest the TOML `text` holds (a `pack.toml`), checked (`flaw`).
     pub fn parse(text: &str) -> Result<PackManifest, String> {
         let manifest: PackManifest = toml::from_str(text).map_err(|err| err.to_string())?;
-        manifest.checked()
-    }
-
-    /// The manifest the RON `text` holds (a `pack.ron` of before `pack.toml`, read with
-    /// `implicit_some`: `icon: "icon.png"`), checked (`flaw`).
-    pub fn parse_ron(text: &str) -> Result<PackManifest, String> {
-        let manifest: PackManifest =
-            ron::de::from_str(&implicit_some(text)).map_err(|err| err.to_string())?;
         manifest.checked()
     }
 
@@ -623,26 +576,6 @@ impl PackManifest {
             .find(|module| module.files.iter().any(|file| file == file_name))
             .map_or_else(|| self.core_module(), |module| module.id.clone())
     }
-
-    /// What keeps the modules `enabled` from running together: a module on whose required
-    /// module is off (`PackIssue::MissingDependency`, `version` `*`). The locked modules count
-    /// as on.
-    pub fn module_issues(&self, enabled: &BTreeSet<String>) -> Vec<PackIssue> {
-        let on =
-            |id: &str| enabled.contains(id) || self.module(id).is_some_and(|module| module.locked);
-        let mut issues = Vec::new();
-        for module in self.modules.iter().filter(|module| on(&module.id)) {
-            for required in module.requires.iter().filter(|required| !on(required)) {
-                issues.push(PackIssue::MissingDependency {
-                    pack: module.id.clone(),
-                    dependency: required.clone(),
-                    required: "*".to_string(),
-                    found: None,
-                });
-            }
-        }
-        issues
-    }
 }
 
 /// `text` read with RON's `implicit_some`, so that an optional field is written plainly.
@@ -664,16 +597,12 @@ pub struct DiscoveredPack {
     pub path: PathBuf,
     /// Whether its folder holds a built mod (`*.wasm`).
     pub has_wasm: bool,
-    /// Whether its manifest was made up, the folder having no manifest.
-    pub synthesized: bool,
 }
 
 impl DiscoveredPack {
     /// The pack in `path`.
     pub fn read(path: &Path) -> Result<DiscoveredPack, String> {
-        let loaded = PackManifest::load(path)?;
-        let synthesized = loaded.is_none();
-        let manifest = loaded.unwrap_or_else(|| PackManifest::synthesized(&folder_name(path)));
+        let manifest = PackManifest::load_or_synthesize(path)?;
         let has_wasm = crate::web_files::read_dir(path).is_ok_and(|entries| {
             entries
                 .into_iter()
@@ -683,7 +612,6 @@ impl DiscoveredPack {
             manifest,
             path: path.to_path_buf(),
             has_wasm,
-            synthesized,
         })
     }
 }
@@ -921,7 +849,6 @@ mod tests {
         assert!(content.len() >= 2, "rustcraft and abyss");
         assert!(network.len() >= 10, "the games of the network");
         for pack in content.iter().chain(&network) {
-            assert!(!pack.synthesized, "{} has no manifest", pack.path.display());
             assert!(
                 pack.path.join(PACK_FILE).is_file(),
                 "{} has no {PACK_FILE}",
@@ -1127,7 +1054,7 @@ mod tests {
         assert_eq!(PackManifest::load(&folder), Ok(None));
         std::fs::write(folder.join("gameplay.wasm"), b"").unwrap();
         let pack = DiscoveredPack::read(&folder).unwrap();
-        assert!(pack.synthesized && pack.has_wasm);
+        assert!(pack.has_wasm);
         assert_eq!(pack.manifest.id, "legacy");
         assert_eq!(pack.manifest.category, PackCategory::ContentPack);
         assert_eq!(pack.manifest.origin_of_file("any.ron"), "legacy");
@@ -1142,54 +1069,6 @@ mod tests {
             std::fs::write(folder.join(name), text).unwrap();
         }
         (dir, folder)
-    }
-
-    const AMBER_TOML: &str = r#"
-        id = "amber"
-        version = "2.0.0"
-        name = { en = "Amber" }
-        requires = [{ id = "rustcraft", version = ">=1.0" }]
-    "#;
-    const AMBER_RON: &str = r#"(
-        id: "amber", version: "1.0.0", name: (en: "Amber"), icon: "icon.png",
-        requires: [(id: "rustcraft", version: ">=1.0")],
-    )"#;
-
-    #[test]
-    fn a_pack_toml_is_read() {
-        let (_dir, folder) = pack_folder("amber", &[(PACK_FILE, AMBER_TOML)]);
-        let pack = DiscoveredPack::read(&folder).unwrap();
-        assert!(!pack.synthesized);
-        assert_eq!(pack.manifest.id, "amber");
-        assert_eq!(
-            pack.manifest.requires,
-            vec![PackDep::new("rustcraft", ">=1.0")]
-        );
-    }
-
-    #[test]
-    fn a_pack_made_before_pack_toml_is_still_read_from_its_pack_ron() {
-        let (_dir, folder) = pack_folder("amber", &[(LEGACY_PACK_FILE, AMBER_RON)]);
-        assert_eq!(manifest_path(&folder), folder.join(LEGACY_PACK_FILE));
-        let pack = DiscoveredPack::read(&folder).unwrap();
-        assert!(!pack.synthesized);
-        assert_eq!(pack.manifest.icon.as_deref(), Some("icon.png"));
-        assert_eq!(
-            pack.manifest.requires,
-            vec![PackDep::new("rustcraft", ">=1.0")]
-        );
-        // and its pack.ron is no content file
-        assert!(is_manifest_file(std::ffi::OsStr::new(LEGACY_PACK_FILE)));
-    }
-
-    #[test]
-    fn a_pack_toml_wins_over_a_pack_ron_beside_it() {
-        let (_dir, folder) = pack_folder(
-            "amber",
-            &[(PACK_FILE, AMBER_TOML), (LEGACY_PACK_FILE, AMBER_RON)],
-        );
-        let from_toml = PackManifest::parse(AMBER_TOML).unwrap();
-        assert_eq!(PackManifest::load(&folder), Ok(Some(from_toml)));
     }
 
     #[test]
@@ -1319,16 +1198,5 @@ mod tests {
                 "{version} {requirement}"
             );
         }
-    }
-
-    #[test]
-    fn a_module_on_needs_the_modules_it_requires() {
-        let manifest = PackManifest::load(&super::super::folder(&data()))
-            .unwrap()
-            .unwrap();
-        let all: BTreeSet<String> = manifest.modules.iter().map(|m| m.id.clone()).collect();
-        assert_eq!(manifest.module_issues(&all), vec![]);
-        // the core is locked: on without being named
-        assert_eq!(manifest.module_issues(&BTreeSet::new()), vec![]);
     }
 }

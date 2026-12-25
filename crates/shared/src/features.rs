@@ -174,18 +174,17 @@ impl ActiveFeatures {
     }
 
     /// What a world made from `experience` has on, with the packs of `discovered`: the core
-    /// and the modules it names, and the packs it names that are there, in the order they load
+    /// and the modules it names, and the packs it names that are there, with for the full
+    /// experience every other whose manifest says `default_enabled`, in the order they load
     /// (`resolve_pack_order`; in its order when they cannot all be on together).
     pub fn from_experience(experience: &ExperiencePreset, discovered: &[DiscoveredPack]) -> Self {
-        let found = |id: &str| {
-            discovered
-                .iter()
-                .find(|pack| pack.manifest.id == id && pack.manifest.category != PackCategory::Core)
-        };
-        let named: Vec<&DiscoveredPack> = experience
-            .enabled_packs
-            .iter()
-            .filter_map(|id| found(id))
+        let packs =
+            || (discovered.iter()).filter(|pack| pack.manifest.category != PackCategory::Core);
+        let is_named = |pack: &DiscoveredPack| experience.enabled_packs.contains(&pack.manifest.id);
+        let full = experience.id == FULL_EXPERIENCE;
+        let named: Vec<&DiscoveredPack> = (experience.enabled_packs.iter())
+            .filter_map(|id| packs().find(|pack| pack.manifest.id == *id))
+            .chain(packs().filter(|pack| full && pack.manifest.default_enabled && !is_named(pack)))
             .collect();
         let enabled: BTreeSet<String> = named.iter().map(|pack| pack.manifest.id.clone()).collect();
         let manifests: Vec<_> = discovered
@@ -444,6 +443,7 @@ mod tests {
     use super::*;
     use crate::content::content;
     use crate::content::manifest::discover_pack_manifests;
+    use crate::content::manifest::PackManifest;
 
     #[test]
     fn feature_enabled_holds_without_active_features() {
@@ -624,6 +624,26 @@ mod tests {
     }
 
     #[test]
+    fn a_pack_no_experience_names_is_on_in_a_full_world_when_its_manifest_says_so() {
+        let pack = |id: &str, default_enabled: bool| DiscoveredPack {
+            manifest: PackManifest {
+                default_enabled,
+                ..PackManifest::synthesized(id)
+            },
+            path: id.into(),
+            has_wasm: false,
+        };
+        let packs = [pack("hello", true), pack("quiet", false)];
+        for experience in builtin_experiences() {
+            let features = ActiveFeatures::from_experience(&experience, &packs);
+            let full = experience.id == FULL_EXPERIENCE;
+            assert_eq!(features.is_enabled("hello"), full, "{}", experience.id);
+            assert_eq!(features.enabled_packs.iter().any(|id| id == "hello"), full);
+            assert!(!features.is_enabled("quiet"), "{}", experience.id);
+        }
+    }
+
+    #[test]
     fn a_world_made_before_a_pack_of_its_experience_gets_it_and_a_pack_turned_off_stays_off() {
         let data = crate::paths::source_assets();
         let installed = discover_pack_manifests(&crate::content::folder(&data)).unwrap();
@@ -760,19 +780,21 @@ mod tests {
     fn the_packs_filtered_out_bring_nothing() {
         let data = crate::paths::source_assets();
         let base = crate::content::folder(&data);
-        let none: &[String] = &[];
-        let without = crate::content::Content::load_packs_filtered(&base, Some(none)).unwrap();
+        let load = |packs: Option<&[String]>| {
+            let read = crate::content::Content::load_selected_packs_and(&base, packs, &[], None);
+            read.unwrap().0
+        };
+        let without = load(Some(&[]));
         assert_eq!(without.module_content_counts(ids::ABYSS).blocks, 0);
         assert_eq!(without.pack_manifests().len(), 1);
         let abyss = vec![ids::ABYSS.to_string()];
-        let with =
-            crate::content::Content::load_packs_filtered(&base, Some(abyss.as_slice())).unwrap();
+        let with = load(Some(&abyss));
         assert!(with.module_content_counts(ids::ABYSS).blocks > 0);
         assert_eq!(with.module_content_counts(ids::SPACE).blocks, 0);
         // every pack of the content is on by default: all of them on bring them all
         let defaults = ActiveFeatures::all_default().enabled_packs;
-        let on = crate::content::Content::load_packs_filtered(&base, Some(&defaults)).unwrap();
-        let all = crate::content::Content::load_packs_filtered(&base, None).unwrap();
+        let on = load(Some(&defaults));
+        let all = load(None);
         assert!(all.same_properties(&on));
     }
 }

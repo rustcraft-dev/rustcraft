@@ -91,7 +91,6 @@ impl Catalog {
                         manifest: manifest.clone(),
                         path: Default::default(),
                         has_wasm: false,
-                        synthesized: false,
                     })
                     .collect()
             });

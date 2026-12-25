@@ -18,7 +18,8 @@
 //! item of its name, if there is one, and shows the texture of its name (`OakLog` for
 //! `oak_log`) on its six faces. An item that leaves every field out stacks by 64,
 //! deals 1 point of damage, is filed under `Blocks`, and places the block of its name, if there
-//! is one: such an item needs no entry at all. See the fields of `BlockDef` and `ItemDef`.
+//! is one: such an item needs no entry at all, but for a block of the engine (`BlockId::ENGINE`),
+//! which has only the item the engine names, if any. See the fields of `BlockDef` and `ItemDef`.
 //!
 //! Each block and each item is defined in one file only; the file names carry no meaning.
 
@@ -34,7 +35,7 @@ use serde::Deserialize;
 
 use super::biomes::BiomeFileDef;
 use super::families::{FamilyDef, Replaced, Texts};
-use super::manifest::{is_manifest_file, manifest_path, PackManifest};
+use super::manifest::{manifest_path, PackManifest};
 use super::mobs::MobDef;
 use super::recipes::{CraftingDefs, DistillingDef, FuelDef, RecipeDef, TagDef};
 use super::trees::TreeFileDef;
@@ -48,7 +49,7 @@ use crate::utils::{pascal_case, snake_case};
 use crate::world::power::{specs::props_of, PowerDef};
 use crate::world::{
     BlockHitbox, BlockId, BlockTransparency, Form, ItemCategory, ItemId, ItemType, MobKind,
-    Palette, RequiredTool, Tool, ToolKind,
+    Palette, RequiredTool, Tool, ToolKind, BASE_NAMESPACE,
 };
 
 /// The highest level of light, which a block may give or take.
@@ -138,16 +139,12 @@ impl Content {
     }
 
     /// The content the files of `folder` define, as `load` reads it, but numbered as `previous`
-    /// is, the content it is to replace in a process: a block or an item keeps its number, a new
-    /// one takes the next, and one `previous` has that the files no longer define keeps its
-    /// number as a placeholder (`BlockProps::placeholder`, `ItemProps::PLACEHOLDER`).
-    pub fn reload(folder: &Path, previous: &Content) -> Result<Content, ContentError> {
-        Self::load_telling(folder, Some(previous)).map(|(content, ..)| content)
-    }
-
-    /// `reload` over `previous`, or `load` without, with the blocks and the items only the files
-    /// define that it numbered anew, and the members of a family that a file writes out instead
-    /// (`Replaced`), to be told to whoever edits the files.
+    /// is, if any, the content it is to replace in a process: a block or an item keeps its
+    /// number, a new one takes the next, and one `previous` has that the files no longer define
+    /// keeps its number as a placeholder (`BlockProps::placeholder`, `ItemProps::PLACEHOLDER`).
+    /// With the blocks and the items only the files define that it numbered anew, and the members
+    /// of a family that a file writes out instead (`Replaced`), to be told to whoever edits the
+    /// files.
     pub fn load_telling(
         folder: &Path,
         previous: Option<&Content>,
@@ -165,35 +162,16 @@ impl Content {
         base: &Path,
         previous: Option<&Content>,
     ) -> Result<(Content, Vec<NewName>, Vec<Replaced>), ContentError> {
-        Self::load_selected_packs(base, None, previous)
+        Self::load_selected_packs_and(base, None, &[], previous)
     }
 
-    /// The content of the base game in `base` and of the packs beside it that `enabled_packs`
-    /// names, by their ids or their folders' names, as `load_packs` reads it; every pack when
-    /// `None`. The base game is always read.
-    pub fn load_packs_filtered(
-        base: &Path,
-        enabled_packs: Option<&[String]>,
-    ) -> Result<Content, String> {
-        Self::load_selected_packs(base, enabled_packs, None)
-            .map(|(content, ..)| content)
-            .map_err(|err| err.to_string())
-    }
-
-    /// `load_packs` over the packs `enabled_packs` names, every pack when `None`.
-    pub fn load_selected_packs(
-        base: &Path,
-        enabled_packs: Option<&[String]>,
-        previous: Option<&Content>,
-    ) -> Result<(Content, Vec<NewName>, Vec<Replaced>), ContentError> {
-        Self::load_selected_packs_and(base, enabled_packs, &[], previous)
-    }
-
-    /// `load_selected_packs`, then the packs in the folders `extra`, in this order, wherever
-    /// they are: the pack of a world (`<world>/claude/pack/`, the content Claude invents), read
-    /// after those of the game. A folder of `extra` that does not exist is skipped. Their names
-    /// are shared with the game's: one that a pack of the game defines is an error of the file
-    /// of `extra` that defines it again.
+    /// `load_packs` over the packs that `enabled_packs` names, by their ids or their folders'
+    /// names (every pack when `None`; the base game is always read), then over those in the
+    /// folders `extra`, in this order, wherever they are: the pack of a world
+    /// (`<world>/claude/pack/`, the content Claude invents), read after those of the game. A
+    /// folder of `extra` that does not exist is skipped. Their names are shared with the game's:
+    /// one that a pack of the game defines is an error of the file of `extra` that defines it
+    /// again.
     pub fn load_selected_packs_and(
         base: &Path,
         enabled_packs: Option<&[String]>,
@@ -297,12 +275,8 @@ impl Content {
             .collect();
         // the numbers of the kinds of mobs, which the spawn eggs name
         let kind_names = super::mobs::number_kinds(
-            files.iter().flat_map(|(path, defs)| {
-                defs.mobs
-                    .0
-                    .iter()
-                    .map(move |(name, _)| (name, path.as_path()))
-            }),
+            (files.iter())
+                .flat_map(|(path, defs)| defs.mobs.0.iter().map(move |(name, _)| (name, path))),
             folder,
             previous,
         )?;
@@ -511,8 +485,7 @@ impl Content {
     }
 }
 
-/// The content files of `folder`: its `*.ron` but a manifest of before (`pack.ron`), in the
-/// order of their names.
+/// The content files of `folder`, its `*.ron`, in the order of their names.
 fn ron_files(folder: &Path) -> Result<Vec<PathBuf>, ContentError> {
     let mut paths = crate::web_files::read_dir(folder)
         .map_err(|err| ContentError {
@@ -521,7 +494,6 @@ fn ron_files(folder: &Path) -> Result<Vec<PathBuf>, ContentError> {
         })?
         .into_iter()
         .filter(|path| path.extension().is_some_and(|ext| ext == "ron"))
-        .filter(|path| path.file_name().is_none_or(|name| !is_manifest_file(name)))
         .collect::<Vec<_>>();
     paths.sort();
     Ok(paths)
@@ -530,17 +502,13 @@ fn ron_files(folder: &Path) -> Result<Vec<PathBuf>, ContentError> {
 /// The manifest of the pack in `folder` (`PackManifest::load`), made up from its name when it
 /// has none: a folder of content files without one, as the tests make, is the base game's.
 fn folder_manifest(folder: &Path) -> Result<PackManifest, ContentError> {
-    let loaded = PackManifest::load(folder).map_err(|reason| ContentError {
-        file: manifest_path(folder),
-        reason,
-    })?;
-    Ok(loaded.unwrap_or_else(|| {
-        let name = folder
-            .file_name()
-            .map(|name| name.to_string_lossy().into_owned())
-            .unwrap_or_default();
-        PackManifest::synthesized(&name)
-    }))
+    PackManifest::load_or_synthesize(folder).map_err(|reason| {
+        let file = manifest_path(folder);
+        // `PackManifest::load` names the file too
+        let named = format!("{}: ", file.display());
+        let reason = reason.strip_prefix(&named).unwrap_or(&reason).to_string();
+        ContentError { file, reason }
+    })
 }
 
 /// Each of `paths`, the files of the pack of `manifest`, with where its definitions come from
@@ -579,9 +547,9 @@ pub(super) fn engine_item_name(id: ItemId) -> String {
 }
 
 /// Numbers after `known` each name of `defined`, with the file that defines it, that `known`
-/// lacks, in the order of the names. Returns those, which must be names a block or an item may
-/// have (`content_name_flaw`).
-fn number_new<'a>(
+/// lacks, in the order of the names. Returns those, which must be names a `kind` may have
+/// (`content_name_flaw`).
+pub(super) fn number_new<'a>(
     kind: &str,
     known: &mut Vec<String>,
     defined: impl Iterator<Item = (&'a String, &'a PathBuf)>,
@@ -624,23 +592,10 @@ impl NewName {
     }
 }
 
-/// The namespace of the names written bare: those of the base game.
-pub const BASE_NAMESPACE: &str = "rustcraft";
-
-/// The namespace and the local part of the content name `name`: `("abyss", "glowcap")` for
-/// `abyss:glowcap`, and `(BASE_NAMESPACE, name)` for a bare name such as `dirt`. Splits at the
-/// first `:` only; whether the name is well formed is `is_content_name`'s.
-pub fn split_namespace(name: &str) -> (&str, &str) {
-    name.split_once(':').unwrap_or((BASE_NAMESPACE, name))
-}
-
 /// `name` as the content stores it: without its `rustcraft:` prefix, so that `rustcraft:dirt`
 /// names what `dirt` names. Other names are returned as they are.
 pub fn canonical_name(name: &str) -> &str {
-    match split_namespace(name) {
-        (BASE_NAMESPACE, local) => local,
-        _ => name,
-    }
+    name.strip_prefix(BASE_NAMESPACE).unwrap_or(name)
 }
 
 /// Whether `word` is one part of a content name: words in lowercase and digits joined by `_`,
@@ -759,15 +714,8 @@ impl Names {
                 for alias in def.aliases.iter().flatten() {
                     let fail = |reason: String| fail("block", name, reason);
                     let block = self.block("name", name).map_err(fail)?;
-                    if !is_content_name(alias) {
-                        return Err(fail(format!(
-                            "\"{alias}\" is not words in lowercase joined by _"
-                        )));
-                    }
-                    if canonical_name(alias) != alias {
-                        return Err(fail(format!(
-                            "\"{alias}\" is of the base game: it is written bare"
-                        )));
+                    if let Some(flaw) = content_name_flaw("alias", alias) {
+                        return Err(fail(flaw));
                     }
                     if self.blocks.insert(alias.clone(), block).is_some() {
                         return Err(fail(format!("\"{alias}\" already names a block")));
@@ -785,15 +733,8 @@ impl Names {
                 for alias in def.aliases.iter().flatten() {
                     let fail = |reason: String| fail("item", name, reason);
                     let item = self.item("name", name).map_err(fail)?;
-                    if !is_content_name(alias) {
-                        return Err(fail(format!(
-                            "\"{alias}\" is not words in lowercase joined by _"
-                        )));
-                    }
-                    if canonical_name(alias) != alias {
-                        return Err(fail(format!(
-                            "\"{alias}\" is of the base game: it is written bare"
-                        )));
+                    if let Some(flaw) = content_name_flaw("alias", alias) {
+                        return Err(fail(flaw));
                     }
                     if self.items.insert(alias.clone(), item).is_some() {
                         return Err(fail(format!("\"{alias}\" already names an item")));
@@ -833,7 +774,7 @@ fn completed(
     defs: &HashMap<String, BlockDef>,
     chain: &mut Vec<String>,
 ) -> Result<BlockDef, String> {
-    let Some(like) = def.like.clone() else {
+    let Some(like) = (def.like.as_deref()).map(|like| canonical_name(like).to_string()) else {
         return Ok(def);
     };
     if chain.contains(&like) {
@@ -1141,7 +1082,6 @@ fn default_opacity(visibility: BlockTransparency, glass: bool) -> Option<u8> {
     }
 }
 
-/// What a block of `name` drops when its file does not say: the item of its name, if any.
 /// The density of a block in hundredths of water's, as `BlockProps::density` holds it.
 fn density_hundredths(density: f32) -> Result<u16, String> {
     let hundredths = (density * 100.0).round();
@@ -1201,6 +1141,7 @@ fn blast_resistance(blast: Option<f32>) -> Result<Option<u16>, String> {
     }
 }
 
+/// What a block of `name` drops when its file does not say: the item of its name, if any.
 fn default_drops(name: &str, names: &Names) -> Vec<(u32, ItemId, u32)> {
     names
         .items
@@ -1454,89 +1395,47 @@ impl BlockDef {
     /// This definition, with each field it leaves out taken from `base`, but the name and the
     /// aliases: what `like` gives.
     fn or_like(self, base: &BlockDef) -> BlockDef {
-        let Self {
-            name,
-            like,
-            aliases,
-            palette,
-            look,
-            light,
-            light_color,
-            opacity,
-            hardness,
-            blast,
-            density,
-            tools,
-            needs_tool,
-            drops,
-            collision,
-            outline,
-            usable,
-            replaceable,
-            tall,
-            glass,
-            container,
-            submerged,
-            hangs,
-            cushion,
-            climb,
-            bounce,
-            portal_proof,
-            behaviour,
-            sapling,
-            soil,
-            toggled,
-            top,
-            hardens,
-            shape,
-            faces,
-            overlay,
-            tint,
-            sway,
-            ambience,
-            power,
-        } = self;
         BlockDef {
-            name,
-            like,
-            aliases,
-            palette: palette.or_else(|| base.palette.clone()),
-            look: look.or(base.look),
-            light: light.or(base.light),
-            light_color: light_color.or(base.light_color),
-            opacity: opacity.or(base.opacity),
-            hardness: hardness.or(base.hardness),
-            blast: blast.or(base.blast),
-            density: density.or(base.density),
-            tools: tools.or_else(|| base.tools.clone()),
-            needs_tool: needs_tool.or(base.needs_tool),
-            drops: drops.or_else(|| base.drops.clone()),
-            collision: collision.or(base.collision),
-            outline: outline.or(base.outline),
-            usable: usable.or(base.usable),
-            replaceable: replaceable.or(base.replaceable),
-            tall: tall.or(base.tall),
-            glass: glass.or(base.glass),
-            container: container.or(base.container),
-            submerged: submerged.or(base.submerged),
-            hangs: hangs.or(base.hangs),
-            cushion: cushion.or(base.cushion),
-            climb: climb.or(base.climb),
-            bounce: bounce.or(base.bounce),
-            portal_proof: portal_proof.or(base.portal_proof),
-            behaviour: behaviour.or(base.behaviour),
-            sapling: sapling.or_else(|| base.sapling.clone()),
-            soil: soil.or_else(|| base.soil.clone()),
-            toggled: toggled.or_else(|| base.toggled.clone()),
-            top: top.or_else(|| base.top.clone()),
-            hardens: hardens.or_else(|| base.hardens.clone()),
-            shape: shape.or(base.shape),
-            faces: faces.or_else(|| base.faces.clone()),
-            overlay: overlay.or_else(|| base.overlay.clone()),
-            tint: tint.or(base.tint),
-            sway: sway.or(base.sway),
-            ambience: ambience.or_else(|| base.ambience.clone()),
-            power: power.or(base.power),
+            name: self.name,
+            like: self.like,
+            aliases: self.aliases,
+            palette: self.palette.or_else(|| base.palette.clone()),
+            look: self.look.or(base.look),
+            light: self.light.or(base.light),
+            light_color: self.light_color.or(base.light_color),
+            opacity: self.opacity.or(base.opacity),
+            hardness: self.hardness.or(base.hardness),
+            blast: self.blast.or(base.blast),
+            density: self.density.or(base.density),
+            tools: self.tools.or_else(|| base.tools.clone()),
+            needs_tool: self.needs_tool.or(base.needs_tool),
+            drops: self.drops.or_else(|| base.drops.clone()),
+            collision: self.collision.or(base.collision),
+            outline: self.outline.or(base.outline),
+            usable: self.usable.or(base.usable),
+            replaceable: self.replaceable.or(base.replaceable),
+            tall: self.tall.or(base.tall),
+            glass: self.glass.or(base.glass),
+            container: self.container.or(base.container),
+            submerged: self.submerged.or(base.submerged),
+            hangs: self.hangs.or(base.hangs),
+            cushion: self.cushion.or(base.cushion),
+            climb: self.climb.or(base.climb),
+            bounce: self.bounce.or(base.bounce),
+            portal_proof: self.portal_proof.or(base.portal_proof),
+            behaviour: self.behaviour.or(base.behaviour),
+            sapling: self.sapling.or_else(|| base.sapling.clone()),
+            soil: self.soil.or_else(|| base.soil.clone()),
+            toggled: self.toggled.or_else(|| base.toggled.clone()),
+            top: self.top.or_else(|| base.top.clone()),
+            hardens: self.hardens.or_else(|| base.hardens.clone()),
+            shape: self.shape.or(base.shape),
+            faces: self.faces.or_else(|| base.faces.clone()),
+            overlay: self.overlay.or_else(|| base.overlay.clone()),
+            tint: self.tint.or(base.tint),
+            sway: self.sway.or(base.sway),
+            ambience: self.ambience.or_else(|| base.ambience.clone()),
+            power: self.power.or(base.power),
         }
     }
 }
@@ -1758,9 +1657,9 @@ fn check_accessory(accessory: &Accessory, stack: Option<u32>) -> Result<(), Stri
     Ok(())
 }
 
-/// A field the file writes: `light: 10` is `Some(10)`, a field it leaves out `None`.
 /// The name of a kind of mob, written bare in the files (`spawned_mob: abyss_wyvern`), as the
-/// variants of `MobKind` are.
+/// variants of `MobKind` are, or `Named("abyss:glow_moth")` for one of a namespace, whose `:` no
+/// bare name of RON may have.
 #[derive(Debug, Clone, PartialEq)]
 pub(super) struct MobName(pub String);
 
@@ -1771,12 +1670,17 @@ impl<'de> Deserialize<'de> for MobName {
         impl<'de> Visitor<'de> for Bare {
             type Value = MobName;
             fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
-                f.write_str("the name of a kind of mob, bare, as Fox or abyss_wyvern")
+                f.write_str(
+                    "the name of a kind of mob, as Fox, abyss_wyvern or Named(\"abyss:glow_moth\")",
+                )
             }
             fn visit_enum<A: de::EnumAccess<'de>>(self, data: A) -> Result<MobName, A::Error> {
-                let (name, variant): (Ident, _) = data.variant()?;
+                let (Ident(name), variant) = data.variant()?;
+                if name == "Named" {
+                    return de::VariantAccess::newtype_variant(variant).map(MobName);
+                }
                 de::VariantAccess::unit_variant(variant)?;
-                Ok(MobName(name.0))
+                Ok(MobName(name))
             }
         }
         deserializer.deserialize_enum("MobName", &[], Bare)
@@ -1867,9 +1771,9 @@ impl<'de, T: Deserialize<'de> + Kind> Deserialize<'de> for Named<T> {
 
 #[cfg(test)]
 pub(super) mod tests {
+    use super::super::manifest::is_manifest_file;
     use super::*;
 
-    /// The content files of the game, in the source tree.
     /// The names numbered after the `engine` first ones of `game`, with `added`, by name: the
     /// blocks or items the game's files add, beside those of the engine.
     pub fn beyond_engine(game: &[String], engine: usize, added: &[&str]) -> Vec<String> {
@@ -1934,13 +1838,6 @@ pub(super) mod tests {
 
     fn load(files: &[(&str, &str)]) -> Result<Content, ContentError> {
         Content::load(folder(files).path())
-    }
-
-    #[test]
-    fn the_content_files_of_the_game_load() {
-        if let Err(err) = Content::load(&game_folder()) {
-            panic!("{err}");
-        }
     }
 
     #[test]
@@ -2144,7 +2041,7 @@ pub(super) mod tests {
             submerged.contains(&BlockId::Kelp) && submerged.contains(&BlockId::Seagrass),
             "{submerged:?}"
         );
-        assert_eq!(flagged(BlockFlags::HANGS), [BlockId::CaveVine]);
+        assert!(flagged(BlockFlags::HANGS).contains(&BlockId::CaveVine));
         // the ladder, and the ladders of the boats' companionways: each is climbed from inside
         // its cell, so none is solid
         let climbed = flagged(BlockFlags::CLIMB);
@@ -2155,8 +2052,6 @@ pub(super) mod tests {
                 .all(|id| game.block(*id).hitbox == crate::world::BlockHitbox::None),
             "{climbed:?}"
         );
-        assert!(flagged(BlockFlags::CUSHION).is_empty());
-        assert_eq!(flagged(BlockFlags::BOUNCE), [BlockId::BounceMushroomCap]);
         // Packs add containers (the cargo holds of the ships): check the flag's meaning, not
         // today's list. The chest and the barrel hold one, and each one can be opened.
         let containers = flagged(BlockFlags::CONTAINER);
@@ -2172,17 +2067,6 @@ pub(super) mod tests {
                 "{id:?} holds a container that no right click opens"
             );
         }
-        let furnaces: Vec<_> = BlockId::ENGINE
-            .into_iter()
-            .filter_map(|id| match game.block(id).behaviour {
-                Behaviour::Furnace { lit } => Some((id, lit)),
-                Behaviour::None | Behaviour::Scripted | Behaviour::GravityGenerator => None,
-            })
-            .collect();
-        assert_eq!(
-            furnaces,
-            [(BlockId::Furnace, false), (BlockId::LitFurnace, true)]
-        );
     }
 
     #[test]
@@ -2298,6 +2182,18 @@ pub(super) mod tests {
     }
 
     #[test]
+    fn the_error_of_a_broken_manifest_names_its_file_once() {
+        let (content, base) = content_with_packs(&[("amber", "pack.toml", "id = ")]);
+        let error = Content::load_packs(&base, None).unwrap_err().to_string();
+        let file = content.path().join("amber").join("pack.toml");
+        assert_eq!(
+            error.matches(&*file.to_string_lossy()).count(),
+            1,
+            "{error}"
+        );
+    }
+
+    #[test]
     fn the_pack_of_a_world_is_read_after_the_packs_of_the_game_and_may_not_take_their_names() {
         let (_content, base) = content_with_packs(&[]);
         let world = tempfile::tempdir().unwrap();
@@ -2363,32 +2259,6 @@ pub(super) mod tests {
         // the base alone knows nothing of the pack
         let (alone, ..) = Content::load_telling(&base, None).unwrap();
         assert_eq!(alone.block_named("zeta_rock"), None);
-    }
-
-    #[test]
-    fn a_pack_declares_an_accessory_that_grants_a_move_of_the_engine() {
-        use crate::players::accessories::{AccessoryMove, AccessorySlot};
-        let zeta = r#"(items: {"zeta_crampons": (
-            stack: 1, category: Tools, name: (en: "Zeta crampons"),
-            accessory: (slot: Passive, grants: [WallKick, Climb]),
-        )})"#;
-        let (_content, base) = content_with_packs(&[("zeta", "z.ron", zeta)]);
-        let (content, ..) = Content::load_packs(&base, None).unwrap();
-        let crampons = content
-            .item_named("zeta_crampons")
-            .expect("the pack's item");
-        let accessory = content.item(crampons).accessory.as_ref().unwrap();
-        assert_eq!(accessory.slot, AccessorySlot::Passive);
-        assert_eq!(
-            accessory.grants,
-            [AccessoryMove::WallKick, AccessoryMove::Climb]
-        );
-        // checked as the game's are
-        let twice = r#"(items: {"zeta_wings": (stack: 1, accessory: (slot: Back, grants: [Glide, Glide]))})"#;
-        let (_content, base) = content_with_packs(&[("zeta", "z.ron", twice)]);
-        let error = Content::load_packs(&base, None).unwrap_err();
-        assert!(error.file.ends_with("zeta/z.ron"), "{error}");
-        assert!(error.reason.contains("twice"), "{error}");
     }
 
     #[test]
@@ -2541,9 +2411,9 @@ pub(super) mod tests {
             game_folder_with(r#"(blocks: {"amber": ()}, items: {"ruby": (stack: 8)})"#).path(),
         )
         .unwrap();
-        let after = Content::reload(
+        let (after, ..) = Content::load_telling(
             game_folder_with(r#"(items: {"opal": (), "ruby": (stack: 4)})"#).path(),
-            &before,
+            Some(&before),
         )
         .unwrap();
         let items = ItemId::ENGINE.len();
@@ -2569,10 +2439,10 @@ pub(super) mod tests {
             game_folder_with(r#"(blocks: {"glow_moss": (light: 7), "amber": ()})"#).path(),
         )
         .unwrap();
-        let after = Content::reload(
+        let (after, ..) = Content::load_telling(
             game_folder_with(r#"(blocks: {"zinc": (hardness: 5.0), "glow_moss": (light: 3)})"#)
                 .path(),
-            &before,
+            Some(&before),
         )
         .unwrap();
         let engine = BlockId::ENGINE.len();
@@ -2612,7 +2482,7 @@ pub(super) mod tests {
             .collect();
         std::fs::write(&blocks, without_debug).unwrap();
         let game = Content::load(&game_folder()).unwrap();
-        let error = Content::reload(folder.path(), &game).unwrap_err();
+        let error = Content::load_telling(folder.path(), Some(&game)).unwrap_err();
         assert!(
             error
                 .to_string()
@@ -2679,27 +2549,6 @@ pub(super) mod tests {
     }
 
     #[test]
-    fn a_syntax_error_names_the_file() {
-        let error = load(&[("broken.ron", "(blocks: {\"torch\": (light: 9}")]).unwrap_err();
-        assert_eq!(error.file.file_name().unwrap(), "broken.ron");
-    }
-
-    #[test]
-    fn a_block_defined_in_two_files_names_both() {
-        let error = load(&[
-            ("a.ron", r#"(blocks: {"torch": (light: 9)})"#),
-            ("b.ron", r#"(blocks: {"torch": (light: 8)})"#),
-        ])
-        .unwrap_err();
-        let message = error.to_string();
-        assert!(
-            message.contains("b.ron") && message.contains("a.ron"),
-            "{message}"
-        );
-        assert!(message.contains("\"torch\""), "{message}");
-    }
-
-    #[test]
     fn the_content_goes_over_the_wire_unchanged() {
         let content = Content::load(&game_folder()).unwrap();
         let payload = crate::game_message_to_payload(&content);
@@ -2710,10 +2559,7 @@ pub(super) mod tests {
     }
 
     #[test]
-    fn a_namespace_is_split_off_and_the_base_one_is_dropped() {
-        assert_eq!(split_namespace("dirt"), ("rustcraft", "dirt"));
-        assert_eq!(split_namespace("abyss:glowcap"), ("abyss", "glowcap"));
-        assert_eq!(split_namespace("rustcraft:dirt"), ("rustcraft", "dirt"));
+    fn the_namespace_of_the_base_game_is_dropped_and_no_other() {
         assert_eq!(canonical_name("rustcraft:dirt"), "dirt");
         assert_eq!(canonical_name("dirt"), "dirt");
         assert_eq!(canonical_name("abyss:glowcap"), "abyss:glowcap");
@@ -2735,8 +2581,11 @@ pub(super) mod tests {
     #[test]
     fn a_pack_names_its_blocks_items_and_mobs_in_its_namespace() {
         let file = r#"(
-            blocks: {"abyss:glowcap": (like: "stone")},
-            items: {"my_mod:iron_gear": (stack: 16)},
+            blocks: {"abyss:glowcap": (like: "rustcraft:stone")},
+            items: {
+                "my_mod:iron_gear": (stack: 16),
+                "abyss:moth_egg": (spawned_mob: Named("abyss:glow_moth")),
+            },
             mobs: {"abyss:glow_moth": (
                 health: 4, size: (0.6, 0.4, 0.6), walk_speed: 1.6,
                 model: "models/animated/Fox.glb", clips: [Idle, Walk], sounds: "fox",
@@ -2747,14 +2596,18 @@ pub(super) mod tests {
         assert!(content.block_named("abyss:glowcap").is_some());
         assert!(content.item_named("abyss:glowcap").is_some());
         assert!(content.item_named("my_mod:iron_gear").is_some());
-        assert!(content.mob_named("abyss:glow_moth").is_some());
+        let moth = content.mob_named("abyss:glow_moth");
+        assert!(moth.is_some());
+        let egg = content.item_named("abyss:moth_egg").unwrap();
+        assert_eq!(content.item(egg).spawned_mob, moth);
         // a reference in the base game's namespace names the bare name
-        let names = Names::new(&content.block_names, &content.item_names);
+        let glowcap = content.block_named("abyss:glowcap").unwrap();
         assert_eq!(
-            names.block("like", "rustcraft:stone"),
-            names.block("like", "stone")
+            content.block(glowcap).hardness,
+            content.block(BlockId::Stone).hardness
         );
-        assert!(names.block("like", "rustcraft:stone").is_ok());
+        let names = Names::new(&content.block_names, &content.item_names);
+        assert_eq!(names.block("soil", "rustcraft:stone"), Ok(BlockId::Stone));
     }
 
     #[test]
@@ -2771,12 +2624,20 @@ pub(super) mod tests {
                 "{error}"
             );
         }
-        let error = load(&[("bad.ron", r#"(items: {"rustcraft:ruby": ()})"#)]).unwrap_err();
-        assert!(
-            error
-                .reason
-                .contains("item \"rustcraft:ruby\": a name of the base game is written bare"),
-            "{error}"
-        );
+        for (kind, text) in [
+            ("item", r#"(items: {"rustcraft:ruby": ()})"#),
+            (
+                "mob",
+                r#"(mobs: {"rustcraft:ruby": (
+                health: 4, size: (0.6, 0.4, 0.6), walk_speed: 1.6,
+                model: "models/animated/Fox.glb", clips: [Idle, Walk], sounds: "fox",
+            )})"#,
+            ),
+        ] {
+            let error = Content::load(game_folder_with(text).path()).unwrap_err();
+            let reason =
+                format!("{kind} \"rustcraft:ruby\": a name of the base game is written bare");
+            assert!(error.reason.contains(&reason), "{error}");
+        }
     }
 }

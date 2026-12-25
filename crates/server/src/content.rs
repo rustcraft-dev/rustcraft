@@ -41,7 +41,7 @@ pub struct ContentFiles {
     /// (`Content::load_packs`).
     folder: PathBuf,
     /// The packs beside it whose content is read, by id or folder name: every pack when `None`
-    /// (`Content::load_selected_packs`). A pack the world has off stays unread across `/reload`.
+    /// (`Content::load_selected_packs_and`). A pack the world has off stays unread across `/reload`.
     enabled_packs: Option<Vec<String>>,
     /// The world's own pack, the content Claude invents (`crate::agent::invent`), read after
     /// the packs of the game when it exists.

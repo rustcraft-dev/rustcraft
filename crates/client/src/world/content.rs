@@ -184,7 +184,8 @@ mod tests {
     fn a_solo_world_of_other_packs_is_applied_though_nothing_is_installed() {
         let base = shared::content::folder(&shared::paths::source_assets());
         let none: &[String] = &[];
-        let previous_world = Content::load_packs_filtered(&base, Some(none)).unwrap();
+        let (previous_world, ..) =
+            Content::load_selected_packs_and(&base, Some(none), &[], None).unwrap();
         assert!(content().pack_ids().iter().any(|id| id == "abyss"));
         let mut world = client(previous_world);
 

@@ -24,7 +24,7 @@ pub use blocks::BlockProps;
 pub use experiences::{builtin_experiences, load_experiences, ExperiencePreset};
 pub use families::Replaced;
 pub(crate) use files::present;
-pub use files::{canonical_name, split_namespace, ContentError, NewName, BASE_NAMESPACE};
+pub use files::{canonical_name, ContentError, NewName};
 pub use items::{DisplayName, ItemProps};
 pub use look::{Behaviour, BlockFlags, Look, Shape, Sway, Tint};
 pub use manifest::{
@@ -293,15 +293,7 @@ impl Content {
 
     /// The kind of mob numbered `index` (`MobKind::index`), if the content has one.
     pub fn mob_kind(&self, index: usize) -> Option<MobKind> {
-        if index >= self.mobs.len() {
-            return None;
-        }
-        Some(
-            MobKind::ALL
-                .get(index)
-                .copied()
-                .unwrap_or_else(|| MobKind::Pack((index - MobKind::ALL.len()) as u16)),
-        )
+        (index < self.mobs.len()).then(|| mobs::kind_at(index))
     }
 
     /// The kind of mob named `name`, as the files name it.
@@ -807,8 +799,8 @@ mod tests {
         let base = source_folder();
         let abyss: &[String] = &["abyss".to_string()];
         let none: &[String] = &[];
-        let with = Content::load_packs_filtered(&base, Some(abyss)).unwrap();
-        let without = Content::load_packs_filtered(&base, Some(none)).unwrap();
+        let (with, ..) = Content::load_selected_packs_and(&base, Some(abyss), &[], None).unwrap();
+        let (without, ..) = Content::load_selected_packs_and(&base, Some(none), &[], None).unwrap();
 
         let brought = with.module_content_counts("abyss");
         assert!(brought.blocks > 0 && brought.items > 0 && brought.mobs > 0);

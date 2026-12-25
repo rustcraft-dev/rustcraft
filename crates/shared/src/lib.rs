@@ -169,7 +169,7 @@ pub enum ModSource {
     Folder(std::path::PathBuf),
     /// The packs beside the content files of the base game that a world's manifest turns on
     /// (`ActiveFeatures::enabled_packs`), by id: their content is the one to read
-    /// (`Content::load_packs_filtered`). The server still runs the mods of every pack of the
+    /// (`Content::load_selected_packs_and`). The server still runs the mods of every pack of the
     /// folder, as `Packs`, until the mods are selected too.
     SelectedPacks(Vec<String>),
 }

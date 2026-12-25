@@ -70,7 +70,7 @@ help = { en = "How bright amber shines." }
 | `category` | `"Core"`, `"FeatureModule"`, `"ContentPack"`, `"Mod"`, `"Minigame"`, `"ResourcePack"` | `"ContentPack"` | Sorts the menus. |
 | `icon` | text | none | A picture, relative to the folder. |
 | `modapi` | text | none | The versions of the mod API its mods are built for. |
-| `default_enabled` | bool | `true` | Whether a new world has it on. |
+| `default_enabled` | bool | `true` | Whether a new world of the full experience has it on. |
 | `requires`, `optional` | dependencies | `[]` | Packs it needs, or loads after when they are on. |
 | `conflicts` | ids | `[]` | Packs it cannot be on with. |
 | `capabilities` | names | every one | What its mods may ask of the server (`worldgen`, `gameplay`, ...). |
@@ -85,10 +85,7 @@ A dependency is `{ id = "rustcraft", version = ">=1.0" }`, `["rustcraft", ">=1.0
 `{ Enum = { options = ["a", "b"], default = "a" } }`. Unknown keys are errors, as in the
 content files.
 
-A folder without a manifest is still a pack, named after its folder. A pack made before
-`pack.toml` has a `pack.ron`, the same fields in RON: the game still reads it when the folder has
-no `pack.toml`, and warns in its log. Write it again as `pack.toml`: the RON manifest will stop
-being read in a later version.
+A folder without a manifest is still a pack, named after its folder.
 
 ## The pack of a world
 
@@ -407,7 +404,8 @@ their size with `spawned_size`; an egg without one hatches it at its native size
 `drops` lines are `item`, `count` (`Range(min, max)`, `Odds(n, d)` or `Chance(p)`; default one)
 and `when` (`Always`, `NotSheared`, `Saddled` or `Otherwise`, default `Always`). A spawn egg is
 an item with `spawned_mob: Fox`: the name of a kind written bare, that of its variant
-(`GustOwl`) or its name in the files (`gust_owl`, or `abyss_wyvern` for a pack's). Every kind
+(`GustOwl`) or its name in the files (`gust_owl`, or `abyss_wyvern` for a pack's), or
+`Named("my_mod:glow_moth")` for a name with a namespace. Every kind
 has its egg but the projectiles: a vehicle's is its item, and the boss's and the guardians' are
 eggs too. A guardian hatched from one fights where it was put, as in its hall, its bar shown,
 and beaten leaves its loot and is gone, its structure untouched and nobody credited; it is not

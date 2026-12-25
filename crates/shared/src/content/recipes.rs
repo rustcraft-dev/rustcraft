@@ -820,9 +820,9 @@ mod tests {
     fn a_recipe_cannot_take_an_item_the_files_no_longer_define() {
         let before = Content::load(game_folder_with(r#"(items: {"ruby": ()})"#).path()).unwrap();
         // the ruby is gone, its number held by a placeholder
-        let error = Content::reload(
+        let error = Content::load_telling(
             game_folder_with(r#"(recipes: [(out: "torch", shapeless: ["ruby"])])"#).path(),
-            &before,
+            Some(&before),
         )
         .unwrap_err();
         assert!(

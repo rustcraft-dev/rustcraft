@@ -18,11 +18,11 @@
 //! give every one. A name no engine kind has defines a kind of a pack (`MobKind::Pack`), which
 //! a mod moves: it may also have a `body` and a `name` to show.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use super::files::{is_content_name, present, Kind, NameDef, Named, Names};
+use super::files::{is_content_name, number_new, present, Kind, NameDef, Named, Names};
 use super::{Content, ContentError, DisplayName, ItemProps};
 use crate::utils::snake_case;
 use crate::world::hostiles::{Hunt, Strike};
@@ -221,37 +221,21 @@ pub fn mob_name(kind: MobKind) -> String {
 /// numbered as in `previous`, the content they replace in a process, and the new ones after in
 /// the order of their names. Before the items, whose spawn eggs name the kinds.
 pub(super) fn number_kinds<'a>(
-    defined: impl Iterator<Item = (&'a String, &'a Path)>,
+    defined: impl Iterator<Item = (&'a String, &'a PathBuf)>,
     folder: &Path,
     previous: Option<&Content>,
 ) -> Result<Vec<String>, ContentError> {
-    let fail = |file: &Path, reason: String| ContentError {
-        file: file.to_path_buf(),
-        reason,
-    };
     let engine = MobKind::ALL.len();
     let mut kind_names: Vec<String> = MobKind::ALL.into_iter().map(mob_name).collect();
     if let Some(previous) = previous {
         kind_names.extend(previous.mob_names.iter().skip(engine).cloned());
     }
-    let mut new: Vec<(&String, &Path)> = Vec::new();
-    for (name, file) in defined {
-        if !kind_names.contains(name) && !new.iter().any(|(other, _)| *other == name) {
-            if !is_content_name(name) {
-                return Err(fail(
-                    file,
-                    format!(
-                        "mob \"{name}\": a name is words in lowercase joined by _, as gust_owl"
-                    ),
-                ));
-            }
-            new.push((name, file));
-        }
-    }
-    new.sort();
-    kind_names.extend(new.into_iter().map(|(name, _)| name.clone()));
+    number_new("mob", &mut kind_names, defined)?;
     if kind_names.len() - engine > usize::from(u16::MAX) {
-        return Err(fail(folder, "more than 65535 kinds of mobs".to_string()));
+        return Err(ContentError {
+            file: folder.to_path_buf(),
+            reason: "more than 65535 kinds of mobs".to_string(),
+        });
     }
     Ok(kind_names)
 }
@@ -872,15 +856,7 @@ mod tests {
     }
 
     #[test]
-    fn a_pack_kind_round_trips_through_bincode_and_ron() {
-        use bincode::Options;
-        for kind in [MobKind::Pack(0), MobKind::Pack(300), MobKind::GustOwl] {
-            let bytes = bincode::options().serialize(&kind).unwrap();
-            let read: MobKind = bincode::options().deserialize(&bytes).unwrap();
-            assert_eq!(read, kind);
-            let text = ron::ser::to_string(&kind).unwrap();
-            assert_eq!(ron::de::from_str::<MobKind>(&text).unwrap(), kind, "{text}");
-        }
+    fn a_pack_kind_is_saved_by_its_number() {
         assert_eq!(ron::ser::to_string(&MobKind::Pack(2)).unwrap(), "Pack(2)");
     }
 

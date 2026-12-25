@@ -1844,7 +1844,6 @@ mod tests {
             },
             path: std::path::PathBuf::from("/data/content").join(id),
             has_wasm,
-            synthesized: false,
         };
         let discovered = [
             pack("abyss", PackCategory::ContentPack, true),
