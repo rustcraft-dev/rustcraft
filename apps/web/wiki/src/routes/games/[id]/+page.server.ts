@@ -18,9 +18,7 @@ export function load({ params, url }) {
 	if (GUIDE[game.id] || !game.page) redirect(308, inLang('wiki', inWiki(game.href), lang, BASE));
 	const next = GAMES[(index + 1) % GAMES.length];
 	const previous = GAMES[(index - 1 + GAMES.length) % GAMES.length];
-	// The creatures of the game, which its pack defines (bedwars_dragon is BedwarsDragon)
-	const prefix = game.id.charAt(0).toUpperCase() + game.id.slice(1);
-	const creatures = [...mobs.values()].filter((m) => m.id.startsWith(prefix)).map((m) => m.id);
+	const creatures = [...mobs.values()].filter((m) => m.pack === game.id).map((m) => m.id);
 	return withRefs(
 		{
 			id: game.id,

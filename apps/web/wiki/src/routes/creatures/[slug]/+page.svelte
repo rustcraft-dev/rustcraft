@@ -29,19 +29,6 @@
 		{ name: 'Dun', model: 'HorseDun', speed: 7.5, endurance: 13 }
 	];
 	const coat = (c: string) => tx(`wiki.creature.coat.${c}`, undefined, c);
-	let kind = $derived(
-		t(
-			mob.boss
-				? 'wiki.kind.boss'
-				: mob.hostile
-					? 'wiki.kind.hostile'
-					: mob.villager
-						? 'wiki.kind.villager'
-						: mob.aquatic
-							? 'wiki.kind.fish'
-							: 'wiki.kind.animal'
-		)
-	);
 	const alt = $derived(t('wiki.creature.picture_alt', { name: name.toLowerCase(), Name: name }));
 </script>
 
@@ -59,7 +46,7 @@
 	<Infobox title={name}>
 		{#snippet picture()}{#if data.portrait}<img class="portrait" src={inWiki(`/creatures/${mob.id}.png`)} {alt} width="220" height="220" />{:else}<Slot id="mob:{mob.id}" big link={false} size={48} />{/if}{/snippet}
 		<dt>{t('wiki.creature.kind')}</dt>
-		<dd>{kind}</dd>
+		<dd>{t(`wiki.kind.${data.kind}`)}</dd>
 		{#if data.origin}
 			<dt>{t('wiki.creature.from')}</dt>
 			<dd>{#if data.origin.href}<a href={href(data.origin.href)}>{data.origin.name}</a>{:else}{data.origin.name}{/if}</dd>

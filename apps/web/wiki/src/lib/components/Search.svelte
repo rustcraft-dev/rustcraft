@@ -2,12 +2,13 @@
      English, `/<code>/search.json` in another), then matches as you type. "/" focuses it, the
      arrows choose, Enter opens. -->
 <script lang="ts">
+	import { fold } from '#lib/format.ts';
 	import { href, inWiki } from '#lib/paths.ts';
 	import { goto } from '$app/navigation';
 	import { DEFAULT_LANG } from '@rustcraft/ui/i18n/index.ts';
 	import { lang, t } from '@rustcraft/ui/i18n/page.ts';
 
-	// The prefix of its ids: the layout draws one in the header and one over the article on
+	// The prefix of its ids: the layout draws one in the side bar and one over the article on
 	// narrow screens.
 	// `hotkey`: whether / focuses it, when it is shown. `placeholder` and `big`: the box of the
 	// home page.
@@ -36,12 +37,6 @@
 		}
 		run();
 	}
-
-	const fold = (s: string) =>
-		s
-			.normalize('NFD')
-			.replace(/[̀-ͯ]/g, '')
-			.toLowerCase();
 
 	function score(e: Entry, q: string): number {
 		let best = 0;

@@ -2,6 +2,7 @@
 // (docs/releases/*.md, docs/releases/archive/*.md), and the next version's, from the fragments of
 // changelog.d/ (changelog.d/README.md). Never written here: only read and rendered.
 import { Marked } from 'marked';
+import { newer } from './release.ts';
 
 // The pages and the fragments, from the root of the repository (apps/web/site/src/lib/server/../..).
 const PAGES = import.meta.glob('../../../../../../docs/releases/{,archive/}*.md', {
@@ -22,7 +23,6 @@ const KIND_ORDER: string[] = Object.values(KINDS);
 export type Area = {
 	/** Its heading, `Official network`; '' for the pages before the areas (one list). */
 	title: string;
-	slug: string;
 	/** Its id in the page: `0.27-new-bedwars`. */
 	id: string;
 	count: number;
@@ -82,7 +82,7 @@ function parseSections(version: string, body: string): Section[] {
 		const slug = areaTitle ? slugify(areaTitle) : 'all';
 		const id = `${section.id}-${slug}`;
 		const count = countEntries(md);
-		section.areas.push({ title: areaTitle, slug, id, count, html: anchorEntries(render(md), id) });
+		section.areas.push({ title: areaTitle, id, count, html: anchorEntries(render(md), id) });
 		section.count += count;
 	};
 
@@ -136,16 +136,6 @@ export function parseRelease(source: string): Release | null {
 	};
 }
 
-const compareVersions = (a: string, b: string) => {
-	const pa = a.split('.').map(Number);
-	const pb = b.split('.').map(Number);
-	for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
-		const d = (pb[i] ?? 0) - (pa[i] ?? 0);
-		if (d) return d;
-	}
-	return 0;
-};
-
 /** The Markdown files of a glob but their README, with the name of each. */
 const markdownIn = (files: Record<string, string>) =>
 	Object.entries(files)
@@ -157,7 +147,7 @@ export function readReleases(): Release[] {
 	return markdownIn(PAGES)
 		.map((page) => parseRelease(page.source))
 		.filter((release): release is Release => release !== null)
-		.sort((a, b) => compareVersions(a.version, b.version));
+		.sort((a, b) => newer(b.version, a.version));
 }
 
 type Fragment = { file: string; kind: string; area: string; protocol: boolean; text: string };

@@ -46,7 +46,6 @@ export function load({ params, url }) {
 	const effect = item.foodEffect?.effect ?? item.potion?.effect;
 	const effectShown = effect ? (lang === DEFAULT_LANG ? effect : effectName(effect, lang)) : null;
 	const efficiency = game.enchantments.find((e) => e.id === 'Efficiency');
-	const ownRepair = item.repair;
 	// The furnace's page lists what it smelts and what it burns, longest fuel first
 	const station =
 		item.id === 'Furnace'
@@ -70,13 +69,10 @@ export function load({ params, url }) {
 		modifier,
 		eatenBy,
 		repairs,
-		ownRepair,
 		station,
 		enchantments,
 		effectShown,
 		efficiency: efficiency ? enchantmentName(efficiency, lang) : 'Efficiency',
-		spawns: item.spawns,
-		placedBlockDrops: block?.drops ?? [],
 		notes: ownNote(lang, `codex.item.${item.id}`, item.note),
 		cookSeconds: game.cookSeconds,
 		distillSeconds: game.distillSeconds,
@@ -105,5 +101,3 @@ function bestTools(kinds: string[], required: { kind: string; level: number } | 
 		}))
 		.sort((a, b) => a.speed - b.speed);
 }
-
-export const prerender = true;

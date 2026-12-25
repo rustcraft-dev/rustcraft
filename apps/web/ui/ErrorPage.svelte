@@ -1,7 +1,7 @@
 <!--
 	The page of an address a site does not have, or of an error: the same on the site, the wiki,
 	the account and the status. `origin` is '' on the site and SITE on the others, as in the header;
-	`home` is the site's own home, `wiki` the wiki's.
+	`home` is the site's own home.
 -->
 <script lang="ts">
 	import { page } from '$app/state';

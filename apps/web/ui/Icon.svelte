@@ -1,4 +1,4 @@
-<!-- The small icons of the header and the footer, drawn on a 16 px grid. -->
+<!-- The small icons of the header and the footer, drawn in a box of 24 by 24. -->
 <script lang="ts">
 	let { name, size = 18 }: { name: 'discord' | 'github' | 'user' | 'menu'; size?: number } =
 		$props();

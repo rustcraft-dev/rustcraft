@@ -3,6 +3,7 @@
 	import Recipe from '#lib/components/Recipe.svelte';
 	import ItemLink from '#lib/components/ItemLink.svelte';
 	import Slot from '#lib/components/Slot.svelte';
+	import { fold } from '#lib/format.ts';
 	import { ref } from '#lib/refs.ts';
 	import { t } from '@rustcraft/ui/i18n/page.ts';
 	import Words from '#lib/components/Words.svelte';
@@ -14,11 +15,6 @@
 	const label = (c: string) => tx(`wiki.items.group.${c}`, undefined, c);
 	let query = $state('');
 	let small = $state(false);
-	const fold = (s: string) =>
-		s
-			.normalize('NFD')
-			.replace(/[̀-ͯ]/g, '')
-			.toLowerCase();
 	let shown = $derived.by(() => {
 		const q = fold(query.trim());
 		return data.recipes.filter((r) => {
@@ -60,8 +56,6 @@
 				{#each list as recipe, i (i)}<Recipe {recipe} />{/each}
 			</div>
 		{/if}
-	{:else}
-		<p>{t('wiki.crafting.none')}</p>
 	{/each}
 	{#if !shown.length}<p>{t('wiki.crafting.none_for', { query })}</p>{/if}
 

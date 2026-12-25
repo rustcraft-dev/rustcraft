@@ -93,9 +93,6 @@ export function navIn(lang: Lang): NavSection[] {
 	return navs.get(lang)!;
 }
 
-/** The groups with their titles, in English. */
-export const NAV: NavSection[] = navIn(DEFAULT_LANG);
-
 /** The link of the side bar to a page, in `lang`, for its icon and its few words. */
 export const linkOf = (href: string, lang: Lang = DEFAULT_LANG) =>
 	navIn(lang)

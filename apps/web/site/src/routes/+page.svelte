@@ -5,42 +5,16 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import Seo from '@rustcraft/ui/Seo.svelte';
-	import { DISCORD, REPO, SITE, STATUS, WIKI } from '@rustcraft/ui/links.ts';
+	import { DISCORD, REPO, SITE, STATUS } from '@rustcraft/ui/links.ts';
 	import { fetchStatus, type Status } from '@rustcraft/ui/status.ts';
 	import { big, fetchCodebase, num, type Codebase } from '#lib/codebase.ts';
 	import { localize, t } from '@rustcraft/ui/i18n/page.ts';
+	import Ways from '#lib/components/Ways.svelte';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
 
 	const description = $derived(t('site.home.description'));
-
-	const ways = $derived([
-		{
-			picture: 'terrain',
-			title: t('site.home.survival'),
-			line: t('site.home.survival_line'),
-			href: '/game/'
-		},
-		{
-			picture: 'village',
-			title: t('site.home.creative'),
-			line: t('site.home.creative_line'),
-			href: '/game/'
-		},
-		{
-			picture: 'multiplayer',
-			title: t('site.home.network'),
-			line: t('site.home.network_line'),
-			href: '/game/#games'
-		},
-		{
-			picture: 'abyss',
-			title: t('site.home.friends'),
-			line: t('site.home.friends_line'),
-			href: `${WIKI}/server/`
-		}
-	]);
 
 	// What search engines read of the game: all of it true of the build (README.md, the Forge)
 	const SHOTS = ['terrain', 'village', 'abyss', 'space', 'multiplayer'];
@@ -113,7 +87,6 @@
 <Seo
 	title={t('site.home.title')}
 	{description}
-	path="/"
 	image="/og.jpg"
 	imageAlt={t('site.home.image_alt')}
 	jsonLd={structured}
@@ -144,14 +117,7 @@
 
 	<section class="wsec" aria-labelledby="ways-title">
 		<h2 id="ways-title">{t('site.home.ways')}</h2>
-		<div class="g4">
-			{#each ways as way (way.title)}
-				<a class="card" href={localize(way.href)}>
-					<div class="im" style:background-image="url(/game/shots/{way.picture}.jpg)"></div>
-					<div class="ct"><b>{way.title}</b><p>{way.line}</p></div>
-				</a>
-			{/each}
-		</div>
+		<Ways survival="/game/" creative="/game/" network="/game/#games" />
 	</section>
 
 	<section class="wsec alt" aria-labelledby="network-title">

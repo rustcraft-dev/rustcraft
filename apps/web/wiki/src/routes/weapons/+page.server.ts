@@ -10,7 +10,7 @@ export function load({ url }) {
 		.filter((i) => i.attackDamage > 1)
 		.map((i) => {
 			const recharge = SPECIAL[i.id] ?? (i.tool ? RECHARGE[i.tool.kind] : 0.65);
-			return { id: i.id, damage: i.attackDamage, recharge, durability: i.durability, kind: i.tool?.kind ?? 'Special' };
+			return { id: i.id, damage: i.attackDamage, recharge, durability: i.durability };
 		})
 		.sort((a, b) => b.damage / b.recharge - a.damage / a.recharge);
 	return withRefs({ weapons }, ['Bow', 'Crossbow', 'Arrow', 'Bolt', 'ThrowingAxe', 'Shield', 'Spear', 'Mace'], langOf(url));

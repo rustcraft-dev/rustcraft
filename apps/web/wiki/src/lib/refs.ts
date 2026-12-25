@@ -13,8 +13,6 @@ export type Ref = {
 	/// The colour the game tints a grey texture with, by biome.
 	tint: string | null;
 	cube: boolean;
-	/// The colour of the liquid of a vial.
-	potion: string | null;
 	/// A creature's portrait, rendered from its model: a URL, drawn smooth.
 	picture?: string;
 };

@@ -4,10 +4,9 @@
 	site, so they are no tabs), the one orange button, Download, and the account at the end. The
 	state of the network has a page of its own (/status/), linked from the footer. `origin` is '' on the site (rustcraft.dev) and SITE on every other one
 	(the wiki, the account, the status...), so that its links lead to the site's pages; the links
-	to the other sites are full addresses. `extra` takes what a site adds (a search).
+	to the other sites are full addresses.
 -->
 <script lang="ts">
-	import type { Snippet } from 'svelte';
 	import mark from './assets/mark.svg';
 	import title from './assets/title.png';
 	import Icon from './Icon.svelte';
@@ -18,17 +17,10 @@
 
 	let {
 		current = '',
-		origin = '',
-		brandHref,
-		extra
+		origin = ''
 	}: {
 		current?: NavKey;
 		origin?: string;
-		/** Kept for the sites that passed them; the header is the same everywhere. */
-		overlay?: boolean;
-		brand?: string;
-		brandHref?: string;
-		extra?: Snippet;
 	} = $props();
 
 	let open = $state(false);
@@ -52,9 +44,9 @@
 
 <svelte:window onkeydown={(event) => event.key === 'Escape' && (open = false)} />
 
-<header class="site-header" class:searching={!!extra}>
+<header class="site-header">
 	<div class="inner">
-		<a class="brand" href={localize(brandHref ?? sitePath(origin, '/'))} aria-label={t('ui.header.home')}>
+		<a class="brand" href={localize(sitePath(origin, '/'))} aria-label={t('ui.header.home')}>
 			<img class="mk" src={mark} alt="" width="28" height="28" />
 			<img class="logo pixel" src={title} alt="rustcraft" width="152" height="25" />
 		</a>
@@ -68,8 +60,6 @@
 				>
 			{/each}
 		</nav>
-
-		{#if extra}<div class="extra">{@render extra()}</div>{/if}
 
 		<div class="end">
 			<a class="social discord" href={DISCORD} title={t('ui.header.discord_title')}
@@ -158,12 +148,6 @@
 		color: var(--fg-strong);
 		border-color: var(--accent);
 	}
-	.extra {
-		display: flex;
-		align-items: center;
-		flex: 1 1 220px;
-		max-width: 360px;
-	}
 	.end {
 		display: flex;
 		align-items: center;
@@ -237,7 +221,7 @@
 	}
 	/*
 		The four tabs and the end of the header fit on one line down to about 1000 px; below, the
-		tabs fold into a menu. A site with a search beside them folds them below 1200 px.
+		tabs fold into a menu.
 	*/
 	@media (max-width: 1000px) {
 		.toggle {
@@ -267,36 +251,6 @@
 		}
 		nav a[aria-current='page'] {
 			border-left-color: var(--accent);
-		}
-	}
-	@media (max-width: 1200px) {
-		.searching .toggle {
-			display: grid;
-			place-items: center;
-		}
-		.searching nav {
-			display: none;
-			position: absolute;
-			top: 100%;
-			left: 0;
-			right: 0;
-			flex-direction: column;
-			gap: 0;
-			padding: 6px var(--gutter) 12px;
-			background: var(--side);
-			border-bottom: 1px solid var(--line-soft);
-		}
-		.searching nav.open {
-			display: flex;
-		}
-		.searching nav a {
-			padding: 10px 0 10px 12px;
-			border-bottom: 0;
-		}
-	}
-	@media (max-width: 860px) {
-		.extra {
-			display: none;
 		}
 	}
 	@media (max-width: 600px) {

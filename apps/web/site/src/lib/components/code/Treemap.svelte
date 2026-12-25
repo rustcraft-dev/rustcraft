@@ -125,7 +125,6 @@
 		border: 2px solid var(--bg);
 		padding: 8px;
 		overflow: hidden;
-		color: var(--accent-fg);
 		line-height: 1.2;
 	}
 	b {

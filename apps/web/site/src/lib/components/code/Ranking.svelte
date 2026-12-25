@@ -5,6 +5,7 @@
 -->
 <script lang="ts">
 	import { en, short } from '#lib/codebase.ts';
+	import { longDate } from '#lib/dates.ts';
 	import ranking from '#lib/codebase-ranking.json';
 
 	let { lines, pace }: { lines: number; /** Net lines a day. */ pace: number } = $props();
@@ -17,12 +18,6 @@
 		game?: boolean;
 		us?: boolean;
 	}
-
-	const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-	const measured = (() => {
-		const d = new Date(`${ranking.measured}T12:00:00Z`);
-		return `${d.getUTCDate()} ${MON[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
-	})();
 
 	const all = $derived(
 		[...(ranking.projects as Row[]), { name: 'rustcraft', lines, language: 'Rust', us: true }].sort(
@@ -90,7 +85,7 @@
 	{/each}
 </ol>
 <p class="cap">
-	Bars on a log scale. {passed} of these projects are behind us. The others were counted on {measured},
+	Bars on a log scale. {passed} of these projects are behind us. The others were counted on {longDate(ranking.measured, true)},
 	on a shallow clone of each default branch, by the script that counts rustcraft; vendored code counts
 	for everyone, as it does for us.
 </p>

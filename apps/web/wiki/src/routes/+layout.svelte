@@ -43,7 +43,7 @@
 
 <SiteHeader origin={SITE} current="wiki" />
 
-<!-- On narrow screens the header hides its search: the menu of the wiki and the search come here -->
+<!-- On narrow screens the side bar folds: its menu and the search come here -->
 <div class="bar">
 	<button
 		class="btn menu"
@@ -108,16 +108,14 @@
 <style>
 	/*
 	 * The names the wiki's pages used, mapped to the game's look of apps/web/ui/tokens.css (which
-	 * already aliases --fg, --surface, --rust, --rust-deep, --good and --bad): a slot is the
+	 * already aliases --fg, --surface, --good and --bad): a slot is the
 	 * game's, a dark face between its dark and its light bevel.
 	 */
 	:global(:root) {
 		--slot-hover: var(--surface-2);
 		--slot-deep: var(--line);
-		--slot-lit: var(--line);
 		/* The wiki's highlights: the light of the ember, not the orange of the action */
 		--rust: var(--accent-hi);
-		--rust-deep: var(--accent-edge);
 	}
 	:global(h1, h2, h3) {
 		line-height: 1.15;

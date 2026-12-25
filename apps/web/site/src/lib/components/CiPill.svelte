@@ -13,6 +13,7 @@
 		fetchMainChecks().then((found) => (checks = found));
 	});
 
+	const TONE = { good: 'ok', busy: 'warn', bad: 'danger' };
 	const word = $derived(
 		!checks
 			? ''
@@ -25,47 +26,17 @@
 </script>
 
 {#if checks}
-	<a class="pill {checks.tone}" href={localize('/repo/')} title={t('site.ci.title')}
-		><span class="dot" aria-hidden="true"></span>{word}</a
+	<a class="pill {TONE[checks.tone]}" href={localize('/repo/')} title={t('site.ci.title')}
+		>{word}</a
 	>
 {/if}
 
 <style>
-	/* The pill of the mockup: a tinted ground, a square dot, the text at 12 px */
 	.pill {
-		display: inline-flex;
-		align-items: center;
-		gap: 6px;
 		height: 24px;
 		padding: 0 10px;
 		font: 500 13px var(--font-text);
-		white-space: nowrap;
 		text-decoration: none;
-	}
-	.dot {
-		width: 7px;
-		height: 7px;
-	}
-	.good {
-		background: var(--ok-bg);
-		color: var(--ok);
-	}
-	.good .dot {
-		background: var(--ok-dot);
-	}
-	.busy {
-		background: var(--warn-bg);
-		color: var(--warn);
-	}
-	.busy .dot {
-		background: var(--warn-dot);
-	}
-	.bad {
-		background: var(--danger-bg);
-		color: var(--danger);
-	}
-	.bad .dot {
-		background: var(--danger-dot);
 	}
 	.pill:hover {
 		filter: brightness(1.15);

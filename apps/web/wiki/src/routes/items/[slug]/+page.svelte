@@ -43,8 +43,6 @@
 			data.trades.filter((tr) => 'item' in tr.trade.goods && tr.trade.goods.item === item.id).length
 	);
 
-	/// What a pickaxe of the right tier is called, for the block's line.
-	const tierName = (level: number) => tierLevel(level);
 	/// A kind of tool (`Pickaxe`), in the language of the page.
 	const kindName = (kind: string) => tx(`wiki.tool_kind.${kind}`, undefined, kind);
 	/// A block no item places (a lit furnace), named from its id.
@@ -91,7 +89,7 @@
 			<dt>{t('wiki.item.mining_speed')}</dt>
 			<dd>×{decimal(item.tool.speed)}</dd>
 			<dt>{t('wiki.item.harvests')}</dt>
-			<dd>{t('wiki.item.harvests_value', { tier: tierName(item.tool.miningLevel).toLowerCase() })}</dd>
+			<dd>{t('wiki.item.harvests_value', { tier: tierLevel(item.tool.miningLevel).toLowerCase() })}</dd>
 		{/if}
 		{#if item.attackDamage > 1}
 			<dt>{t('wiki.item.damage')}</dt>
@@ -142,7 +140,7 @@
 				<dt>{t('wiki.item.needs')}</dt>
 				<dd>
 					{t('wiki.item.needs_value', {
-						tier: tierName(block.requiredTool.level),
+						tier: tierLevel(block.requiredTool.level),
 						kind: kindName(block.requiredTool.kind).toLowerCase()
 					})}
 				</dd>
@@ -174,10 +172,10 @@
 		<div class="notes"><Blocks blocks={data.notes} /></div>
 	{/if}
 
-	{#if data.spawns}
+	{#if item.spawns}
 		<p class="note">
 			<span
-				><Words text={t('wiki.item.spawns')}>{#snippet mob()}<ItemLink id={data.spawns!} />{/snippet}</Words></span
+				><Words text={t('wiki.item.spawns')}>{#snippet mob()}<ItemLink id={item.spawns!} />{/snippet}</Words></span
 			>
 		</p>
 	{/if}
@@ -238,7 +236,7 @@
 				{#each data.blockSources as s (s.block)}
 					<tr>
 						<td>{#if s.item}<ItemLink id={s.item} />{:else}{blockName(s.block)}{/if}</td>
-						<td class="n">{s.count}</td>
+						<td class="n">{range(s.min, s.max)}</td>
 						<td class="n">{percent(s.chance)}</td>
 					</tr>
 				{/each}
@@ -487,7 +485,7 @@
 		</p>
 	{/if}
 
-	{#if data.enchantments.length || data.ownRepair}
+	{#if data.enchantments.length || item.repair}
 		<h2>{t('wiki.item.enchanting_repair')}</h2>
 		{#if data.enchantments.length}
 			<p>
@@ -498,11 +496,11 @@
 				>
 			</p>
 		{/if}
-		{#if data.ownRepair}
+		{#if item.repair}
 			<p>
 				<Words text={t('wiki.item.repaired_with')}
 					>{#snippet anvil()}<ItemLink id="Anvil" />{/snippet}{#snippet material()}<ItemLink
-							id={data.ownRepair!}
+							id={item.repair!}
 						/>{/snippet}</Words
 				>
 			</p>

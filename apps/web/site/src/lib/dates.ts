@@ -16,6 +16,8 @@ const MONTHS = [
 	'December'
 ];
 
+export const MONTHS_SHORT = MONTHS.map((month) => month.slice(0, 3));
+
 /** `2026-12-11` as `11 December 2026`, or `11 Dec 2026` when short; in `lang` when it is given. */
 export function longDate(date: string, short = false, lang: Lang = DEFAULT_LANG): string {
 	const [y, m, d] = date.split('-').map(Number);
@@ -27,6 +29,5 @@ export function longDate(date: string, short = false, lang: Lang = DEFAULT_LANG)
 			year: 'numeric',
 			timeZone: 'UTC'
 		});
-	const month = MONTHS[m - 1];
-	return `${d} ${short ? month.slice(0, 3) : month} ${y}`;
+	return `${d} ${short ? MONTHS_SHORT[m - 1] : MONTHS[m - 1]} ${y}`;
 }

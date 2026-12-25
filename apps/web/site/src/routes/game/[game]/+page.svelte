@@ -39,7 +39,7 @@
 />
 
 <section class="hero" style:--colour={colour}>
-	<Panorama place="lobby" seconds={240} />
+	<Panorama />
 	<div class="shade" aria-hidden="true"></div>
 	<div class="wrap">
 		<a class="back" href={localize('/game/#games')}>{t('site.gamepage.back')}</a>

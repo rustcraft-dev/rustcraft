@@ -180,11 +180,11 @@ export function itemSeo(item: Item, lang: Lang = DEFAULT_LANG): Seo {
 	const Noun = noun[0].toUpperCase() + noun.slice(1);
 	const kind = tr(lang, `wiki.seo.kind.${noun}`, undefined, Noun);
 	const category = tr(lang, `wiki.category.${item.category}`, undefined, item.category);
-	return { title, description, kicker: Noun === item.category ? kind : `${kind} · ${category}`, line };
+	return { title, description, kicker: `${Noun}s` === item.category ? kind : `${kind} · ${category}`, line };
 }
 
 /** What a creature is, in a word, as its page says (`wiki.kind.<kind>`). */
-export const kindOf = (mob: Mob) =>
+export const kindOf = (mob: Mob): 'boss' | 'hostile' | 'villager' | 'fish' | 'animal' =>
 	mob.boss ? 'boss' : mob.hostile ? 'hostile' : mob.villager ? 'villager' : mob.aquatic ? 'fish' : 'animal';
 
 export function mobSeo(mob: Mob, lang: Lang = DEFAULT_LANG): Seo {

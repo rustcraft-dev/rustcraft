@@ -11,6 +11,7 @@
 	import Treemap from '#lib/components/code/Treemap.svelte';
 	import WeeksChart from '#lib/components/code/WeeksChart.svelte';
 	import { ago, en, fetchCodebase, short, type Codebase, type Inventory, type Window } from '#lib/codebase.ts';
+	import { longDate } from '#lib/dates.ts';
 
 	const REFRESH_MS = 60_000;
 	/** The day the size of the code is compared with: the start of the current push. */
@@ -50,11 +51,7 @@
 		};
 	});
 
-	const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-	const dname = (date: string) => {
-		const d = new Date(`${date}T12:00:00Z`);
-		return `${d.getUTCDate()} ${MON[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
-	};
+	const dname = (date: string) => longDate(date, true);
 	const WORDS = ['', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten',
 		'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen'];
 	const TENS = ['', '', 'twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety'];
@@ -130,12 +127,10 @@
 		games: 'the mini-games of the network',
 		hub: 'accounts, friends, admin',
 		assets: 'content, lang, shaders',
-		crates: 'protocol, audio, mods API',
 		tools: 'generators, dev scripts',
 		web: 'site, wiki, account',
 		docs: 'how-tos, reference',
-		launcher: 'the launcher (egui)',
-		apps: 'site, wiki, launcher'
+		launcher: 'the launcher (egui)'
 	};
 	const tree = $derived.by(() => {
 		if (!data) return [];
@@ -233,7 +228,6 @@
 		<div class="wrap">
 			<div class="top">
 				<a class="pill live" href={`${data.repository}/commit/${data.head.sha}`}>
-					<i class="dot" aria-hidden="true"></i>
 					<span>Live from main at <code>{data.head.sha.slice(0, 9)}</code> · updated {ago(updated)}</span>
 				</a>
 				<div class="scale" role="group" aria-label="Scale of the chart">
@@ -465,9 +459,6 @@
 		font-family: var(--mono);
 		font-size: 0.88em;
 	}
-	.muted {
-		color: var(--muted);
-	}
 
 	/* The hero: the number, the story, the curve, the counters */
 	.hero {
@@ -498,11 +489,10 @@
 	.pill:hover {
 		border-color: var(--line-hover);
 	}
-	.dot {
+	.pill.live::before {
 		width: 8px;
 		height: 8px;
 		background: var(--ok-dot);
-		display: inline-block;
 		animation: blink 1.6s steps(2) infinite;
 	}
 	@keyframes blink {
@@ -511,7 +501,7 @@
 		}
 	}
 	@media (prefers-reduced-motion: reduce) {
-		.dot {
+		.pill.live::before {
 			animation: none;
 		}
 	}

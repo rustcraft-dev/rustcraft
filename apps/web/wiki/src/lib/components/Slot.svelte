@@ -34,16 +34,10 @@
 
 <style>
 	.slot {
-		position: relative;
 		display: inline-grid;
-		place-items: center;
 		width: 44px;
 		height: 44px;
 		box-sizing: border-box;
-		/* A slot of the game, in Braise: sunken into the darkest ground */
-		background: var(--side);
-		border: 2px solid var(--line);
-		box-shadow: inset 2px 2px #0008;
 		text-decoration: none;
 		flex: none;
 	}

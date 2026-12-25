@@ -73,7 +73,8 @@ To look at the page locally: `python3 tools/dev/codebase_stats.py --json apps/we
 from the root of the repository (the file is ignored by git), then `bun run dev`.
 
 `/repo/` shows the state of the repository on GitHub: the last runs of each workflow on `main`,
-the latest commits, the open issues and pull requests, the releases. The browser reads them from
-GitHub's public API without a token (`src/lib/github.ts`): 4 requests a load, kept 5 minutes in
+the latest commits, the open issues and pull requests, and the releases of the Forge. The browser
+reads them (`src/lib/github.ts`) from GitHub's public API without a token, 3 requests a load, and
+from the Forge's two channels, kept 5 minutes in
 the tab and asked again every 10 minutes while the page is shown, against GitHub's limit of 60 an
 hour for an address. When the limit is reached the page says until when.

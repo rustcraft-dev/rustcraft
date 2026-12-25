@@ -71,10 +71,10 @@ export function translate(lang: Lang, key: Key, params?: Params): string {
 	return fill(text, params);
 }
 
-/** Whether `lang` has a text of its own for `key`. */
 /** Whether `key` is a key of the dictionaries (one built at run time, such as a kind's). */
 export const isKey = (key: string): key is Key => key in en;
 
+/** Whether `lang` has a text of its own for `key`. */
 export const hasText = (lang: Lang, key: string) => lang === DEFAULT_LANG || key in (dictionaries[lang] ?? {});
 
 const langsByApp = new Map<App, Lang[]>();

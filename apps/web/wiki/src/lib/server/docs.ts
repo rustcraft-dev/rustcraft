@@ -214,8 +214,6 @@ const placed: Placed[] = [];
 
 const pageOf = new Map(placed.map((p) => [p.path, p.href]));
 
-export { anchorOf };
-
 /**
  * A link of the file `from`: to a page of the wiki if its target is one, to GitHub for anything
  * else of the repository.
@@ -259,10 +257,6 @@ export type Rendered = {
 
 /** A Markdown file of the repository, as a page of the wiki. */
 export function renderDoc(path: string, source: string): Rendered {
-	return render(path, source);
-}
-
-function render(path: string, source: string): Rendered {
 	const [, title = nameOf(path), body = source] = /^# (.+)\n([\s\S]*)$/.exec(source.trimStart()) ?? [];
 	const headings: Rendered['headings'] = [];
 	// GitHub numbers the ids of headings of the same words: `x`, `x-1`, `x-2`.
@@ -319,14 +313,14 @@ export type PlayPage = Rendered & { slug: string; path: string };
 export const PLAY: PlayPage[] = Object.keys(files)
 	.filter((path) => PLAY_FILE.test(path) && !MOVED[nameOf(path)])
 	.sort()
-	.map((path) => ({ slug: slugOf(nameOf(path)), path, ...render(path, files[path]) }));
+	.map((path) => ({ slug: slugOf(nameOf(path)), path, ...renderDoc(path, files[path]) }));
 
 export type Doc = Placed & Rendered;
 
 /** Every document of the sections, in the order of their side bars. */
 export const DOCS: Doc[] = placed.map((p) => {
 	const play = PLAY.find((g) => g.path === p.path);
-	return { ...p, ...(play ?? render(p.path, files[p.path])) };
+	return { ...p, ...(play ?? renderDoc(p.path, files[p.path])) };
 });
 
 /** The documents shown under their section: not those of the player guide. */

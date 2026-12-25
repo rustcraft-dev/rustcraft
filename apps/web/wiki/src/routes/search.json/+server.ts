@@ -29,8 +29,8 @@ const COMMANDS = Object.values(
 )[0]
 	.split('\n')
 	.flatMap((line) => {
-		const m = /^\| `(\/[a-z]+)` \| `([^`]+)` \| ([^|]+) \|/.exec(line);
-		return m ? [{ name: m[1], usage: m[2].replace(/\\\|/g, '|'), who: m[3].trim() }] : [];
+		const m = /^\| `(\/[a-z]+)` \| `[^`]+` \| ([^|]+) \|/.exec(line);
+		return m ? [{ name: m[1], who: m[2].trim() }] : [];
 	});
 
 /** The headings of level 2 of a guide of the Codex, with the anchors its page gives them. */

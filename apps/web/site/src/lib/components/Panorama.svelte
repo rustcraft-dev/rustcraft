@@ -1,21 +1,16 @@
 <!--
-	A panorama of the game's main menu, its four sides in a row that drifts slowly sideways, as the
+	The lobby's panorama of the game's main menu, its four sides in a row that drifts slowly sideways, as the
 	menu turns its camera. The pictures are copied into static/game by scripts/pictures.ts.
 -->
 <script lang="ts">
-	let {
-		place = 'lobby',
-		seconds = 160
-	}: { place?: 'lobby' | 'abyss'; seconds?: number } = $props();
-
 	const SIDES = ['north', 'east', 'south', 'west'];
 </script>
 
 <div class="panorama" aria-hidden="true">
-	<div class="strip" style:--seconds="{seconds}s">
+	<div class="strip">
 		{#each [0, 1] as round (round)}
 			{#each SIDES as side (side)}
-				<img src="/game/panorama/{place}/{side}.png" alt="" width="512" height="512" />
+				<img src="/game/panorama/lobby/{side}.png" alt="" width="512" height="512" />
 			{/each}
 		{/each}
 	</div>
@@ -32,7 +27,7 @@
 		display: flex;
 		height: 100%;
 		width: max-content;
-		animation: drift var(--seconds) linear infinite;
+		animation: drift 240s linear infinite;
 	}
 	img {
 		display: block;

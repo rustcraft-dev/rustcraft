@@ -39,7 +39,6 @@ export type Item = {
 	fuelSeconds: number | null;
 	smeltsInto: string | null;
 	potion: { effect: string; seconds: number; splash: boolean; stronger: boolean; longer: boolean } | null;
-	potionColor: [number, number, number] | null;
 	repair: string | null;
 	enchantments: string[];
 	/// What the Codex says of it, in markup (`codex.item.*` of `assets/lang`).
@@ -239,8 +238,7 @@ export function itemRef(item: Item, lang: Lang = DEFAULT_LANG): Ref {
 		icon: item.icon,
 		top: item.iconTop,
 		tint: TINTS[item.id] ?? null,
-		cube: item.block !== null && item.icon?.startsWith('blocks/') === true && isCube(item.block),
-		potion: item.potionColor ? `rgb(${item.potionColor.join(' ')})` : null
+		cube: item.block !== null && item.icon?.startsWith('blocks/') === true && isCube(item.block)
 	};
 }
 
@@ -266,7 +264,6 @@ export function mobRef(mob: Mob, lang: Lang = DEFAULT_LANG): Ref {
 		top: null,
 		tint: null,
 		cube: false,
-		potion: null,
 		picture: hasPortrait(mob.id) ? `/creatures/${mob.id}.png` : undefined
 	};
 }
@@ -308,14 +305,24 @@ export const usesOf = (id: string) =>
 
 export const smeltingInputs = (id: string) => game.items.filter((i) => i.smeltsInto === id);
 
-/// The blocks whose breaking may give `id`, and the odds of it.
+/// The blocks whose breaking may give `id`, how many and the odds of it. A block gives one of its
+/// lines: several of the same item are numbers it may come in.
 export function blockSources(id: string) {
 	return game.blocks.flatMap((b) => {
 		const total = b.drops.reduce((sum, d) => sum + d.chance, 0);
-		const drop = b.drops.find((d) => d.item === id);
+		const lines = b.drops.filter((d) => d.item === id);
 		// A block that drops itself is no news on its page
-		if (!drop || b.id === id) return [];
-		return [{ block: b.id, item: itemFor(b.id), chance: drop.chance / total, count: drop.count }];
+		if (!lines.length || b.id === id) return [];
+		const counts = lines.map((d) => d.count);
+		return [
+			{
+				block: b.id,
+				item: itemFor(b.id),
+				chance: lines.reduce((sum, d) => sum + d.chance, 0) / total,
+				min: Math.min(...counts),
+				max: Math.max(...counts)
+			}
+		];
 	});
 }
 

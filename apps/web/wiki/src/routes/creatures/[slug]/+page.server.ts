@@ -1,7 +1,7 @@
 import { error } from '@sveltejs/kit';
 import { hasPortrait, biomeName, biomeSlug, creatures, factsOf, game, lootOf, slugOf, withRefs } from '#lib/server/game.ts';
 import { packOrigin } from '#lib/server/games.ts';
-import { mobSeo } from '#lib/server/seo.ts';
+import { kindOf, mobSeo } from '#lib/server/seo.ts';
 import { langOf } from '#lib/server/lang.ts';
 import type { EntryGenerator } from './$types';
 
@@ -22,6 +22,7 @@ export function load({ params, url }) {
 		{
 			mob,
 			portrait: hasPortrait(mob.id),
+			kind: kindOf(mob),
 			facts: factsOf(mob, lang),
 			loot: lootOf(mob.id, lang),
 			habitats,

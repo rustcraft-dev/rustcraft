@@ -56,11 +56,8 @@
 	--gold-lo: var(--accent-edge);
 	--ink-on-gold: var(--accent-fg);
 	--teal: var(--accent-hi);
-	--teal-hi: var(--accent-hi);
 	--green: var(--ok-dot);
 	--red: var(--danger-dot);
-	--rust: var(--accent);
-	--rust-deep: var(--accent-edge);
 	--good: var(--ok);
 	--bad: var(--danger);
 	--display: var(--font-display);
@@ -377,7 +374,7 @@ a.card:hover {
 	box-shadow: inset 2px 2px #0008;
 }
 
-/* A pill: a state, a version, a role. `.ok`, `.warn`, `.mode`, `.danger`, `.focus`. */
+/* A pill: a state, a version, a role. `.ok`, `.warn`, `.mode`, `.danger`. */
 .pill,
 .tag {
 	display: inline-flex;
@@ -426,14 +423,6 @@ a.card:hover {
 }
 .pill.danger::before {
 	background: var(--danger-dot);
-}
-.pill.focus,
-.tag.teal {
-	background: var(--focus-bg);
-	color: var(--focus);
-}
-.pill.focus::before {
-	background: var(--focus);
 }
 
 /* A text field, sunken; the focus lights its border in cyan */
@@ -535,37 +524,10 @@ select.field {
 	padding: 10px 14px 6px;
 }
 
-/* A list in a frame, its head in small capitals */
+/* A list in a frame */
 .list {
 	border: 2px solid var(--line);
 	background: var(--surface);
-}
-.list .lh {
-	display: flex;
-	justify-content: space-between;
-	align-items: center;
-	padding: 10px 14px;
-	background: var(--side);
-	border-bottom: 1px solid var(--line-soft);
-	font: 12px var(--font-display);
-	color: var(--muted);
-	letter-spacing: 0.06em;
-	text-transform: uppercase;
-}
-.list .li {
-	display: flex;
-	gap: 14px;
-	align-items: center;
-	padding: 10px 14px;
-	border-bottom: 1px solid var(--line-soft);
-	color: inherit;
-	text-decoration: none;
-}
-.list .li:last-child {
-	border-bottom: 0;
-}
-a.li:hover {
-	background: var(--surface-2);
 }
 
 /* Pixel art drawn at a larger scale */

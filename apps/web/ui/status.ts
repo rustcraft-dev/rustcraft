@@ -44,8 +44,3 @@ function isObject(value: unknown): value is Record<string, unknown> {
 function isCount(value: unknown): value is number {
 	return typeof value === 'number' && Number.isInteger(value) && value >= 0;
 }
-
-/** `1 player`, `3 players`. */
-export function count(n: number, one: string, many: string): string {
-	return `${n} ${n === 1 ? one : many}`;
-}

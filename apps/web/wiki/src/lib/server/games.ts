@@ -30,7 +30,6 @@ export type Game = {
 	id: string;
 	/** Its name in every language its manifest gives, by code (English at least). */
 	name: Texts;
-	summary: string;
 	/** Its line in every language its manifest gives. */
 	summaries: Texts;
 	players: { min: number; max: number } | null;
@@ -81,7 +80,6 @@ export const GAMES: Game[] = Object.entries(packs)
 			{
 				id,
 				name: text(toml, 'name'),
-				summary: text(toml, 'summary').en,
 				summaries: text(toml, 'summary'),
 				players: players.get(id) ?? null,
 				lobby: id === 'lobby',
@@ -108,9 +106,6 @@ export function packOrigin(pack: string, lang = 'en'): { name: string; href: str
 	const toml = Object.entries(contentPacks).find(([path]) => path.endsWith(`/assets/content/${pack}/pack.toml`))?.[1];
 	return toml ? { name: textIn(text(toml, 'name'), lang), href: null, folder: `assets/content/${pack}` } : null;
 }
-
-/** The games themselves, without the lobby. */
-export const MINIGAMES = GAMES.filter((g) => !g.lobby);
 
 // A game is a page of the wiki: one with no page of its own and no guide would be a dead link.
 const missing = GAMES.filter((g) => !g.page && !GUIDE[g.id]);

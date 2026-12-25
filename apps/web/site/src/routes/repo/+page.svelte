@@ -5,7 +5,7 @@
 	import { ISSUES, REPO } from '@rustcraft/ui/links.ts';
 	import CodeTabs from '#lib/components/CodeTabs.svelte';
 	import { ago } from '#lib/codebase.ts';
-	import { duration, fetchRepoState, seconds, type RepoState, type Run } from '#lib/github.ts';
+	import { checksOf, duration, fetchRepoState, seconds, type RepoState, type Run } from '#lib/github.ts';
 
 	const REFRESH_MS = 10 * 60_000;
 	const SHOWN = 5;
@@ -58,17 +58,7 @@
 			? `took ${duration(seconds(run.started, run.updated))}`
 			: `for ${duration(seconds(run.started, now))}`;
 
-	/** The last finished run of each workflow, for the line over the table. */
-	const verdict = $derived.by(() => {
-		const workflows = repo?.workflows;
-		if (!workflows?.length) return null;
-		const ends = workflows
-			.map((w) => w.runs.find((r) => r.status === 'completed' && r.conclusion !== 'cancelled' && r.conclusion !== 'skipped'))
-			.filter((r): r is Run => !!r);
-		const failed = ends.filter((r) => look(r).tone === 'bad');
-		const running = workflows.filter((w) => w.runs[0].status !== 'completed').length;
-		return { failed, running, total: workflows.length };
-	});
+	const verdict = $derived(repo?.workflows ? checksOf(repo.workflows) : null);
 
 	const stable = $derived(repo?.releases?.find((r) => !r.prerelease) ?? null);
 	const rolling = $derived(repo?.releases?.filter((r) => r.prerelease) ?? []);
@@ -112,9 +102,9 @@
 				{:else if !verdict}
 					<p class="muted">No run of main yet.</p>
 				{:else}
-					<p class="verdict" class:bad={verdict.failed.length > 0}>
-						{#if verdict.failed.length}
-							{verdict.failed.length} of {verdict.total} workflows failed their last run
+					<p class="verdict" class:bad={verdict.failed > 0}>
+						{#if verdict.failed}
+							{verdict.failed} of {verdict.total} workflows failed their last run
 						{:else}
 							Every workflow passed its last run
 						{/if}

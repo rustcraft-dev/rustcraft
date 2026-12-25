@@ -1,7 +1,7 @@
 // PNG read and written with node:zlib alone, for the pictures of the link previews (README.md):
 // the game's textures and portraits in, the pictures out. Reads the PNGs the game has (8-bit
 // grey, RGB, RGBA, grey and alpha, and palettes of 1 to 8 bits, not interlaced); writes 8-bit RGB.
-import { deflateSync, inflateSync } from 'node:zlib';
+import { crc32, deflateSync, inflateSync } from 'node:zlib';
 
 /** An image of `width` × `height` pixels, 4 bytes each (RGBA), row by row. */
 export type Image = { width: number; height: number; data: Uint8Array };
@@ -93,18 +93,6 @@ export function decodePng(file: Uint8Array): Image {
 		}
 	}
 	return { width, height, data };
-}
-
-const CRC = new Uint32Array(256).map((_, n) => {
-	let c = n;
-	for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
-	return c;
-});
-
-function crc32(bytes: Uint8Array): number {
-	let c = 0xffffffff;
-	for (const b of bytes) c = CRC[(c ^ b) & 0xff] ^ (c >>> 8);
-	return (c ^ 0xffffffff) >>> 0;
 }
 
 function chunk(type: string, body: Uint8Array): Uint8Array {

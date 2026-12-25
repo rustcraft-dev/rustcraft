@@ -4,6 +4,7 @@
 -->
 <script lang="ts">
 	import { en, short, type Day } from '#lib/codebase.ts';
+	import { MONTHS_SHORT, longDate } from '#lib/dates.ts';
 
 	let {
 		daily,
@@ -16,12 +17,8 @@
 		commitsBefore?: number;
 	} = $props();
 
-	const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 	const time = (date: string) => Date.parse(`${date}T12:00:00Z`);
-	const dname = (date: string) => {
-		const d = new Date(`${date}T12:00:00Z`);
-		return `${d.getUTCDate()} ${MON[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
-	};
+	const dname = (date: string) => longDate(date, true);
 
 	let width = $state(0);
 	let hover = $state<number | null>(null);
@@ -39,7 +36,6 @@
 	};
 
 	const line = $derived.by(() => {
-		if (!width || !daily.length) return '';
 		const step = Math.max(1, Math.floor(daily.length / Math.max(200, width)));
 		return daily
 			.filter((_, i) => i % step === 0 || i === daily.length - 1)
@@ -62,7 +58,6 @@
 	});
 	// A label on the first of each month (each January over more than a year of days)
 	const years = $derived.by(() => {
-		if (!daily.length) return [] as { t: number; text: string }[];
 		const out: { t: number; text: string }[] = [];
 		const a = new Date(t0);
 		const months = t1 - t0 < 400 * 86_400_000;
@@ -72,16 +67,14 @@
 				m = 0;
 			}
 			if (months || m === 0) {
-				out.push({ t: Date.UTC(y, m, 1), text: months && m ? MON[m] : String(y) });
+				out.push({ t: Date.UTC(y, m, 1), text: months && m ? MONTHS_SHORT[m] : String(y) });
 			}
 		}
 		return out;
 	});
 	const last = $derived(daily[daily.length - 1]);
 	const label = $derived(
-		last
-			? `The lines of the repository from ${dname(daily[0].date)} (${en(daily[0].lines)}) to ${dname(last.date)} (${en(last.lines)}).`
-			: 'The lines of the repository over time.'
+		`The lines of the repository from ${dname(daily[0].date)} (${en(daily[0].lines)}) to ${dname(last.date)} (${en(last.lines)}).`
 	);
 
 	function move(e: PointerEvent) {
@@ -124,9 +117,7 @@
 			{/each}
 			<path d="{line}L{X(t1)},{height - pad.b}L{pad.l},{height - pad.b}Z" fill="url(#growth-fill)" />
 			<path d={line} class="curve" />
-			{#if last}
-				<rect x={X(t1) - 5} y={Y(last.lines) - 5} width="10" height="10" class="end" />
-			{/if}
+			<rect x={X(t1) - 5} y={Y(last.lines) - 5} width="10" height="10" class="end" />
 			{#if hd}
 				<line x1={X(time(hd.date))} x2={X(time(hd.date))} y1={pad.t} y2={height - pad.b} class="cross" />
 			{/if}

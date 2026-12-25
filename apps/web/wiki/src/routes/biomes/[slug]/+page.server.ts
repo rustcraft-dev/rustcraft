@@ -2,7 +2,7 @@ import { error } from '@sveltejs/kit';
 import { biomeByKey, biomeName, biomeNote, biomeSlug, game, items, withRefs } from '#lib/server/game.ts';
 import { biomeSeo, treeName } from '#lib/server/seo.ts';
 import { langOf } from '#lib/server/lang.ts';
-import { DEFAULT_LANG, type Lang } from '@rustcraft/ui/i18n/index.ts';
+import type { Lang } from '@rustcraft/ui/i18n/index.ts';
 import type { EntryGenerator } from './$types';
 
 const bySlug = new Map(game.biomes.map((b) => [biomeSlug(b.key), b]));
@@ -21,12 +21,12 @@ function treeOf(raw: unknown, lang: Lang): { tree: string; name: string | null; 
 	// A named kind's name is the page's (`wiki.tree.<Kind>`); a shape's, its key
 	if (typeof raw === 'string') return { tree: raw, name: null, sapling: TREE_SAPLING[raw] ?? null };
 	const shape = (raw as { Shape?: { key?: string; log?: string } }).Shape;
-	const name = (shape?.key ?? 'tree').replace(/^\w+:/, '').replace(/_/g, ' ');
+	const shown = treeName(raw, lang);
+	const name = shown.charAt(0).toUpperCase() + shown.slice(1);
 	const sapling = shape?.log ? `${shape.log.replace(/Log$/, '')}Sapling` : null;
-	const shown = lang === DEFAULT_LANG ? name : treeName(raw, lang);
 	return {
-		tree: name.charAt(0).toUpperCase() + name.slice(1),
-		name: shown.charAt(0).toUpperCase() + shown.slice(1),
+		tree: name,
+		name,
 		sapling: sapling && items.has(sapling) ? sapling : null
 	};
 }

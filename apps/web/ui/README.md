@@ -16,7 +16,7 @@ The fonts are served from `assets/fonts/`, declared by `tokens.css`: no site bri
   by `just tokens` from `assets/ui/braise.toml`: edit that file, never the block.
 - `tokens.css`: the tokens (`braise.css`), the fonts, and the classes `.band`, `.wrap`, `.lead`, `.btn`
   (`.primary`, `.danger`, `.sm`, `.big`), `.panel`, `.card` (`.im`, `.ct`), `.g3`, `.g4`, `.stat`,
-  `.slot`, `.pill` (`.ok`, `.warn`, `.mode`, `.danger`, `.focus`), `.field`, `.tabs`, `.nr` (a row
+  `.slot`, `.pill` (`.ok`, `.warn`, `.mode`, `.danger`), `.field`, `.tabs`, `.nr` (a row
   of a side bar), `.sl`, `.list`, `.pixel`. The names of before Braise (`--gold`, `--panel`, `--text`...) are
   aliases of the tokens.
 - `links.ts`: every address (the sites: `SITE`, `PLAY`, and `WIKI`, `ACCOUNT`, `STATUS` under

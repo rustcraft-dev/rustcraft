@@ -28,3 +28,10 @@ export const range = (min: number, max: number) => (min === max ? `${min}` : `${
 
 /// A float of the game, cut of its noise: `0.0599999` reads `0.06`.
 export const num = (x: number, digits = 2) => +x.toFixed(digits);
+
+/** A text as a search compares it: lower case, without its accents. */
+export const fold = (s: string) =>
+	s
+		.normalize('NFD')
+		.replace(/[̀-ͯ]/g, '')
+		.toLowerCase();

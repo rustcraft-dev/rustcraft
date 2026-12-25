@@ -35,7 +35,7 @@
   -->
   <style>
     /*
-      Braise, the look of every product of rustcraft (assets/ui/braise.toml, apps/web/ui/tokens.css),
+      Braise, the look of every product of rustcraft (assets/ui/braise.toml, apps/web/ui/braise.css),
       copied here by `just tokens` between the braise markers: this page is plain HTML served beside
       the site and cannot import apps/web/ui. Edit assets/ui/braise.toml, never the copy.
       tools/dev/web-build.sh copies the fonts and the picture beside it.
@@ -462,18 +462,13 @@
     // The asset pack, whole, in one array
     async function loadPack(signal) {
       const response = await fetch(rustcraftBuild.pack, { signal });
-      let bytes = new Uint8Array(rustcraftBuild.packSize);
+      const bytes = new Uint8Array(rustcraftBuild.packSize);
       let at = 0;
       const reader = counted(response, "pack").getReader();
       for (;;) {
         const { done, value } = await reader.read();
         if (done) break;
-        if (at + value.byteLength > bytes.length) {
-          const larger = new Uint8Array(Math.max(bytes.length * 2, at + value.byteLength));
-          larger.set(bytes.subarray(0, at));
-          bytes = larger;
-        }
-        bytes.set(value, at);
+        if (at + value.byteLength <= bytes.length) bytes.set(value, at);
         at += value.byteLength;
       }
       if (at !== rustcraftBuild.packSize) {

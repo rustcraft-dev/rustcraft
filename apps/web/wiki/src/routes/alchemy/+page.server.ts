@@ -8,7 +8,6 @@ export function load({ url }) {
 		.map((a) => ({
 			...a,
 			potion: items.get(a.result)!.potion!,
-			color: items.get(a.result)!.potionColor,
 			effectName: effectName(items.get(a.result)!.potion!.effect, lang)
 		}));
 	return withRefs(

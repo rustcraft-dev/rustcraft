@@ -1,6 +1,7 @@
 <!--
 	The head of a page of the site: its <title>, description and preview (Seo.svelte), and a band
-	with its title over an optional picture of the game. Every page but the home page opens with one.
+	with its title over an optional picture of the game. The download, the press kit
+	and the status open with one.
 	`seo` gives what the page tells search engines when it differs (a longer <title>, its picture).
 -->
 <script lang="ts">
@@ -22,11 +23,9 @@
 		seo?: Partial<ComponentProps<typeof Seo>>;
 		children?: Snippet;
 	} = $props();
-
-	const full = $derived(title === 'rustcraft' ? title : `${title} – rustcraft`);
 </script>
 
-<Seo title={full} {description} {...seo} />
+<Seo title={`${title} – rustcraft`} {description} {...seo} />
 
 <section class="page-head" class:pictured={image} style:--image={image ? `url(${image})` : undefined}>
 	<div class="wrap">

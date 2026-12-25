@@ -4,6 +4,7 @@
 -->
 <script lang="ts">
 	import { en, short, type Week } from '#lib/codebase.ts';
+	import { MONTHS_SHORT } from '#lib/dates.ts';
 
 	let {
 		weeks,
@@ -14,10 +15,9 @@
 		series: { name: string; color: string; label?: string }[];
 	} = $props();
 
-	const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 	const day = (iso: string) => {
 		const d = new Date(`${iso}T12:00:00Z`);
-		return `${d.getUTCDate()} ${MON[d.getUTCMonth()]}`;
+		return `${d.getUTCDate()} ${MONTHS_SHORT[d.getUTCMonth()]}`;
 	};
 
 	let width = $state(0);

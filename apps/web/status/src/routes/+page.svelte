@@ -276,8 +276,5 @@
 		.banner .btn {
 			grid-column: 1 / -1;
 		}
-		.wide {
-			grid-column: 1 / -1;
-		}
 	}
 </style>

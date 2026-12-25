@@ -1,5 +1,5 @@
 import { FORGE } from '@rustcraft/ui/links.ts';
-import { stableRelease } from '#lib/server/release.ts';
+import { newer, stableRelease } from '#lib/server/release.ts';
 
 /**
  * The Forge (dl.rustcraft.dev, docs/reference/forge.md) read when the site is built: the newest
@@ -45,15 +45,6 @@ async function newestVersion(fetch: typeof globalThis.fetch, channel: ChannelNam
 /** The release `version`, whole. */
 const wholeRelease = async (fetch: typeof globalThis.fetch, version: string | null) =>
 	version ? json<Release>(fetch, `v1/releases/${version}.json`) : null;
-
-/** Orders `0.N` launchers by their number. */
-function newer(a: string, b: string): boolean {
-	const [x, y] = [a, b].map((v) => v.split('.').map((n) => Number(n) || 0));
-	for (let i = 0; i < Math.max(x.length, y.length); i++) {
-		if ((x[i] ?? 0) !== (y[i] ?? 0)) return (x[i] ?? 0) > (y[i] ?? 0);
-	}
-	return false;
-}
 
 /** The archive of `key` in the stable release, else in the nightly; whether it is the nightly's. */
 async function app(
@@ -115,7 +106,7 @@ async function readForge(fetch: typeof globalThis.fetch) {
 	]);
 	// the newest launcher of the two: every launcher updates itself, whichever channel it plays
 	const useNightlyLauncher =
-		nightly?.launcher && (!stable?.launcher || newer(nightly.launcher.version, stable.launcher.version));
+		nightly?.launcher && (!stable?.launcher || newer(nightly.launcher.version, stable.launcher.version) > 0);
 	const launcherChannel = useNightlyLauncher ? 'nightly' : 'stable';
 	const launcher = (launcherChannel === 'nightly' ? nightly : stable)?.launcher;
 	const launcherFile = (key: string) =>
@@ -174,7 +165,3 @@ export function platformsOf(d: Downloads): string[] {
 	].filter((p): p is string => p !== null);
 	return found.length ? found : ['Windows', 'Linux', 'macOS'];
 }
-
-/** `Windows, Linux and macOS`. */
-export const listed = (words: string[]) =>
-	words.length > 1 ? `${words.slice(0, -1).join(', ')} and ${words[words.length - 1]}` : (words[0] ?? '');

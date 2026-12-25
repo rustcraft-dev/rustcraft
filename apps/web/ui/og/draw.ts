@@ -20,7 +20,6 @@ export const rgb = (hex: string): Rgb => [1, 3, 5].map((i) => parseInt(hex.slice
 export const BRAISE = {
 	side: rgb('#100d0b'),
 	bg: rgb('#15110f'),
-	surface: rgb('#231b17'),
 	line: rgb('#4f3f34'),
 	fg: rgb('#f3e9dc'),
 	muted: rgb('#b9ac9e'),

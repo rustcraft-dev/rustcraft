@@ -5,6 +5,7 @@
 	import Words from '#lib/components/Words.svelte';
 	import Page from '#lib/components/Page.svelte';
 	import Slot from '#lib/components/Slot.svelte';
+	import { fold } from '#lib/format.ts';
 	import { ref } from '#lib/refs.ts';
 	import { page } from '$app/state';
 	import { replaceState } from '$app/navigation';
@@ -31,12 +32,6 @@
 		url.search = c ? `?category=${c}` : '';
 		replaceState(url, {});
 	}
-
-	const fold = (s: string) =>
-		s
-			.normalize('NFD')
-			.replace(/[̀-ͯ]/g, '')
-			.toLowerCase();
 
 	let shown = $derived.by(() => {
 		const q = fold(query.trim());

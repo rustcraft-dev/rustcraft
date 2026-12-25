@@ -1,7 +1,7 @@
 // The state of the repository on GitHub for `/repo/`, read by the browser from GitHub's public
 // API, without a token. GitHub allows 60 requests an hour to an address without one (CORS is
-// open): a load asks 4 of them (the runs of main's workflows, main's latest commits, the open
-// issues and pull requests, the releases), and keeps what it read for 5 minutes in the tab's
+// open): a load asks 3 of them (the runs of main's workflows, main's latest commits, the open
+// issues and pull requests), reads the releases from the Forge's two channels, and keeps what it read for 5 minutes in the tab's
 // sessionStorage, so that moving between the pages or reloading asks nothing more. The answers are
 // cut down to what the page draws before they are kept. A section whose request failed is `null`;
 // when GitHub refuses for the limit, `limitedUntil` says until when.
@@ -24,7 +24,6 @@ export interface Run {
 	updated: string;
 	url: string;
 	sha: string;
-	event: string;
 }
 
 /** A workflow, from the runs of main read: its latest run first. */
@@ -114,8 +113,7 @@ function workflows(value: unknown): Workflow[] {
 			started: str(r.run_started_at) || str(r.created_at),
 			updated: str(r.updated_at),
 			url: str(r.html_url),
-			sha: str(r.head_sha),
-			event: str(r.event)
+			sha: str(r.head_sha)
 		}));
 	const byPath = new Map<string, Workflow>();
 	for (const run of runs) {

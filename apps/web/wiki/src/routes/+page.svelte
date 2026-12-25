@@ -279,8 +279,6 @@
 	}
 	.panel {
 		padding: 14px 16px;
-		background: var(--surface);
-		border: 2px solid var(--line);
 	}
 	.panel h2 {
 		font-size: 1.1rem;

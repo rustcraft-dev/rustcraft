@@ -28,7 +28,7 @@
 
 	const all = $derived(data.next ? [data.next, ...data.releases] : data.releases);
 
-	// The areas of every version, the most used first, and the kinds in their order.
+	// The areas of every version by name, and the kinds in their order.
 	const areas = $derived.by(() => {
 		const counts = new Map<string, number>();
 		for (const release of all)
@@ -109,12 +109,11 @@
 			<h2 class="sl">{t('site.changelog.versions')}</h2>
 			<ol>
 				{#each all as release (release.version)}
-					{@const id = release.version === 'next' ? 'next' : release.version}
 					<li>
 						<a
-							href="#{id}"
-							data-version={id}
-							class:current={active === id}
+							href="#{release.version}"
+							data-version={release.version}
+							class:current={active === release.version}
 							class:empty={filtering && matches(release) === 0}
 						>
 							<span class="v">{release.version === 'next' ? t('site.changelog.next') : release.version}</span>
@@ -173,13 +172,12 @@
 
 			{#each all as release (release.version)}
 				{@const next = release.version === 'next'}
-				{@const id = next ? 'next' : release.version}
 				{@const shown = matches(release)}
-				<article class="version" class:next {id} hidden={filtering && shown === 0}>
+				<article class="version" class:next id={release.version} hidden={filtering && shown === 0}>
 					<header>
 						<div class="title">
 							<h2>
-								{#if next}{t('site.changelog.next_version')}{:else}<a href="#{id}">{release.version}</a>{/if}
+								{#if next}{t('site.changelog.next_version')}{:else}<a href="#{release.version}">{release.version}</a>{/if}
 							</h2>
 							{#if next}
 								<span class="pill mode">{t('site.changelog.in_dev')}</span>
@@ -339,11 +337,7 @@
 		background: none;
 		border: 0;
 		cursor: pointer;
-	}
-	.reset {
 		margin-left: auto;
-		background: transparent;
-		box-shadow: none;
 		text-decoration: underline;
 	}
 	.hint {
@@ -372,7 +366,6 @@
 		min-height: 40px;
 		margin-top: 16px;
 		padding: 8px 16px;
-		font-weight: 600;
 		font: 15px var(--font-display);
 		background: var(--surface-2);
 		border: 2px solid var(--line-strong);
@@ -562,8 +555,6 @@
 			background: var(--side);
 			overflow-x: auto;
 			overflow-y: hidden;
-			border-inline: 0;
-			border-top: 0;
 		}
 		.versions ol {
 			flex-direction: row;
@@ -576,7 +567,6 @@
 			align-items: flex-start;
 			gap: 0;
 			padding: 4px 12px;
-			border-left: 0;
 			border-bottom: 2px solid transparent;
 		}
 		.versions a.current::before {

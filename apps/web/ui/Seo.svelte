@@ -15,7 +15,6 @@
 	let {
 		title,
 		description,
-		path,
 		image,
 		imageAlt,
 		imageWidth = 1200,
@@ -27,8 +26,6 @@
 		/** The whole <title>, the site's name in it. */
 		title: string;
 		description: string;
-		/** The page's address from the root of rustcraft.dev; the address it is built at by default. */
-		path?: string;
 		/** The picture of its preview, from the root of rustcraft.dev or whole. */
 		image?: string;
 		imageAlt?: string;
@@ -41,13 +38,11 @@
 	} = $props();
 
 	const absolute = (url: string) => (/^https?:\/\//.test(url) ? url : `${SITE}${url}`);
-	const own = $derived(path && !/^https?:\/\//.test(path) ? path : page.url.pathname);
-	const canonical = $derived(
-		path && /^https?:\/\//.test(path) ? path : absolute(localize(own))
-	);
+	const own = $derived(page.url.pathname);
+	const canonical = $derived(absolute(localize(own)));
 	// The page in every language of its site, when it has more than one
 	const alternates = $derived(
-		siteLangs().length > 1 && !(path && /^https?:\/\//.test(path))
+		siteLangs().length > 1
 			? LANGS.filter((l) => siteLangs().includes(l.code)).map((l) => ({
 					tag: l.tag,
 					href: absolute(localize(own, l.code))

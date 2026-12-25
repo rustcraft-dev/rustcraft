@@ -13,7 +13,6 @@ export type Entry = {
 	link: string;
 	/** `2026-12-11` */
 	date: string;
-	summary?: string;
 	html: string;
 };
 
@@ -33,7 +32,7 @@ export function atom(feed: {
 		<id>${escapeXml(e.id)}</id>
 		<title>${escapeXml(e.title)}</title>
 		<link rel="alternate" type="text/html" href="${escapeXml(e.link)}"/>
-		<updated>${stamp(e.date)}</updated>${e.summary ? `\n\t\t<summary>${escapeXml(e.summary)}</summary>` : ''}
+		<updated>${stamp(e.date)}</updated>
 		<content type="html">${escapeXml(e.html)}</content>
 	</entry>`
 		)

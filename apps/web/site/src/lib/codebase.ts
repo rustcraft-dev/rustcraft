@@ -42,13 +42,6 @@ export interface Day {
 	code: number;
 }
 
-export interface Hour {
-	hour: string;
-	commits: number;
-	added: number;
-	removed: number;
-}
-
 export interface Commit {
 	sha: string;
 	time: number;
@@ -109,7 +102,6 @@ export interface Codebase {
 	areas: Area[];
 	windows: { '24h': Window; '7d': Window; '30d': Window };
 	daily: Day[];
-	hourly: Hour[];
 	kinds_30d: Record<string, number>;
 	authors: { name: string; commits: number; commits_30d: number }[];
 	recent: Commit[];
@@ -143,7 +135,6 @@ function isCodebase(value: unknown): value is Codebase {
 		typeof v.totals === 'object' &&
 		typeof v.windows === 'object' &&
 		Array.isArray(v.daily) &&
-		Array.isArray(v.hourly) &&
 		Array.isArray(v.languages) &&
 		Array.isArray(v.areas) &&
 		Array.isArray(v.recent)

@@ -2,21 +2,12 @@
 // (`games/<id>/pack.toml`: its name and summary) and the hub's built-in catalogue
 // (`apps/hub/network.example.toml`: the players a round needs and takes, the order of the games, the
 // coins of a round). What the release notes said of each game comes from `docs/releases/`.
+import catalogue from '../../../../../hub/network.example.toml?raw';
+import { versions } from './release.ts';
 import { parseToml, type Table, type Value } from './toml.ts';
 import { DEFAULT_LANG, plural, type Lang } from '@rustcraft/ui/i18n/index.ts';
 
-const ROOT = '../../../../../../';
 const packs = import.meta.glob('../../../../../../games/*/pack.toml', {
-	query: '?raw',
-	import: 'default',
-	eager: true
-}) as Record<string, string>;
-const catalogue = import.meta.glob('../../../../../hub/network.example.toml', {
-	query: '?raw',
-	import: 'default',
-	eager: true
-}) as Record<string, string>;
-const releases = import.meta.glob('../../../../../../docs/releases/*.md', {
 	query: '?raw',
 	import: 'default',
 	eager: true
@@ -53,7 +44,7 @@ const table = (v: Value | undefined): Table => (v && typeof v === 'object' ? v :
 const texts = (t: Table): Record<string, string> =>
 	Object.fromEntries(Object.entries(t).filter((e): e is [string, string] => typeof e[1] === 'string' && !!e[1]));
 
-const hub = parseToml(Object.values(catalogue)[0] ?? '').arrays.games ?? [];
+const hub = parseToml(catalogue).arrays.games ?? [];
 const order = hub.map((g) => text(g.id));
 
 function readPack(source: string): Game {
@@ -79,15 +70,11 @@ function readPack(source: string): Game {
 	};
 }
 
-const all = Object.entries(packs)
-	.filter(([path]) => path.startsWith(`${ROOT}games/`))
-	.map(([, source]) => readPack(source))
+const all = Object.values(packs)
+	.map(readPack)
 	.filter((g) => g.id);
 
-/** The lobby: Le Brasier, from which the portals lead to the games. */
-export const lobby: Game | null = all.find((g) => g.id === 'lobby') ?? null;
-
-/** The games, in the order of the hub's catalogue, then by name for any it does not list. */
+/** The games but the lobby, in the order of the hub's catalogue, then by name for any it does not list. */
 export const games: Game[] = all
 	.filter((g) => g.id !== 'lobby')
 	.sort((a, b) => {
@@ -110,7 +97,6 @@ export function inLangOf<G extends Game>(game: G, lang: Lang): G {
 	return { ...game, name: game.names[lang] ?? game.name, summary: game.summaries[lang] ?? game.summary };
 }
 
-const versionOf = (path: string) => path.split('/').pop()!.replace(/\.md$/, '');
 const plain = (s: string) =>
 	s
 		.replace(/\*\*|`/g, '')
@@ -133,12 +119,8 @@ const SHARED_AREAS = ['official network', 'minigames'];
  * the entries that name it (`the Maze`) in the areas all the games share. */
 export function notesOf({ id, name }: Game, most = 4): Note[] {
 	const named = new RegExp(`\\b${name.replace(/^The /, '').replace(/[^\w ]/g, '\\$&')}\\b`);
-	const sorted = Object.entries(releases)
-		.map(([path, source]) => ({ version: versionOf(path), source }))
-		.filter(({ version }) => /^\d+(\.\d+)+$/.test(version))
-		.sort((a, b) => b.version.localeCompare(a.version, 'en', { numeric: true }));
 	const notes: Note[] = [];
-	for (const { version, source } of sorted) {
+	for (const { version, text: source } of versions) {
 		let kind = '';
 		let inside = false;
 		let shared = false;

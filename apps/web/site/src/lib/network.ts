@@ -20,8 +20,7 @@ const COLOURS: Record<string, string> = {
 	overload: '#36d6e0',
 	vertigo: '#e05fc0',
 	pit: '#f06a2a',
-	redline: '#f04848',
-	lobby: '#f0b54a'
+	redline: '#f04848'
 };
 const SPARE = ['#f0b54a', '#3fc4b4', '#9b7be8', '#78c75f', '#4aa8e0', '#e05fc0'];
 

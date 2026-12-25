@@ -10,6 +10,7 @@
 	import { colourOf, guideOf } from '#lib/network.ts';
 	import { pieces } from '@rustcraft/ui/i18n/index.ts';
 	import { listed, localize, t, tn } from '@rustcraft/ui/i18n/page.ts';
+	import Ways from '#lib/components/Ways.svelte';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -62,33 +63,6 @@
 		}
 	]);
 
-	const ways = $derived([
-		{
-			picture: 'terrain',
-			title: t('site.home.survival'),
-			line: t('site.home.survival_line'),
-			href: `${WIKI}/guides/first-day`
-		},
-		{
-			picture: 'village',
-			title: t('site.home.creative'),
-			line: t('site.home.creative_line'),
-			href: `${WIKI}/items`
-		},
-		{
-			picture: 'multiplayer',
-			title: t('site.home.network'),
-			line: t('site.home.network_line'),
-			href: '#games'
-		},
-		{
-			picture: 'abyss',
-			title: t('site.home.friends'),
-			line: t('site.home.friends_line'),
-			href: `${WIKI}/server/`
-		}
-	]);
-
 	// The official network, live: read each minute while the page is shown
 	let status = $state<Status | null>(null);
 	onMount(() => {
@@ -125,14 +99,7 @@
 	</header>
 
 	<section class="wsec first" aria-label={t('site.home.ways')}>
-		<div class="g4">
-			{#each ways as way (way.title)}
-				<a class="card" href={localize(way.href)}>
-					<div class="im" style:background-image="url(/game/shots/{way.picture}.jpg)"></div>
-					<div class="ct"><b>{way.title}</b><p>{way.line}</p></div>
-				</a>
-			{/each}
-		</div>
+		<Ways survival="{WIKI}/guides/first-day" creative="{WIKI}/items" network="#games" />
 	</section>
 
 	<section id="games" class="wsec" aria-labelledby="games-title">
@@ -159,7 +126,7 @@
 	<section class="wsec alt detail">
 		<div>
 			<h2>{t('site.game.detail')}</h2>
-			<p>{t('site.game.detail_line', { biomes: data.biomes.length, creatures: data.creatures })}</p>
+			<p>{t('site.game.detail_line', { biomes: data.biomes, creatures: data.creatures })}</p>
 		</div>
 		<a class="btn" href={localize(WIKI)}>{t('site.game.open_wiki')}</a>
 	</section>
