@@ -2,13 +2,10 @@
 //! levels that ease towards it, which the effects of the weather read.
 
 use bevy::prelude::*;
+use shared::sea::{rain_and_thunder, WEATHER_SECS};
 use shared::world::WeatherKind;
 
 use crate::world::celestial::smoothstep;
-
-/// Seconds for a level to go all the way from 0 to 1, or back: as fast as the wind the server's
-/// boats feel over the sea (`shared::sea::SeaWeather`).
-const TRANSITION_SECS: f32 = shared::sea::WEATHER_SECS;
 
 /// Seconds of a full rain to soak the world, and of no rain to dry it.
 const SOAK_SECS: f32 = 40.0;
@@ -40,7 +37,7 @@ pub struct ClientWeather {
     /// none of it reaches the camera up there, as under a veil.
     pub above_clouds: f32,
     /// What `rain` and `thunder` follow, on a smoothstep: they move linearly, at
-    /// 1 / `TRANSITION_SECS` a second, so that a change turned back midway does not jump.
+    /// 1 / `WEATHER_SECS` a second, so that a change turned back midway does not jump.
     rain_ramp: f32,
     thunder_ramp: f32,
 }
@@ -48,7 +45,7 @@ pub struct ClientWeather {
 impl ClientWeather {
     /// `kind`, its levels reached already: the weather a player joins in.
     pub fn settled(kind: WeatherKind) -> Self {
-        let (rain_ramp, thunder_ramp) = targets(kind);
+        let (rain_ramp, thunder_ramp) = rain_and_thunder(kind);
         let mut weather = Self {
             kind,
             rain_ramp,
@@ -64,7 +61,7 @@ impl ClientWeather {
     /// rolls in, for the pictures.
     #[cfg(test)]
     pub fn part_way(kind: WeatherKind, ramp: f32) -> Self {
-        let (rain, thunder) = targets(kind);
+        let (rain, thunder) = rain_and_thunder(kind);
         let mut weather = Self {
             kind,
             rain_ramp: rain * ramp,
@@ -96,10 +93,10 @@ impl ClientWeather {
 
     /// Moves the levels `secs` seconds further towards those of `kind`.
     pub fn advance(&mut self, secs: f32) {
-        let step = secs / TRANSITION_SECS;
-        let (rain, thunder) = targets(self.kind);
-        self.rain_ramp = approach(self.rain_ramp, rain, step);
-        self.thunder_ramp = approach(self.thunder_ramp, thunder, step);
+        let step = secs / WEATHER_SECS;
+        let (rain, thunder) = rain_and_thunder(self.kind);
+        self.rain_ramp += (rain - self.rain_ramp).clamp(-step, step);
+        self.thunder_ramp += (thunder - self.thunder_ramp).clamp(-step, step);
         let falling = self.falling();
         self.wetness = if falling > 0.0 {
             (self.wetness + secs * falling / SOAK_SECS).min(1.0)
@@ -108,20 +105,6 @@ impl ClientWeather {
         };
         self.rain = smoothstep(0.0, 1.0, self.rain_ramp).max(self.local);
         self.thunder = smoothstep(0.0, 1.0, self.thunder_ramp).max(self.local);
-    }
-}
-
-/// The rain and thunder levels of `kind` once reached.
-fn targets(kind: WeatherKind) -> (f32, f32) {
-    shared::sea::rain_and_thunder(kind)
-}
-
-/// `from` moved by `step` towards `to`, without passing it.
-fn approach(from: f32, to: f32, step: f32) -> f32 {
-    if from < to {
-        (from + step).min(to)
-    } else {
-        (from - step).max(to)
     }
 }
 
