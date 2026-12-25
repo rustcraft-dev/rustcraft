@@ -13,7 +13,10 @@ use shared::{
         blocks::{aim, aim_camera},
         Player,
     },
-    world::{BlockId, ChunkMap, ItemId, Leash, MobAction, MobId, MobTarget, ServerMob},
+    world::{
+        global_block_to_chunk_pos, BlockId, ChunkMap, ItemId, Leash, MobAction, MobId, MobTarget,
+        ServerMob,
+    },
 };
 
 use super::path::Pathing;
@@ -68,16 +71,12 @@ fn holds(mob: &ServerMob, players: &HashMap<PlayerId, Player>, chunks: &ChunkMap
         return true;
     };
     if let Leash::Post(cell) = leash {
-        let loaded = chunks.get_block(*cell).is_some()
-            || !shared::players::movement::is_terrain_loaded(mob.position, chunks);
-        let fence = chunks
-            .get_block(*cell)
-            .is_some_and(|block| block.id == BlockId::Fence);
         // Far from the players, the chunk of the post may be gone: the lead waits
-        if !loaded {
+        if !chunks.is_chunk_loaded(global_block_to_chunk_pos(cell)) {
             return true;
         }
-        if !fence && chunks.get_block(*cell).is_some() {
+        let post = chunks.get_block(*cell);
+        if post.is_none_or(|block| block.id != BlockId::Fence) {
             return false;
         }
     }
@@ -235,7 +234,11 @@ mod tests {
         cow.leash = Some(Leash::Post(post));
         assert!(holds(&cow, &players, &chunks));
         chunks.set_block(post, BlockData::new(BlockId::Dirt, BlockDirection::Front));
-        assert!(!holds(&cow, &players, &chunks));
+        assert!(!holds(&cow, &players, &chunks), "another block there");
+        chunks.remove_block(post);
+        assert!(!holds(&cow, &players, &chunks), "broken");
+        chunks.remove_chunk(global_block_to_chunk_pos(&post));
+        assert!(holds(&cow, &players, &chunks), "not known: it waits");
     }
 
     #[test]

@@ -236,7 +236,7 @@ fn step(
         Some(id) if !map.mobs.contains_key(&id) && summoned => {
             // Sent away: what she called and lit goes with her
             clear(map, centre);
-            map.boss = Boss::default();
+            forget(map, &mut messages);
         }
         Some(id) if !map.mobs.contains_key(&id) => {
             // Gone any other way than beaten: she sleeps anew
@@ -245,7 +245,7 @@ fn step(
         }
         Some(id) if map.boss.awake && is_slain(&map.mobs[&id]) && summoned => {
             leave_loot(map, centre, id, rng);
-            map.boss = Boss::default();
+            forget(map, &mut messages);
         }
         Some(id) if map.boss.awake && is_slain(&map.mobs[&id]) => {
             beaten(map, centre, id, rng);
@@ -269,6 +269,17 @@ fn step(
         tell(map, centre, &mut messages);
     }
     messages
+}
+
+/// Forgets the Ember Mother summoned, gone: her bar, where the engine showed it, goes too.
+fn forget(map: &mut ServerWorldMap, messages: &mut Vec<(PlayerId, ServerToClientMessage)>) {
+    let shown = std::mem::take(&mut map.boss).told;
+    messages.extend(
+        shown
+            .into_keys()
+            .filter(|id| map.players.contains_key(id))
+            .map(|id| (id, ServerToClientMessage::BossBar(None))),
+    );
 }
 
 /// Where she sleeps.
@@ -1010,6 +1021,22 @@ mod tests {
         assert!(!told
             .iter()
             .any(|message| matches!(message, ServerToClientMessage::Victory)));
+        let bar_goes = |told: &[ServerToClientMessage]| {
+            matches!(
+                told.iter()
+                    .rfind(|message| matches!(message, ServerToClientMessage::BossBar(_))),
+                Some(ServerToClientMessage::BossBar(None))
+            )
+        };
+        assert!(bar_goes(&told), "her bar goes with her");
         assert!(map.boss.id.is_none() && !map.boss.hatched && !map.boss.defeated);
+
+        // hatched again, then sent away
+        assert!(hatch(&mut map, false, 1, heart(CENTRE)).is_none());
+        run(&mut map, 600);
+        let id = map.boss.id.expect("hatched");
+        assert!(!map.boss.told.is_empty(), "her bar shows");
+        map.mobs.remove(&id);
+        assert!(bar_goes(&run(&mut map, 1)));
     }
 }
