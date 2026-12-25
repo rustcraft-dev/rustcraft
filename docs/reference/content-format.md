@@ -193,7 +193,7 @@ that is no block:
         "amber_jam": (food_value: (4, 4.8), crafting_remains: "glass_vial", category: Materials),
         "amber_pickaxe": (
             stack: 1, attack_damage: 3, durability: 200, category: Tools,
-            tool: (kind: Pickaxe, tier: Iron, speed: 3, durability: 200, wear_per_block: 1),
+            tool: (kind: Pickaxe, tier: Iron, speed: 3, wear_per_block: 1),
             default_type: Tool(wear: 0),
         ),
     },

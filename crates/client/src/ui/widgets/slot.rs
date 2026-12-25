@@ -386,14 +386,14 @@ mod tests {
         let dirt = stack(shared::world::ItemId::Dirt, 3);
         assert_eq!(durability_bar(&dirt), None);
         assert_eq!(durability_bar(&tool(0)), None);
-        let durability = tool(0).item_id.tool().unwrap().durability;
+        let durability = tool(0).item_id.durability().unwrap();
         let (left, _) = durability_bar(&tool(durability / 2)).unwrap();
         assert!((left - 0.5).abs() < 0.02, "{left}");
     }
 
     #[test]
     fn the_durability_bar_turns_from_green_to_red() {
-        let durability = tool(0).item_id.tool().unwrap().durability;
+        let durability = tool(0).item_id.durability().unwrap();
         let color = |wear| durability_bar(&tool(wear)).unwrap().1;
         assert_eq!(color(1), theme::ok());
         assert_eq!(color(durability * 2 / 3), theme::accent());

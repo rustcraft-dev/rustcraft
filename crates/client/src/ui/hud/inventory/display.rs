@@ -1744,7 +1744,7 @@ mod tests {
             hud.world.spawn((slot_durability(), ChildOf(cell))).id()
         };
         let (worn_bar, new_bar) = (bar(&mut hud, 0), bar(&mut hud, 1));
-        let durability = ItemId::WoodenPickaxe.tool().unwrap().durability;
+        let durability = ItemId::WoodenPickaxe.durability().unwrap();
         let pickaxe = |wear| ItemStack {
             item_id: ItemId::WoodenPickaxe,
             item_type: ItemType::Tool { wear },

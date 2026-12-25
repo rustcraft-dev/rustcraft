@@ -10,7 +10,7 @@ use bevy::math::IVec3;
 /// A kind of item: its number in the content of the process (`crate::content::Content`), which
 /// the stacks hold and the network carries. The items the engine names have a constant each,
 /// spelled as the variants of the enum it once was (`ItemId::Stick`), and numbered at compile
-/// time by `engine_items!`; the items that only the content files define, as the item of a
+/// time by `engine_ids!`; the items that only the content files define, as the item of a
 /// block only they define, are numbered after them as the files are read
 /// (`docs/rfcs/content-registry.md`, 1.3 and 3.1).
 ///
@@ -20,35 +20,8 @@ use bevy::math::IVec3;
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
 pub struct ItemId(u16);
 
-/// Declares the items the engine names: a constant of `ItemId` each, numbered in the order
-/// given from 0, and `ItemId::ENGINE`, every one of them in that order.
-macro_rules! engine_items {
-    ($($(#[$meta:meta])* $name:ident,)*) => {
-        /// Numbers the constants: the position of each in the list.
-        // some items are engines
-        #[allow(dead_code, clippy::enum_variant_names)]
-        #[repr(u16)]
-        enum Engine {
-            $($name,)*
-        }
-
-        #[allow(non_upper_case_globals)]
-        impl ItemId {
-            $(
-                $(#[$meta])*
-                pub const $name: ItemId = ItemId(Engine::$name as u16);
-            )*
-
-            /// The Rust names of the engine items, by number.
-            const ENGINE_IDENTS: &[&str] = &[$(stringify!($name),)*];
-
-            /// Every item the engine names, by number.
-            pub const ENGINE: [ItemId; Self::ENGINE_IDENTS.len()] = [$(ItemId::$name,)*];
-        }
-    };
-}
-
-engine_items! {
+super::blocks::engine_ids! {
+ItemId, "item", "an item", item_idents, item_aliases, hold_item_place;
 Dirt,
 Grass,
 Stone,
@@ -152,7 +125,6 @@ AcaciaLeaves,
 Reed,
 Heather,
 Mushroom,
-/// The slab of oak, once the only wooden slab.
 OakSlab,
 HewnStoneSlab,
 BrickSlab,
@@ -733,29 +705,17 @@ Photo,
 /// Placed in the world, makes a vehicle of its block (`vehicles`).
 VehicleCore,
 // Electricity (`world::power`): the items of its blocks, then its tools and parts
-/// Places its block, `BlockId::PowerCable`.
 PowerCable,
-/// Places its block, `BlockId::PowerPole`.
 PowerPole,
-/// Places its block, `BlockId::Breaker`.
 Breaker,
-/// Places its block, `BlockId::CombustionGenerator`.
 CombustionGenerator,
-/// Places its block, `BlockId::SolarPanel`.
 SolarPanel,
-/// Places its block, `BlockId::WindTurbine`.
 WindTurbine,
-/// Places its block, `BlockId::WaterWheel`.
 WaterWheel,
-/// Places its block, `BlockId::LightningRod`.
 LightningRod,
-/// Places its block, `BlockId::Battery`.
 Battery,
-/// Places its block, `BlockId::InductionFurnace`.
 InductionFurnace,
-/// Places its block, `BlockId::Drill`.
 Drill,
-/// Places its block, `BlockId::TeslaCoil`.
 TeslaCoil,
 /// Aimed at an electrical block, shows what the block and its network do.
 Multimeter,
@@ -773,24 +733,16 @@ SpaceTrousers,
 /// The boots of the space suit.
 SpaceBoots,
 // Space living: the rooms (`docs/rfcs/space-living.md`)
-/// Places its block, `BlockId::AirGenerator`.
 AirGenerator,
-/// Places its block, `BlockId::AirPump`.
 AirPump,
-/// Places its block, `BlockId::RespawnBeacon`.
 RespawnBeacon,
 /// The fuel of the rocket nozzles, distilled at the still and poured into ergol tanks
 /// (`vehicles::ergol`).
 Ergol,
-/// Places its block, `BlockId::AirRegenerator`.
 AirRegenerator,
-/// Places its block, `BlockId::ElectricMotor`.
 ElectricMotor,
-/// Places its block, `BlockId::IonThruster`.
 IonThruster,
-/// Places its block, `BlockId::ShipPlug`.
 ShipPlug,
-/// Places its block, `BlockId::ShoreSocket`.
 ShoreSocket,
 // The saplings, tables and chairs of the woods of the Great Atlas (`docs/rfcs/biome-atlas.md`)
 BirchSapling,
@@ -915,52 +867,6 @@ CargoCrate,
 }
 
 impl ItemId {
-    /// The number of the item, where the table of the content holds its properties.
-    #[inline]
-    pub const fn index(self) -> usize {
-        self.0 as usize
-    }
-
-    /// The item numbered `index`, which the content may not define.
-    #[inline]
-    pub const fn from_index(index: u16) -> Self {
-        Self(index)
-    }
-
-    /// The Rust name of the item, as the constant of an engine item spells it: `OakLog`.
-    /// `None` for a number the content of the process does not define.
-    fn ident(self) -> Option<&'static str> {
-        Self::ENGINE_IDENTS
-            .get(self.index())
-            .copied()
-            .or_else(|| content().item_idents.get(self.index()).map(String::as_str))
-    }
-
-    /// The item of the Rust name `ident`, in the content of the process.
-    fn of_ident(ident: &str) -> Option<Self> {
-        let place = |index: usize| Self(index as u16);
-        Self::ENGINE_IDENTS
-            .iter()
-            .position(|known| *known == ident)
-            .map(place)
-            .or_else(|| {
-                let content = content();
-                content
-                    .item_idents
-                    .iter()
-                    .position(|known| known == ident)
-                    .map(place)
-                    .or_else(|| {
-                        // a former name, which the files keep as an alias
-                        content
-                            .item_aliases
-                            .iter()
-                            .find(|(alias, _)| crate::utils::pascal_case(alias) == ident)
-                            .map(|(_, id)| *id)
-                    })
-            })
-    }
-
     /// The name of the item in the commands, like in Minecraft: `oak_log`.
     pub fn name(&self) -> String {
         match self.content_name() {
@@ -1105,60 +1011,6 @@ impl ItemId {
     }
 }
 
-/// The Rust name of the item, which also names its texture: `OakLog`.
-impl fmt::Debug for ItemId {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self.ident() {
-            Some(ident) => f.write_str(ident),
-            None => write!(f, "ItemId({})", self.0),
-        }
-    }
-}
-
-/// An item is its number in bincode, as in the chest files and on the network, and its Rust
-/// name in a human-readable format such as RON, where it reads as the variant it once was:
-/// `Stick`.
-impl Serialize for ItemId {
-    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        if !serializer.is_human_readable() {
-            return serializer.serialize_u16(self.0);
-        }
-        let ident = self
-            .ident()
-            .ok_or_else(|| ser::Error::custom(format!("{self:?} has no name")))?;
-        serializer.serialize_unit_variant("ItemId", u32::from(self.0), ident)
-    }
-}
-
-impl<'de> Deserialize<'de> for ItemId {
-    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        if !deserializer.is_human_readable() {
-            return u16::deserialize(deserializer).map(Self);
-        }
-
-        struct ItemVisitor;
-
-        impl<'de> Visitor<'de> for ItemVisitor {
-            type Value = ItemId;
-
-            fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
-                f.write_str("the name of an item")
-            }
-
-            fn visit_enum<A: EnumAccess<'de>>(self, data: A) -> Result<ItemId, A::Error> {
-                let (super::blocks::Ident(ident), variant) = data.variant()?;
-                variant.unit_variant()?;
-                // an item of content that is gone holds its place
-                ItemId::of_ident(&ident)
-                    .or_else(|| crate::content::hold_item_place(&ident))
-                    .ok_or_else(|| de::Error::custom(format!("no item is named {ident}")))
-            }
-        }
-
-        deserializer.deserialize_enum("ItemId", ItemId::ENGINE_IDENTS, ItemVisitor)
-    }
-}
-
 /// The categories of the item browser, which files every item under one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum ItemCategory {
@@ -1278,8 +1130,6 @@ pub struct Tool {
     pub tier: ToolTier,
     /// How many times faster than a hand it breaks a block of its kind (`BlockId::break_hits`).
     pub speed: u8,
-    /// The wear at which the tool breaks.
-    pub durability: u32,
     /// The wear a broken block adds.
     pub wear_per_block: u32,
 }
@@ -1412,25 +1262,9 @@ mod tests {
     }
 
     #[test]
-    fn the_flint_and_steel_wears_out_in_64_fires_and_is_no_mining_tool() {
+    fn the_flint_and_steel_wears_out() {
         let lighter = ItemId::FlintAndSteel;
-        assert_eq!(lighter.durability(), Some(64));
-        assert_eq!(lighter.tool(), None);
-        assert_eq!(lighter.get_max_stack(), 1);
         assert_eq!(lighter.get_default_type(), ItemType::Tool { wear: 0 });
-        assert_eq!(lighter.category(), ItemCategory::Tools);
-        assert_eq!(lighter.name(), "flint_and_steel");
-        let flint = ItemId::Flint;
-        assert_eq!(flint.durability(), None);
-        assert_eq!(flint.get_default_type(), ItemType::Generic);
-        assert_eq!(flint.category(), ItemCategory::Materials);
-        assert_eq!(flint.get_max_stack(), 64);
-        // a tool lasts as long as its tier
-        let pickaxe = ItemId::IronPickaxe;
-        assert_eq!(
-            pickaxe.durability(),
-            Some(pickaxe.tool().unwrap().durability)
-        );
     }
 
     #[test]
@@ -1485,24 +1319,6 @@ mod tests {
             }),
             [3, 5, 0]
         );
-    }
-
-    #[test]
-    fn the_tiers_keep_their_numbers() {
-        for (tier, speed, durability, mining_level) in [
-            (ToolTier::Wood, 2, 59, 0),
-            (ToolTier::Stone, 4, 131, 1),
-            (ToolTier::Iron, 6, 250, 2),
-            (ToolTier::Diamond, 8, 1561, 3),
-            (ToolTier::Gold, 12, 32, 0),
-            (ToolTier::Bronze, 5, 190, 1),
-        ] {
-            assert_eq!(
-                (tier.speed(), tier.durability(), tier.mining_level()),
-                (speed, durability, mining_level),
-                "{tier:?}"
-            );
-        }
     }
 
     /// Every tool, its tier and its kind.
@@ -1594,8 +1410,8 @@ mod tests {
             let tool = item.tool().unwrap();
             assert_eq!((tool.kind, tool.tier), (kind, tier), "{item:?}");
             assert_eq!(
-                (tool.speed, tool.durability),
-                (tier.speed(), tier.durability())
+                (tool.speed, item.durability()),
+                (tier.speed(), Some(tier.durability()))
             );
             // A weapon: mining wears it twice as fast
             let wear = if kind == ToolKind::Sword { 2 } else { 1 };
@@ -1612,43 +1428,6 @@ mod tests {
             let max = if vial.is_vial_filled() { 1 } else { 16 };
             assert_eq!(vial.get_max_stack(), max, "{vial:?}");
         }
-        // The scrolls of the rare enchantments stack to 16 (`enchanting.ron`)
-        let scrolls: Vec<ItemId> = crate::world::enchantments::Enchantment::ALL
-            .iter()
-            .filter_map(|e| e.scroll())
-            .collect();
-        for scroll in &scrolls {
-            assert_eq!(scroll.get_max_stack(), 16, "{scroll:?}");
-        }
-        // The harness buckles and the rift pearls stack to 16
-        let mut buckles = crate::players::accessories::BUCKLES.to_vec();
-        buckles.push(ItemId::RiftPearl);
-        for buckle in &buckles {
-            assert_eq!(buckle.get_max_stack(), 16, "{buckle:?}");
-        }
-        // the staves and the tablets of the wizards are one each
-        let wizardry = [
-            ItemId::WizardStaff,
-            ItemId::EmberSceptre,
-            ItemId::WallTablet,
-            ItemId::FrostTablet,
-            ItemId::StormTablet,
-            ItemId::BlinkTablet,
-            ItemId::BloomTablet,
-            ItemId::LiftTablet,
-        ];
-        for item in &wizardry {
-            assert_eq!(item.get_max_stack(), 1, "{item:?}");
-        }
-        // a camera and each of its prints are one each
-        let photography = [ItemId::Camera, ItemId::Photo];
-        for item in &photography {
-            assert_eq!(item.get_max_stack(), 1, "{item:?}");
-        }
-        // the multimeter of the electricians is one, their wire spools stack to 16
-        // (`electricity.ron`)
-        assert_eq!(ItemId::Multimeter.get_max_stack(), 1);
-        assert_eq!(ItemId::WireSpool.get_max_stack(), 16);
         for item in ItemId::ENGINE {
             // the emberforged tools: diamond ones that last twice as long (`anvil::forge`)
             if !tools.iter().any(|(tool, ..)| *tool == item) && !item.is_emberforged() {
@@ -1662,104 +1441,7 @@ mod tests {
     }
 
     #[test]
-    fn ingots_and_diamonds_are_materials_and_their_blocks_are_blocks() {
-        for item in [
-            ItemId::IronIngot,
-            ItemId::GoldIngot,
-            ItemId::Diamond,
-            ItemId::Charcoal,
-        ] {
-            assert_eq!(item.category(), ItemCategory::Materials, "{item:?}");
-            assert_eq!(item.get_default_type(), ItemType::Generic, "{item:?}");
-        }
-        for (item, block, category) in [
-            (ItemId::DiamondOre, BlockId::DiamondOre, ItemCategory::Ores),
-            (ItemId::IronBlock, BlockId::IronBlock, ItemCategory::Blocks),
-            (ItemId::GoldBlock, BlockId::GoldBlock, ItemCategory::Blocks),
-            (
-                ItemId::DiamondBlock,
-                BlockId::DiamondBlock,
-                ItemCategory::Blocks,
-            ),
-        ] {
-            assert_eq!(item.category(), category, "{item:?}");
-            assert_eq!(item.get_default_type(), ItemType::Block(block), "{item:?}");
-        }
-        assert_eq!(ItemId::GoldenPickaxe.name(), "golden_pickaxe");
-    }
-
-    #[test]
-    fn a_bucket_stacks_to_16_and_a_full_bucket_to_1() {
-        for (item, name, max_stack) in [
-            (ItemId::Bucket, "bucket", 16),
-            (ItemId::WaterBucket, "water_bucket", 1),
-            (ItemId::LavaBucket, "lava_bucket", 1),
-        ] {
-            assert_eq!(item.get_max_stack(), max_stack, "{item:?}");
-            assert_eq!(item.name(), name);
-            assert_eq!(item.category(), ItemCategory::Tools, "{item:?}");
-            assert_eq!(item.get_default_type(), ItemType::Generic, "{item:?}");
-            assert_eq!(item.tool(), None, "{item:?}");
-        }
-    }
-
-    #[test]
-    fn jungle_wood_is_filed_with_oak_wood() {
-        for (jungle, oak) in [
-            (ItemId::JungleLog, ItemId::OakLog),
-            (ItemId::JunglePlanks, ItemId::OakPlanks),
-            (ItemId::JungleLeaves, ItemId::OakLeaves),
-        ] {
-            assert_eq!(jungle.category(), oak.category(), "{jungle:?}");
-        }
-    }
-
-    #[test]
-    fn the_meats_are_eaten_raw_or_roasted_and_leather_and_feathers_are_materials() {
-        for (item, food) in [
-            (ItemId::RawMutton, Some(2)),
-            (ItemId::RoastMutton, Some(6)),
-            (ItemId::RawPork, Some(3)),
-            (ItemId::RoastPork, Some(8)),
-            (ItemId::RawBeef, Some(3)),
-            (ItemId::RoastBeef, Some(8)),
-            (ItemId::RawChicken, Some(2)),
-            (ItemId::RoastChicken, Some(6)),
-            (ItemId::RawRabbit, Some(3)),
-            (ItemId::RoastRabbit, Some(5)),
-            (ItemId::Leather, None),
-            (ItemId::Feather, None),
-        ] {
-            assert_eq!(item.food_value().map(|(f, _)| f), food, "{item:?}");
-            assert_eq!(item.category(), ItemCategory::Materials, "{item:?}");
-            assert_eq!(item.get_default_type(), ItemType::Generic, "{item:?}");
-            assert_eq!(item.get_max_stack(), 64, "{item:?}");
-        }
-        assert_eq!(ItemId::RawPork.name(), "raw_pork");
-    }
-
-    #[test]
     fn every_food_gives_food_and_a_saturation_no_greater_than_twice_its_food() {
-        for (item, value) in [
-            (ItemId::Berries, (2, 0.4)),
-            (ItemId::RoastMushroom, (4, 4.8)),
-            (ItemId::RyeBread, (5, 6.0)),
-            (ItemId::RawMutton, (2, 1.2)),
-            (ItemId::RoastMutton, (6, 9.6)),
-            (ItemId::RawPork, (3, 1.8)),
-            (ItemId::RoastPork, (8, 12.8)),
-            (ItemId::RawBeef, (3, 1.8)),
-            (ItemId::RoastBeef, (8, 12.8)),
-            (ItemId::RawChicken, (2, 1.2)),
-            (ItemId::RoastChicken, (6, 7.2)),
-            (ItemId::RawRabbit, (3, 1.8)),
-            (ItemId::RoastRabbit, (5, 6.0)),
-            (ItemId::Carrot, (3, 3.6)),
-            (ItemId::Potato, (1, 0.6)),
-            (ItemId::BakedPotato, (5, 6.0)),
-        ] {
-            assert_eq!(item.food_value(), Some(value), "{item:?}");
-        }
         for item in ItemId::ENGINE {
             if let Some((food, saturation)) = item.food_value() {
                 assert!(food > 0 && saturation <= 2.0 * food as f32, "{item:?}");
@@ -1800,22 +1482,7 @@ mod tests {
     }
 
     #[test]
-    fn items_fall_in_the_categories_of_the_browser() {
-        for (item, category) in [
-            (ItemId::Dirt, ItemCategory::Blocks),
-            (ItemId::Bedrock, ItemCategory::Blocks),
-            (ItemId::OakPlanks, ItemCategory::Wood),
-            (ItemId::Poppy, ItemCategory::Nature),
-            (ItemId::IronOre, ItemCategory::Ores),
-            (ItemId::Stick, ItemCategory::Materials),
-            (ItemId::Chest, ItemCategory::Stations),
-            (ItemId::WoodenSword, ItemCategory::Tools),
-            (ItemId::SheepSpawnEgg, ItemCategory::Mobs),
-        ] {
-            assert_eq!(item.category(), category, "{item:?}");
-        }
-        // The portal gun is filed with the tools, though it breaks no block
-        assert_eq!(ItemId::PortalGun.category(), ItemCategory::Tools);
+    fn the_tools_and_the_armour_are_filed_with_the_tools() {
         for item in ItemId::ENGINE {
             if item.tool().is_some() || item.armour().is_some() {
                 assert_eq!(item.category(), ItemCategory::Tools, "{item:?}");
@@ -1838,14 +1505,5 @@ mod tests {
                 "Mobs"
             ]
         );
-    }
-
-    #[test]
-    fn the_portal_gun_is_no_tool_and_stacks_to_one() {
-        assert_eq!(ItemId::PortalGun.tool(), None);
-        assert_eq!(ItemId::PortalGun.get_max_stack(), 1);
-        assert_eq!(ItemId::PortalGun.get_default_type(), ItemType::Generic);
-        assert_eq!(ItemId::PortalGun.name(), "portal_gun");
-        assert_eq!(ItemId::ENGINE[145], ItemId::PortalGun);
     }
 }

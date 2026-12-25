@@ -6,13 +6,13 @@
         // health back (`mob::combat`)
         "thornblade": (
             stack: 1, attack_damage: 7, category: Tools,
-            tool: (kind: Sword, tier: Diamond, speed: 8, durability: 900, wear_per_block: 2),
+            tool: (kind: Sword, tier: Diamond, speed: 8, wear_per_block: 2),
             durability: 900, default_type: Tool(wear: 0),
         ),
         // The Hollow King's: a pickaxe that digs faster than diamond, and long
         "gravedigger_mattock": (
             stack: 1, attack_damage: 6, category: Tools,
-            tool: (kind: Pickaxe, tier: Diamond, speed: 12, durability: 2400, wear_per_block: 1),
+            tool: (kind: Pickaxe, tier: Diamond, speed: 12, wear_per_block: 1),
             durability: 2400, default_type: Tool(wear: 0),
         ),
         // The Obsidian Sentinel's: carried anywhere in the inventory, fire, lava and magma do
@@ -21,7 +21,7 @@
         // The Dunecaller's: an axe of the sun, the hardest blow of the axes
         "sunreaver": (
             stack: 1, attack_damage: 10, category: Tools,
-            tool: (kind: Axe, tier: Diamond, speed: 10, durability: 2000, wear_per_block: 1),
+            tool: (kind: Axe, tier: Diamond, speed: 10, wear_per_block: 1),
             durability: 2000, default_type: Tool(wear: 0),
         ),
         // The Iron Castellan's: carried, the blows strike harder (strength I)

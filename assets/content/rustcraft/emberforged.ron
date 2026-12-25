@@ -10,11 +10,11 @@
 (
     items: {
         "mother_ember": (category: Materials),
-        "emberforged_pickaxe": (stack: 1, attack_damage: 5, tool: (kind: Pickaxe, tier: Diamond, speed: 8, durability: 3122, wear_per_block: 1), durability: 3122, category: Tools, default_type: Tool(wear: 0)),
-        "emberforged_axe": (stack: 1, attack_damage: 9, tool: (kind: Axe, tier: Diamond, speed: 8, durability: 3122, wear_per_block: 1), durability: 3122, category: Tools, default_type: Tool(wear: 0)),
-        "emberforged_shovel": (stack: 1, attack_damage: 5, tool: (kind: Shovel, tier: Diamond, speed: 8, durability: 3122, wear_per_block: 1), durability: 3122, category: Tools, default_type: Tool(wear: 0)),
-        "emberforged_hoe": (stack: 1, attack_damage: 5, tool: (kind: Hoe, tier: Diamond, speed: 8, durability: 3122, wear_per_block: 1), durability: 3122, category: Tools, default_type: Tool(wear: 0)),
-        "emberforged_sword": (stack: 1, attack_damage: 7, tool: (kind: Sword, tier: Diamond, speed: 8, durability: 3122, wear_per_block: 2), durability: 3122, category: Tools, default_type: Tool(wear: 0)),
+        "emberforged_pickaxe": (stack: 1, attack_damage: 5, tool: (kind: Pickaxe, tier: Diamond, speed: 8, wear_per_block: 1), durability: 3122, category: Tools, default_type: Tool(wear: 0)),
+        "emberforged_axe": (stack: 1, attack_damage: 9, tool: (kind: Axe, tier: Diamond, speed: 8, wear_per_block: 1), durability: 3122, category: Tools, default_type: Tool(wear: 0)),
+        "emberforged_shovel": (stack: 1, attack_damage: 5, tool: (kind: Shovel, tier: Diamond, speed: 8, wear_per_block: 1), durability: 3122, category: Tools, default_type: Tool(wear: 0)),
+        "emberforged_hoe": (stack: 1, attack_damage: 5, tool: (kind: Hoe, tier: Diamond, speed: 8, wear_per_block: 1), durability: 3122, category: Tools, default_type: Tool(wear: 0)),
+        "emberforged_sword": (stack: 1, attack_damage: 7, tool: (kind: Sword, tier: Diamond, speed: 8, wear_per_block: 2), durability: 3122, category: Tools, default_type: Tool(wear: 0)),
         "emberforged_helmet": (stack: 1, durability: 704, category: Tools, default_type: Tool(wear: 0)),
         "emberforged_chestplate": (stack: 1, durability: 1024, category: Tools, default_type: Tool(wear: 0)),
         "emberforged_leggings": (stack: 1, durability: 960, category: Tools, default_type: Tool(wear: 0)),

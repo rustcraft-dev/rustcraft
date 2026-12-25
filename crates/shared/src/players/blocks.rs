@@ -3658,7 +3658,7 @@ mod tests {
 
     #[test]
     fn in_creative_breaking_a_block_wears_no_tool() {
-        let durability = ItemId::WoodenPickaxe.tool().unwrap().durability;
+        let durability = ItemId::WoodenPickaxe.durability().unwrap();
         let worn = ItemStack {
             item_type: ItemType::Tool {
                 wear: durability - 1,
@@ -3675,7 +3675,7 @@ mod tests {
 
     #[test]
     fn a_tool_breaking_its_last_block_breaks_too() {
-        let durability = ItemId::WoodenPickaxe.tool().unwrap().durability;
+        let durability = ItemId::WoodenPickaxe.durability().unwrap();
         let worn = ItemStack {
             item_type: ItemType::Tool {
                 wear: durability - 1,

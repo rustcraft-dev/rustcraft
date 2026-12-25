@@ -12,7 +12,7 @@ use serde::{ser, Deserialize, Deserializer, Serialize, Serializer};
 /// A kind of block: its number in the content of the process (`crate::content::Content`), which
 /// the chunks hold and the network carries. The blocks the engine names have a constant each,
 /// spelled as the variants of the enum it once was (`BlockId::Stone`), and numbered at compile
-/// time by `engine_blocks!`; the blocks that only the content files define are numbered after
+/// time by `engine_ids!`; the blocks that only the content files define are numbered after
 /// them as the files are read (`docs/rfcs/content-registry.md`, 1.3 and 3.1).
 ///
 /// The number of a block is the process's own: a world saves its blocks by name
@@ -21,12 +21,17 @@ use serde::{ser, Deserialize, Deserializer, Serialize, Serializer};
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
 pub struct BlockId(u16);
 
-/// Declares the blocks the engine names: a constant of `BlockId` each, numbered in the order
-/// given from 0, and `BlockId::ENGINE`, every one of them in that order.
-macro_rules! engine_blocks {
-    ($($(#[$meta:meta])* $name:ident,)*) => {
+/// Declares what the engine names of a kind of id, `$id`: a constant each, numbered in the order
+/// given from 0, and `$id::ENGINE`, every one of them in that order; with the names, the wire form
+/// and the text form of the id. `$noun` is what it numbers, `$a_noun` with its article, `$idents`
+/// and `$aliases` are its names in the content, and `$hold` holds the place of a name that is gone.
+macro_rules! engine_ids {
+    (
+        $id:ident, $noun:literal, $a_noun:literal, $idents:ident, $aliases:ident, $hold:ident;
+        $($(#[$meta:meta])* $name:ident,)*
+    ) => {
         /// Numbers the constants: the position of each in the list.
-        // (`VehicleEngine` ends with the name of this enum, which only numbers them)
+        // (some names end with the name of this enum, which only numbers them)
         #[allow(dead_code, clippy::enum_variant_names)]
         #[repr(u16)]
         enum Engine {
@@ -34,22 +39,128 @@ macro_rules! engine_blocks {
         }
 
         #[allow(non_upper_case_globals)]
-        impl BlockId {
+        impl $id {
             $(
                 $(#[$meta])*
-                pub const $name: BlockId = BlockId(Engine::$name as u16);
+                pub const $name: $id = $id(Engine::$name as u16);
             )*
 
-            /// The Rust names of the engine blocks, by number.
+            /// The Rust names of those the engine names, by number.
             const ENGINE_IDENTS: &[&str] = &[$(stringify!($name),)*];
 
-            /// Every block the engine names, by number.
-            pub const ENGINE: [BlockId; Self::ENGINE_IDENTS.len()] = [$(BlockId::$name,)*];
+            /// Every one the engine names, by number.
+            pub const ENGINE: [$id; Self::ENGINE_IDENTS.len()] = [$($id::$name,)*];
+        }
+
+        impl $id {
+            /// Its number, where the table of the content holds its properties.
+            #[inline]
+            pub const fn index(self) -> usize {
+                self.0 as usize
+            }
+
+            /// The one numbered `index`, which the content may not define.
+            #[inline]
+            pub const fn from_index(index: u16) -> Self {
+                Self(index)
+            }
+
+            /// Its Rust name, as the constant of one of the engine spells it: `OakLog`. `None`
+            /// for a number the content of the process does not define.
+            fn ident(self) -> Option<&'static str> {
+                Self::ENGINE_IDENTS
+                    .get(self.index())
+                    .copied()
+                    .or_else(|| content().$idents.get(self.index()).map(String::as_str))
+            }
+
+            /// The one of the Rust name `ident`, in the content of the process.
+            fn of_ident(ident: &str) -> Option<Self> {
+                let place = |index: usize| Self(index as u16);
+                Self::ENGINE_IDENTS
+                    .iter()
+                    .position(|known| *known == ident)
+                    .map(place)
+                    .or_else(|| {
+                        let content = content();
+                        content
+                            .$idents
+                            .iter()
+                            .position(|known| known == ident)
+                            .map(place)
+                            .or_else(|| {
+                                // a former name, which the files keep as an alias
+                                content
+                                    .$aliases
+                                    .iter()
+                                    .find(|(alias, _)| crate::utils::pascal_case(alias) == ident)
+                                    .map(|(_, id)| *id)
+                            })
+                    })
+            }
+        }
+
+        /// The Rust name, which also names the textures: `OakLog`.
+        impl fmt::Debug for $id {
+            fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                match self.ident() {
+                    Some(ident) => f.write_str(ident),
+                    None => write!(f, "{}({})", stringify!($id), self.0),
+                }
+            }
+        }
+
+        /// The number in bincode, as in the chunk files and on the network, and the Rust name in
+        /// a human-readable format such as RON, where it reads as the variant it once was:
+        /// `Stone`.
+        impl Serialize for $id {
+            fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+                if !serializer.is_human_readable() {
+                    return serializer.serialize_u16(self.0);
+                }
+                let ident = self
+                    .ident()
+                    .ok_or_else(|| ser::Error::custom(format!("{self:?} has no name")))?;
+                serializer.serialize_unit_variant(stringify!($id), u32::from(self.0), ident)
+            }
+        }
+
+        impl<'de> Deserialize<'de> for $id {
+            fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+                if !deserializer.is_human_readable() {
+                    return u16::deserialize(deserializer).map(Self);
+                }
+
+                struct IdVisitor;
+
+                impl<'de> Visitor<'de> for IdVisitor {
+                    type Value = $id;
+
+                    fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
+                        f.write_str(concat!("the name of ", $a_noun))
+                    }
+
+                    fn visit_enum<A: EnumAccess<'de>>(self, data: A) -> Result<$id, A::Error> {
+                        let (super::blocks::Ident(ident), variant) = data.variant()?;
+                        variant.unit_variant()?;
+                        // one of content that is gone holds its place
+                        $id::of_ident(&ident)
+                            .or_else(|| crate::content::$hold(&ident))
+                            .ok_or_else(|| {
+                                de::Error::custom(format!("no {} is named {ident}", $noun))
+                            })
+                    }
+                }
+
+                deserializer.deserialize_enum(stringify!($id), $id::ENGINE_IDENTS, IdVisitor)
+            }
         }
     };
 }
+pub(super) use engine_ids;
 
-engine_blocks! {
+engine_ids! {
+    BlockId, "block", "a block", block_idents, block_aliases, hold_block_place;
     Dirt,
     Debug,
     Grass,
@@ -113,7 +224,6 @@ engine_blocks! {
     Reed,
     Heather,
     Mushroom,
-    /// The slab of oak, once the only wooden slab.
     OakSlab,
     HewnStoneSlab,
     BrickSlab,
@@ -918,78 +1028,6 @@ engine_blocks! {
     PotBuoy,
 }
 
-impl BlockId {
-    /// The number of the block, where the table of the content holds its properties.
-    #[inline]
-    pub const fn index(self) -> usize {
-        self.0 as usize
-    }
-
-    /// The block numbered `index`, which the content may not define.
-    #[inline]
-    pub const fn from_index(index: u16) -> Self {
-        Self(index)
-    }
-
-    /// The Rust name of the block, as the constant of an engine block spells it: `OakLog`.
-    /// `None` for a number the content of the process does not define.
-    fn ident(self) -> Option<&'static str> {
-        Self::ENGINE_IDENTS
-            .get(self.index())
-            .copied()
-            .or_else(|| content().block_idents.get(self.index()).map(String::as_str))
-    }
-
-    /// The block of the Rust name `ident`, in the content of the process.
-    fn of_ident(ident: &str) -> Option<Self> {
-        let place = |index: usize| Self(index as u16);
-        Self::ENGINE_IDENTS
-            .iter()
-            .position(|known| *known == ident)
-            .map(place)
-            .or_else(|| {
-                let content = content();
-                content
-                    .block_idents
-                    .iter()
-                    .position(|known| known == ident)
-                    .map(place)
-                    .or_else(|| {
-                        // a former name, which the files keep as an alias
-                        content
-                            .block_aliases
-                            .iter()
-                            .find(|(alias, _)| crate::utils::pascal_case(alias) == ident)
-                            .map(|(_, id)| *id)
-                    })
-            })
-    }
-}
-
-/// The Rust name of the block, which also names its textures: `OakLog`.
-impl fmt::Debug for BlockId {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self.ident() {
-            Some(ident) => f.write_str(ident),
-            None => write!(f, "BlockId({})", self.0),
-        }
-    }
-}
-
-/// A block is its number in bincode, as in the chunk files and on the network, and its Rust name
-/// in a human-readable format such as RON, where it reads as the variant it once was: `Stone`.
-impl Serialize for BlockId {
-    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        if !serializer.is_human_readable() {
-            return serializer.serialize_u16(self.0);
-        }
-        let ident = self
-            .ident()
-            .ok_or_else(|| ser::Error::custom(format!("{self:?} has no name")))?;
-        serializer.serialize_unit_variant("BlockId", u32::from(self.0), ident)
-    }
-}
-
 /// The name of a variant, read as an identifier: `Stone`, not `"Stone"`, in RON. What a block
 /// and an item are read as in a human-readable format.
 pub(super) struct Ident(pub(super) String);
@@ -1011,35 +1049,6 @@ impl<'de> Deserialize<'de> for Ident {
         }
 
         deserializer.deserialize_identifier(IdentVisitor)
-    }
-}
-
-impl<'de> Deserialize<'de> for BlockId {
-    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        if !deserializer.is_human_readable() {
-            return u16::deserialize(deserializer).map(Self);
-        }
-
-        struct BlockVisitor;
-
-        impl<'de> Visitor<'de> for BlockVisitor {
-            type Value = BlockId;
-
-            fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
-                f.write_str("the name of a block")
-            }
-
-            fn visit_enum<A: EnumAccess<'de>>(self, data: A) -> Result<BlockId, A::Error> {
-                let (Ident(ident), variant) = data.variant()?;
-                variant.unit_variant()?;
-                // a block of content that is gone holds its place
-                BlockId::of_ident(&ident)
-                    .or_else(|| crate::content::hold_block_place(&ident))
-                    .ok_or_else(|| de::Error::custom(format!("no block is named {ident}")))
-            }
-        }
-
-        deserializer.deserialize_enum("BlockId", BlockId::ENGINE_IDENTS, BlockVisitor)
     }
 }
 
@@ -1649,7 +1658,6 @@ mod tests {
             kind,
             tier,
             speed: tier.speed(),
-            durability: tier.durability(),
             wear_per_block: 1,
         };
         let pickaxe = |tier: ToolTier| (Some(tool(ToolKind::Pickaxe, tier)), tier.speed());

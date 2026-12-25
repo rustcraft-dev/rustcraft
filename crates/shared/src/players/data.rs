@@ -1835,7 +1835,7 @@ mod tests {
 
     #[test]
     fn a_tool_wears_down_then_breaks_at_its_durability() {
-        let durability = ItemId::WoodenAxe.tool().unwrap().durability;
+        let durability = ItemId::WoodenAxe.durability().unwrap();
         let mut inventory = Inventory::new();
         inventory.inner.insert(2, stack(ItemId::WoodenAxe, 1));
         for wear in 1..durability {
@@ -1848,7 +1848,7 @@ mod tests {
 
     #[test]
     fn in_creative_a_tool_never_wears_nor_breaks() {
-        let durability = ItemId::WoodenSword.tool().unwrap().durability;
+        let durability = ItemId::WoodenSword.durability().unwrap();
         let mut player = Player {
             game_mode: GameMode::Creative,
             ..Default::default()
