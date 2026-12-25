@@ -146,8 +146,8 @@ fn configure_gizmos(mut store: ResMut<GizmoConfigStore>) {
 
 /// Where the builders leave from and come back to: the spark, else the eye of the player.
 fn home(
-    spark: &Query<&Transform, With<ClaudeSpark>>,
-    player: &Query<&Transform, With<CurrentPlayerMarker>>,
+    spark: &Query<&Transform, (With<ClaudeSpark>, Without<ClaudeBuilder>)>,
+    player: &Query<&Transform, (With<CurrentPlayerMarker>, Without<ClaudeBuilder>)>,
 ) -> Option<Vec3> {
     spark
         .single()
@@ -162,8 +162,8 @@ pub(super) fn show_builders(
     crew: Res<Crew>,
     looks: Option<Res<BuilderLooks>>,
     builders: Query<(Entity, &ClaudeBuilder)>,
-    spark: Query<&Transform, With<ClaudeSpark>>,
-    player: Query<&Transform, With<CurrentPlayerMarker>>,
+    spark: Query<&Transform, (With<ClaudeSpark>, Without<ClaudeBuilder>)>,
+    player: Query<&Transform, (With<CurrentPlayerMarker>, Without<ClaudeBuilder>)>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut commands: Commands,
 ) {
@@ -255,12 +255,7 @@ pub(super) fn fly_builders(
     mut builders: Query<(&ClaudeBuilder, &mut Transform)>,
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
-    let from = spark
-        .single()
-        .or_else(|_| player.single())
-        .ok()
-        .map(|transform| transform.translation);
-    let Some(from) = from else {
+    let Some(from) = home(&spark, &player) else {
         return;
     };
     let (dt, t) = (time.delta_secs(), time.elapsed_secs());

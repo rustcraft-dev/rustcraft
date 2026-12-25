@@ -202,7 +202,10 @@ fn on_path(name: &std::ffi::OsStr, path: Option<&OsString>) -> Option<PathBuf> {
         if found.is_file() {
             return Some(found);
         }
-        let exe = found.with_extension(std::env::consts::EXE_EXTENSION);
+        // added to the name: `whisper.cpp` has a dot of its own
+        let mut exe = found.into_os_string();
+        exe.push(std::env::consts::EXE_SUFFIX);
+        let exe = PathBuf::from(exe);
         (cfg!(windows) && exe.is_file()).then_some(exe)
     })
 }

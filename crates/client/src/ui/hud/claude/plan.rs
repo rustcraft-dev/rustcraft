@@ -10,7 +10,7 @@ use shared::claude::StepState;
 use web_time::Instant;
 
 use super::threads::{time_text, ClaudeThreads};
-use super::{spawn_cut, text, Words};
+use super::{spawn_step_row, text, Words};
 use crate::i18n::{tr, trf};
 use crate::ui::theme;
 use crate::ui::widgets::progress::{progress_bar_filled, ProgressBar};
@@ -159,46 +159,14 @@ fn spawn_row(
     state: StepState,
     font: &Handle<Font>,
 ) {
-    let row = commands
-        .spawn((
-            Node {
-                align_items: AlignItems::Center,
-                column_gap: px(theme::space_s()),
-                ..default()
-            },
-            ChildOf(rows),
-        ))
-        .id();
     let (fill, edge) = box_colours(state);
-    commands.spawn((
-        Node {
-            width: px(BOX),
-            height: px(BOX),
-            flex_shrink: 0.0,
-            border: UiRect::all(px(2.0)),
-            ..default()
-        },
-        BackgroundColor(fill),
-        BorderColor::all(edge),
-        ChildOf(row),
-    ));
-    let holder = commands
-        .spawn((
-            Node {
-                flex_grow: 1.0,
-                flex_basis: px(0.0),
-                min_width: px(0.0),
-                ..default()
-            },
-            ChildOf(row),
-        ))
-        .id();
     let shade = match state {
         StepState::Done => theme::muted(),
         StepState::Failed => theme::danger(),
         StepState::Todo | StepState::Doing => theme::text(),
     };
-    spawn_cut(commands, holder, words, (font, theme::font_s(), shade));
+    let look = (fill, edge, shade);
+    let row = spawn_step_row(commands, rows, words, look, BOX, Pickable::default(), font);
     let time = commands
         .spawn((
             text("", font.clone(), theme::font_s() * 0.85, theme::muted()),

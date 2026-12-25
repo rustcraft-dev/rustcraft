@@ -246,6 +246,7 @@ fn spawn_wheel(commands: &mut Commands, assets: &Res<AssetServer>) {
         .spawn((
             WandWheel,
             UiDialog,
+            DespawnOnExit(GameState::Game),
             Visibility::Visible,
             Name::new("claude wand wheel"),
             Node {
@@ -341,6 +342,34 @@ fn choose(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The bug caught: the wheel stayed over the menus when the session ended with it open.
+    #[test]
+    fn the_wheel_goes_with_the_game() {
+        let mut app = App::new();
+        app.add_plugins((
+            MinimalPlugins,
+            AssetPlugin::default(),
+            bevy::state::app::StatesPlugin,
+        ))
+        .init_asset::<Font>()
+        .insert_state(GameState::Game)
+        .add_systems(
+            Startup,
+            |mut commands: Commands, assets: Res<AssetServer>| spawn_wheel(&mut commands, &assets),
+        );
+        app.update();
+        let wheels = |app: &mut App| {
+            let mut wheels = app.world_mut().query::<&WandWheel>();
+            wheels.iter(app.world()).count()
+        };
+        assert_eq!(wheels(&mut app), 1);
+        app.world_mut()
+            .resource_mut::<NextState<GameState>>()
+            .set(GameState::Menu);
+        app.update();
+        assert_eq!(wheels(&mut app), 0);
+    }
 
     #[test]
     fn two_clicks_make_the_box_between_them_whatever_their_order() {

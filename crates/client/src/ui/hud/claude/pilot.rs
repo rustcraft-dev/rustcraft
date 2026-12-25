@@ -34,7 +34,7 @@ use shared::players::spells::SpellCast;
 use shared::players::ViewMode;
 
 use super::builders::CLAUDE_ORANGE;
-use super::text;
+use super::spawn_text;
 use crate::camera::frame_look;
 use crate::camera::CameraController;
 use crate::i18n::tr;
@@ -427,26 +427,18 @@ fn spawn_banner(commands: &mut Commands, assets: &AssetServer) {
             ChildOf(banner),
         ))
         .id();
-    commands.spawn((
-        Pickable::IGNORE,
-        text(
-            tr("claude.pilot.title"),
-            font.clone(),
-            theme::font_s(),
-            theme::text(),
-        ),
-        ChildOf(words),
-    ));
-    commands.spawn((
-        Pickable::IGNORE,
-        text(
-            tr("claude.pilot.take_back"),
-            font,
-            theme::font_s() * 0.85,
-            theme::muted(),
-        ),
-        ChildOf(words),
-    ));
+    spawn_text(
+        commands,
+        words,
+        tr("claude.pilot.title"),
+        (&font, theme::font_s(), theme::text()),
+    );
+    spawn_text(
+        commands,
+        words,
+        tr("claude.pilot.take_back"),
+        (&font, theme::font_s() * 0.85, theme::muted()),
+    );
 }
 
 #[cfg(test)]

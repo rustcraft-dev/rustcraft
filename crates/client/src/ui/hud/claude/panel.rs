@@ -58,19 +58,12 @@ const CARD_CHARS: usize = 80;
 /// On the root of the drawer of the threads.
 #[derive(Component)]
 pub struct ClaudePanel {
-    panel: Entity,
+    /// The node that holds what the drawer shows, its field at the foot.
+    pub(super) panel: Entity,
     pub view: View,
     /// Whether it opened on the thread it shows: Escape then closes it.
     direct: bool,
     hints: Entity,
-}
-
-impl ClaudePanel {
-    /// The node that holds what the drawer shows, its field at the foot.
-    #[cfg_attr(not(feature = "voice"), allow(dead_code))]
-    pub(super) fn content(&self) -> Entity {
-        self.panel
-    }
 }
 
 /// The list of the cards, with the threads they show in their order.
@@ -171,7 +164,20 @@ pub(super) fn plugin(app: &mut App) {
             .chain()
             .after(super::receive_news)
             .run_if(in_state(GameState::Game)),
-    );
+    )
+    .add_observer(forget_the_box);
+}
+
+/// The box of "Build here…" goes with the drawer opened for it: closed without a message, the
+/// next one, about anything else, does not carry it.
+fn forget_the_box(
+    closed: On<CloseDrawer>,
+    panels: Query<(), With<ClaudePanel>>,
+    mut threads: ResMut<ClaudeThreads>,
+) {
+    if panels.contains(closed.entity) {
+        threads.selection = None;
+    }
 }
 
 /// The way out of what the drawer shows.
@@ -210,7 +216,6 @@ fn panel_keys(
     origin: Option<Res<SessionOrigin>>,
     typing: Query<(), With<EditableText>>,
     pictures: Query<(), With<PictureView>>,
-    pause: Query<(), With<PauseMenu>>,
     menus: Query<Entity, With<PauseMenu>>,
     parents: Query<&ChildOf>,
     focus: Res<InputFocus>,
@@ -239,7 +244,7 @@ fn panel_keys(
     let in_pause_menu = std::iter::successors(focused, |&entity| {
         parents.get(entity).ok().map(ChildOf::parent)
     })
-    .any(|entity| pause.contains(entity));
+    .any(|entity| menus.contains(entity));
     if in_pause_menu || ui_mode.is_some_and(|mode| *mode == UIMode::Closed) {
         leaving.threads.show = Some(View::List);
         leaving.threads.opener = None;
@@ -807,5 +812,30 @@ fn show_stops(
         if index.0 != wanted {
             index.0 = wanted;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The bug caught: after "Build here…" and Escape, the next message to Claude, whatever it
+    /// said, still carried the box of the wand.
+    #[test]
+    fn a_drawer_closed_without_a_message_forgets_the_box_it_was_opened_for() {
+        let mut app = App::new();
+        app.init_resource::<ClaudeThreads>()
+            .add_observer(forget_the_box);
+        app.world_mut().resource_mut::<ClaudeThreads>().selection =
+            Some(shared::claude::Selection::default());
+        let panel = ClaudePanel {
+            panel: Entity::PLACEHOLDER,
+            view: View::Thread(MAIN_THREAD),
+            direct: true,
+            hints: Entity::PLACEHOLDER,
+        };
+        let entity = app.world_mut().spawn(panel).id();
+        app.world_mut().trigger(CloseDrawer { entity });
+        assert!(app.world().resource::<ClaudeThreads>().selection.is_none());
     }
 }

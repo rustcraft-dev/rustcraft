@@ -218,15 +218,19 @@ pub fn update_text(view: &UpdateView) -> (String, String) {
     (title.to_string(), body.to_string())
 }
 
-/// The time an update has run, `{time} elapsed`: minutes and seconds, and hours past one.
-pub fn elapsed_text(seconds: u64) -> String {
+/// A length of time as `m:ss`, and `h:mm:ss` past an hour.
+pub fn clock(seconds: u64) -> String {
     let (hours, minutes, seconds) = (seconds / 3600, seconds / 60 % 60, seconds % 60);
-    let time = if hours > 0 {
+    if hours > 0 {
         format!("{hours}:{minutes:02}:{seconds:02}")
     } else {
         format!("{minutes}:{seconds:02}")
-    };
-    trf("hub_update.elapsed", &[("time", &time)])
+    }
+}
+
+/// The time an update has run, `{time} elapsed`.
+pub fn elapsed_text(seconds: u64) -> String {
+    trf("hub_update.elapsed", &[("time", &clock(seconds))])
 }
 
 /// The check of the offer, asked as the error card opens.

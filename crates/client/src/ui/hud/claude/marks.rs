@@ -1,4 +1,4 @@
-//! A mark on the minimap for the site of each agent at work (`crew`): a cyan diamond, held at the
+//! A mark on the minimap for the site of each agent at work (`crew`): a diamond, held at the
 //! edge of the map toward a site beyond it. Moved by its `UiTransform`, as the marks of the
 //! players (`minimap::markers`), so that a site that moves on the map lays nothing out again.
 

@@ -16,14 +16,15 @@ use shared::players::hunger::MAX_FOOD;
 use web_time::{Duration, Instant};
 
 use super::builders::CLAUDE_ORANGE;
-use super::{spawn_cut, text};
+use super::{spawn_cut, spawn_step_row, spawn_text, text};
 use crate::i18n::{tr, trf};
 use crate::render_layers::CLAUDE_LAYER;
 use crate::state::GameState;
 use crate::ui::assets::FONT_PATH;
 use crate::ui::hud::corner::TopRightColumn;
+use crate::ui::menus::hub_update::clock;
 use crate::ui::theme;
-use crate::ui::widgets::progress::progress_bar_filled;
+use crate::ui::widgets::progress::{progress_bar_filled, ProgressBar};
 use crate::visibility::shown_if;
 use crate::world::ClientWorldMap;
 
@@ -232,6 +233,7 @@ fn spawn_route(
         text(stage, font.clone(), theme::font_s(), CLAUDE_ORANGE),
         ChildOf(card),
     ));
+    let note = (font, theme::font_s() * 0.85, theme::muted());
     for (index, key) in route.stages.iter().enumerate() {
         let lang_key = format!("claude.route.{key}");
         let numbered = format!("{} {}", index + 1, tr(&lang_key));
@@ -247,31 +249,16 @@ fn spawn_route(
                 |need| Some(trf("claude.quest.detour", &[("need", need)])),
             );
             if let Some(now) = now {
-                commands.spawn((
-                    Pickable::IGNORE,
-                    text(now, font.clone(), theme::font_s() * 0.85, theme::muted()),
-                    ChildOf(card),
-                ));
+                spawn_text(commands, card, now, note);
             }
         }
     }
-    let time = {
-        let seconds = route.seconds;
-        let (hours, minutes, seconds) = (seconds / 3600, seconds / 60 % 60, seconds % 60);
-        match hours {
-            0 => format!("{minutes}:{seconds:02}"),
-            hours => format!("{hours}:{minutes:02}:{seconds:02}"),
-        }
-    };
+    let time = clock(route.seconds);
     let tally = trf(
         "claude.route.tally",
         &[("deaths", &route.deaths), ("time", &time)],
     );
-    commands.spawn((
-        Pickable::IGNORE,
-        text(tally, font.clone(), theme::font_s() * 0.85, theme::muted()),
-        ChildOf(card),
-    ));
+    spawn_text(commands, card, tally, note);
 }
 
 /// The steps of a goal: the last done, the one under way, the next.
@@ -296,11 +283,8 @@ fn spawn_steps(commands: &mut Commands, card: Entity, quest: &Quest, font: &Hand
             "claude.quest.more",
             &[("count", &(quest.steps.len() - NEXT_SHOWN - 1))],
         );
-        commands.spawn((
-            Pickable::IGNORE,
-            text(more, font.clone(), theme::font_s() * 0.85, theme::muted()),
-            ChildOf(card),
-        ));
+        let note = (font, theme::font_s() * 0.85, theme::muted());
+        spawn_text(commands, card, more, note);
     }
 }
 
@@ -333,16 +317,8 @@ fn spawn_gauges(commands: &mut Commands, card: Entity, quest: &Quest, font: &Han
         font,
     );
     let torches = trf("claude.quest.torches", &[("count", &quest.torches)]);
-    commands.spawn((
-        Pickable::IGNORE,
-        text(
-            torches,
-            font.clone(),
-            theme::font_s() * 0.85,
-            theme::muted(),
-        ),
-        ChildOf(card),
-    ));
+    let note = (font, theme::font_s() * 0.85, theme::muted());
+    spawn_text(commands, card, torches, note);
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -359,49 +335,13 @@ fn spawn_step(
     look: StepLook,
     font: &Handle<Font>,
 ) {
-    let row = commands
-        .spawn((
-            QuestStep,
-            Pickable::IGNORE,
-            Node {
-                align_items: AlignItems::Center,
-                column_gap: px(theme::space_s()),
-                ..default()
-            },
-            ChildOf(card),
-        ))
-        .id();
-    let (fill, edge, shade) = match look {
+    let colours = match look {
         StepLook::Done => (theme::ok(), theme::ok(), theme::muted()),
         StepLook::Doing => (CLAUDE_ORANGE.with_alpha(0.4), CLAUDE_ORANGE, theme::text()),
         StepLook::Todo => (Color::NONE, theme::muted(), theme::muted()),
     };
-    commands.spawn((
-        Pickable::IGNORE,
-        Node {
-            width: px(BOX),
-            height: px(BOX),
-            flex_shrink: 0.0,
-            border: UiRect::all(px(2.0)),
-            ..default()
-        },
-        BackgroundColor(fill),
-        BorderColor::all(edge),
-        ChildOf(row),
-    ));
-    let holder = commands
-        .spawn((
-            Pickable::IGNORE,
-            Node {
-                flex_grow: 1.0,
-                flex_basis: px(0.0),
-                min_width: px(0.0),
-                ..default()
-            },
-            ChildOf(row),
-        ))
-        .id();
-    spawn_cut(commands, holder, words, (font, theme::font_s(), shade));
+    let row = spawn_step_row(commands, card, words, colours, BOX, Pickable::IGNORE, font);
+    commands.entity(row).insert(QuestStep);
 }
 
 /// A gauge of the body: its name and a bar filled to `part`; none if `part` is unknown.
@@ -445,11 +385,7 @@ fn spawn_gauge(
     let bar = commands
         .spawn((progress_bar_filled(tr(key), fill), ChildOf(row)))
         .id();
-    commands
-        .entity(bar)
-        .insert(crate::ui::widgets::progress::ProgressBar(
-            part.clamp(0.0, 1.0),
-        ));
+    commands.entity(bar).insert(ProgressBar(part));
     commands.entity(bar).entry::<Node>().and_modify(|mut node| {
         node.height = px(GAUGE);
         node.flex_grow = 1.0;

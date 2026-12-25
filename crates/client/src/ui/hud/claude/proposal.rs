@@ -16,7 +16,7 @@ use bevy_renet::RenetClient;
 use shared::claude::{CellChange, ClaudeOrder, Proposal};
 
 use super::builders::CLAUDE_ORANGE;
-use super::{send_order, spawn_cut, text};
+use super::{send_order, spawn_cut, spawn_text, text};
 use crate::i18n::{tr, trf};
 use crate::input::touch::ActiveInput;
 use crate::render_layers::CLAUDE_LAYER;
@@ -61,15 +61,13 @@ impl ClaudeProposal {
         self.drawn = false;
     }
 
-    /// Points at the variant `index`, if there is one: whether it changed.
-    pub fn point(&mut self, index: usize) -> bool {
+    /// Points at the variant `index`, if there is one.
+    pub fn point(&mut self, index: usize) {
         let count = self.proposal.as_ref().map_or(0, |p| p.variants.len());
         if index < count && index != self.chosen {
             self.chosen = index;
             self.drawn = false;
-            return true;
         }
-        false
     }
 
     /// What the server is told once the player accepts the variant pointed at, or refuses them
@@ -355,16 +353,12 @@ fn draw_proposal(
         }
         return;
     }
-    commands.spawn((
-        Pickable::IGNORE,
-        text(
-            trf("claude.proposal.hint", &[("count", &shown.variants.len())]),
-            font,
-            theme::font_s() * 0.85,
-            theme::muted(),
-        ),
-        ChildOf(card),
-    ));
+    spawn_text(
+        &mut commands,
+        card,
+        trf("claude.proposal.hint", &[("count", &shown.variants.len())]),
+        (&font, theme::font_s() * 0.85, theme::muted()),
+    );
 }
 
 #[cfg(test)]
@@ -389,8 +383,8 @@ mod tests {
             about: String::new(),
             variants: vec![variant("a"), variant("b")],
         }));
-        assert!(proposal.point(1));
-        assert!(!proposal.point(2), "there is no third variant");
+        proposal.point(1);
+        proposal.point(2); // there is no third variant
         let variant_of = |order| match order {
             Some(ClaudeOrder::Choose {
                 proposal: 5,

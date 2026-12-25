@@ -22,6 +22,7 @@ use web_time::Instant;
 use crate::network::session::SessionOrigin;
 use crate::network::{IncomingFeatureMessage, SendGameMessageExtension};
 use crate::state::GameState;
+use crate::ui::theme;
 use crate::ui::widgets::shortened::Shortened;
 
 pub mod ask;
@@ -202,6 +203,71 @@ fn spawn_cut(
             ChildOf(holder),
         ))
         .id()
+}
+
+/// Spawns a text in `parent`, which the pointer ignores.
+fn spawn_text(
+    commands: &mut Commands,
+    parent: Entity,
+    content: impl Into<String>,
+    (font, size, color): (&Handle<Font>, f32, Color),
+) {
+    commands.spawn((
+        Pickable::IGNORE,
+        text(content, font.clone(), size, color),
+        ChildOf(parent),
+    ));
+}
+
+/// Spawns the row of a step in `parent`: a box of `side` in (its fill, its edge), then its words
+/// in the shade that follows, cut to the room left.
+fn spawn_step_row(
+    commands: &mut Commands,
+    parent: Entity,
+    words: &str,
+    (fill, edge, shade): (Color, Color, Color),
+    side: f32,
+    pickable: Pickable,
+    font: &Handle<Font>,
+) -> Entity {
+    let row = commands
+        .spawn((
+            pickable,
+            Node {
+                align_items: AlignItems::Center,
+                column_gap: px(theme::space_s()),
+                ..default()
+            },
+            ChildOf(parent),
+        ))
+        .id();
+    commands.spawn((
+        pickable,
+        Node {
+            width: px(side),
+            height: px(side),
+            flex_shrink: 0.0,
+            border: UiRect::all(px(2.0)),
+            ..default()
+        },
+        BackgroundColor(fill),
+        BorderColor::all(edge),
+        ChildOf(row),
+    ));
+    let holder = commands
+        .spawn((
+            pickable,
+            Node {
+                flex_grow: 1.0,
+                flex_basis: px(0.0),
+                min_width: px(0.0),
+                ..default()
+            },
+            ChildOf(row),
+        ))
+        .id();
+    spawn_cut(commands, holder, words, (font, theme::font_s(), shade));
+    row
 }
 
 /// The texts of the threads that change in place.

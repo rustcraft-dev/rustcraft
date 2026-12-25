@@ -136,6 +136,14 @@ impl Recording {
     }
 }
 
+/// A recording dropped unfinished, as the game is left with the key held, lets go of the
+/// microphone.
+impl Drop for Recording {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::Relaxed);
+    }
+}
+
 /// Records the default microphone into `heard` until `stop`.
 fn record(stop: &AtomicBool, heard: &Arc<Mutex<Heard>>) -> Result<(), String> {
     let device = cpal::default_host()
@@ -400,7 +408,7 @@ fn show_line(
     let (Some(panel), Some(field)) = (panels.iter().next(), fields.iter().next()) else {
         return;
     };
-    let content = panel.content();
+    let content = panel.panel;
     // the row of the field: the ancestor of its input right under the content of the drawer
     let Some(foot) = std::iter::successors(Some(field), |&entity| {
         parents.get(entity).ok().map(ChildOf::parent)
@@ -431,4 +439,22 @@ fn show_line(
         ))
         .id();
     commands.entity(content).insert_children(at, &[line]);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The bug caught: the microphone stayed open until the end of the process when the game was
+    /// left with the talk key held.
+    #[test]
+    fn a_recording_dropped_unfinished_stops_its_thread() {
+        let stop = Arc::new(AtomicBool::new(false));
+        drop(Recording {
+            stop: stop.clone(),
+            heard: Arc::default(),
+            thread: None,
+        });
+        assert!(stop.load(Ordering::Relaxed));
+    }
 }
