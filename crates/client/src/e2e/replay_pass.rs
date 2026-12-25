@@ -592,8 +592,7 @@ impl Duel {
     fn press(&mut self, action: GameAction) {
         let key = self.key_of(action);
         self.steps();
-        self.h.key_down(key);
-        self.h.key_up(key);
+        self.h.press(key);
     }
 
     /// From the camera that places itself, which each replay starts with, to behind the first
@@ -1433,8 +1432,7 @@ fn every_frame_of_a_goal_is_played_again(variant: Variant) {
             };
             for action in actions {
                 let key = h.world().resource::<KeyMap>().map[action][0];
-                h.key_down(key);
-                h.key_up(key);
+                h.press(key);
             }
             continue;
         }

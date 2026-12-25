@@ -13,10 +13,9 @@ use std::collections::HashSet;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use web_time::{Duration, Instant};
 
-use bevy::input::{mouse::MouseButtonInput, ButtonState};
+use bevy::input::ButtonState;
 use bevy::prelude::*;
 use bevy::time::TimeUpdateStrategy;
-use bevy::window::{PrimaryWindow, WindowEvent};
 use shared::messages::{NetworkAction, PlayerStruck};
 use shared::players::bow::FULL_DRAW_MS;
 use shared::players::game_mode::GameMode;
@@ -373,24 +372,9 @@ fn look(h: &mut Harness, yaw: f32, pitch: f32) {
     camera.angle_y = pitch;
 }
 
-/// Presses or releases `button` over the game, for the next frame.
-fn button(h: &mut Harness, button: MouseButton, state: ButtonState) {
-    let w = h.world_mut();
-    let mut windows = w.query_filtered::<Entity, With<PrimaryWindow>>();
-    let input = MouseButtonInput {
-        button,
-        state,
-        window: windows.single(w).unwrap(),
-    };
-    w.write_message(input);
-    w.write_message(WindowEvent::MouseButtonInput(input));
-}
-
 /// Puts the cursor over the game, where a click reaches the world.
 fn cursor_on_the_game(h: &mut Harness) {
-    let center = h.center_of(&L::marker::<Hotbar>());
-    h.move_cursor(center);
-    h.frames(1);
+    h.hover(&L::marker::<Hotbar>());
 }
 
 /// The local player and the camera turned to look down at the ground a block or two ahead,
@@ -599,9 +583,9 @@ fn mining_and_bridging_never_rewind_a_crack_resurrect_a_block_nor_give_one_back(
 
     // A block to mine, placed with the one dirt of more than the stack
     let (_, cell) = aim_at_the_ground(h, 0.0);
-    button(h, MouseButton::Right, ButtonState::Pressed);
+    h.write_button(MouseButton::Right, ButtonState::Pressed);
     h.frames(1);
-    button(h, MouseButton::Right, ButtonState::Released);
+    h.write_button(MouseButton::Right, ButtonState::Released);
     h.wait_until("the dirt placed", SERVER, |w| {
         block(w, cell) == Some(BlockId::Dirt) && count(w, ItemId::Dirt) == 3
     });
@@ -617,7 +601,7 @@ fn mining_and_bridging_never_rewind_a_crack_resurrect_a_block_nor_give_one_back(
             .cracks()
             .progress(cell)
     };
-    button(h, MouseButton::Left, ButtonState::Pressed);
+    h.write_button(MouseButton::Left, ButtonState::Pressed);
     let mut cracks = vec![progress(h.world())];
     while is_block(h.world(), cell) {
         h.frames(1);
@@ -631,7 +615,7 @@ fn mining_and_bridging_never_rewind_a_crack_resurrect_a_block_nor_give_one_back(
         }
         assert!(cracks.len() < 600, "the dirt never broke: {cracks:?}");
     }
-    button(h, MouseButton::Left, ButtonState::Released);
+    h.write_button(MouseButton::Left, ButtonState::Released);
     let grew: HashSet<u8> = cracks.iter().copied().collect();
     assert!(grew.len() >= 3, "the dirt broke at once: {cracks:?}");
     for _ in 0..120 {
@@ -653,7 +637,7 @@ fn mining_and_bridging_never_rewind_a_crack_resurrect_a_block_nor_give_one_back(
         .map(|cell| (cell, block(h.world(), cell)))
         .collect();
     aim_at_the_ground(h, 0.0);
-    button(h, MouseButton::Right, ButtonState::Pressed);
+    h.write_button(MouseButton::Right, ButtonState::Pressed);
     for frame in 0..120usize {
         look(h, (frame / 15) as f32 * std::f32::consts::FRAC_PI_2, 0.9);
         h.frames(1);
@@ -665,7 +649,7 @@ fn mining_and_bridging_never_rewind_a_crack_resurrect_a_block_nor_give_one_back(
             "frame {frame}: {left} dirt left and {placed} placed of {stack}"
         );
     }
-    button(h, MouseButton::Right, ButtonState::Released);
+    h.write_button(MouseButton::Right, ButtonState::Released);
     h.wait_until("the stack placed", SERVER, |w| {
         count(w, ItemId::Dirt) == 0 && new_blocks(w, &before, BlockId::Dirt).len() as u32 == stack
     });
@@ -701,9 +685,9 @@ fn a_refused_placement_is_taken_back(s: &mut Session, phase: u64) {
     set_frame_ms(h, 0.0);
     h.press(KeyCode::Enter);
     set_frame_ms(h, TICK_MS);
-    button(h, MouseButton::Right, ButtonState::Pressed);
+    h.write_button(MouseButton::Right, ButtonState::Pressed);
     h.frames(1);
-    button(h, MouseButton::Right, ButtonState::Released);
+    h.write_button(MouseButton::Right, ButtonState::Released);
     // (the dirt held, the ghost drawn) at each frame
     let mut shown = Vec::new();
     while me(h.world()).unwrap().game_mode != GameMode::Adventure || shown.len() < 60 {
@@ -735,9 +719,9 @@ fn a_refused_placement_is_taken_back(s: &mut Session, phase: u64) {
 
     // Known to the client, the mode places nothing at all
     for _ in 0..3 {
-        button(h, MouseButton::Right, ButtonState::Pressed);
+        h.write_button(MouseButton::Right, ButtonState::Pressed);
         h.frames(1);
-        button(h, MouseButton::Right, ButtonState::Released);
+        h.write_button(MouseButton::Right, ButtonState::Released);
         for _ in 0..20 {
             h.frames(1);
             assert_eq!(block(h.world(), ghost), None, "a refused block was drawn");
@@ -885,7 +869,7 @@ fn the_friend_is_drawn_smoothly_crouching_swinging_and_striking_and_an_arrow_fli
     // its invulnerability over, the shield up
     h.frames(40);
     select(h, ItemId::Shield);
-    button(h, MouseButton::Right, ButtonState::Pressed);
+    h.write_button(MouseButton::Right, ButtonState::Pressed);
     h.wait_until("the shield raised", SERVER, |w| {
         me(w).is_some_and(|me| shared::players::shield::is_raised(&me))
     });
@@ -900,14 +884,14 @@ fn the_friend_is_drawn_smoothly_crouching_swinging_and_striking_and_an_arrow_fli
         matches!(parried.kind, StruckKind::Parried | StruckKind::ShieldDown),
         "{parried:?}"
     );
-    button(h, MouseButton::Right, ButtonState::Released);
+    h.write_button(MouseButton::Right, ButtonState::Released);
     h.frames(5);
 
     // An arrow shot ahead, at the ground, is drawn on its way, a little farther each frame
     select(h, ItemId::Bow);
     look(h, std::f32::consts::PI, 0.3);
     h.frames(5);
-    button(h, MouseButton::Right, ButtonState::Pressed);
+    h.write_button(MouseButton::Right, ButtonState::Pressed);
     h.wait_until("the bow fully drawn", SERVER, |w| {
         me(w).is_some_and(|me| me.bow_draw_ms == FULL_DRAW_MS)
     });
@@ -918,7 +902,7 @@ fn the_friend_is_drawn_smoothly_crouching_swinging_and_striking_and_an_arrow_fli
             .map(|(mob, at)| (mob.action, at.translation))
             .collect()
     };
-    button(h, MouseButton::Right, ButtonState::Released);
+    h.write_button(MouseButton::Right, ButtonState::Released);
     h.wait_until("the arrow in flight", SERVER, |w| !arrows(w).is_empty());
     let mut path = vec![arrows(h.world())[0].1];
     loop {

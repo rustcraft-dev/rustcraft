@@ -118,9 +118,7 @@ fn the_grapple_hooks_an_overhang_draws_its_chain_pulls_and_lets_go() {
 
     // Hanging, seen from the side in third person: the arm up the chain. The camera turns, not
     // the player, which a turned look does not move
-    h.key_down(KeyCode::F5);
-    h.frames(1);
-    h.key_up(KeyCode::F5);
+    h.press(KeyCode::F5);
     let w = h.world_mut();
     let mut cameras = w.query::<&mut CameraController>();
     let mut controller = cameras.single_mut(w).unwrap();

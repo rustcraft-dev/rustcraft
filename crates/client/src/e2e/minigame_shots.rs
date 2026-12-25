@@ -14,10 +14,7 @@
 
 use web_time::{Duration, Instant};
 
-use bevy::input::mouse::MouseButtonInput;
-use bevy::input::ButtonState;
 use bevy::prelude::*;
-use bevy::window::{PrimaryWindow, WindowEvent};
 
 use super::harness::{Harness, Options, SERVER, STARTUP};
 use super::locator::Locator as L;
@@ -96,22 +93,9 @@ fn right_click(h: &mut Harness) {
 
 /// A press of `button`, held `held` frames, then its release.
 fn click(h: &mut Harness, button: MouseButton, held: usize) {
-    let window = h
-        .world_mut()
-        .query_filtered::<Entity, With<PrimaryWindow>>()
-        .single(h.world())
-        .unwrap();
-    for (state, held) in [(ButtonState::Pressed, held), (ButtonState::Released, 1)] {
-        let input = MouseButtonInput {
-            button,
-            state,
-            window,
-        };
-        h.world_mut().write_message(input);
-        h.world_mut()
-            .write_message(WindowEvent::MouseButtonInput(input));
-        h.frames(held);
-    }
+    h.button_down(button);
+    h.frames(held - 1);
+    h.button_up(button);
 }
 
 /// Alone in The Descent: the camp where the cordée waits, the card of the run, the first level

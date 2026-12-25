@@ -6,7 +6,7 @@ use std::io::Cursor;
 
 use accesskit::Role;
 use bevy::prelude::*;
-use bevy::window::{FileDragAndDrop, PrimaryWindow};
+use bevy::window::FileDragAndDrop;
 use shared::players::skin::PlayerSkin;
 use shared::GameFolderPaths;
 
@@ -61,11 +61,8 @@ fn preview_turn(w: &World) -> f32 {
 
 /// Drops the file at `path` on the window.
 fn drop_file(h: &mut Harness, path: std::path::PathBuf) {
+    let window = h.window();
     let w = h.world_mut();
-    let window = w
-        .query_filtered::<Entity, With<PrimaryWindow>>()
-        .single(w)
-        .unwrap();
     w.write_message(FileDragAndDrop::DroppedFile {
         window,
         path_buf: path,

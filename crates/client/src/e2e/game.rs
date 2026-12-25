@@ -5,12 +5,7 @@ use std::fs;
 
 use accesskit::Role;
 
-use bevy::{
-    input::{keyboard::KeyCode, mouse::MouseButtonInput, ButtonState},
-    prelude::*,
-    ui::ComputedStackIndex,
-    window::{PrimaryWindow, WindowEvent},
-};
+use bevy::{input::keyboard::KeyCode, prelude::*, ui::ComputedStackIndex};
 use shared::players::inventory::CHEST_SLOT_START;
 use shared::players::{Inventory, ViewMode};
 use shared::world::{grid_slot, raycast, FaceDirectionExt, ItemId};
@@ -320,24 +315,10 @@ pub(super) fn hold_click(h: &mut Harness, locator: &L, button: MouseButton, fram
 
 /// Holds a click of `button` at `position` of the window for `frames` frames, then lets it go.
 pub(super) fn hold_click_at(h: &mut Harness, position: Vec2, button: MouseButton, frames: usize) {
-    h.move_cursor(position);
-    h.frames(1);
-    let window = h
-        .world_mut()
-        .query_filtered::<Entity, With<PrimaryWindow>>()
-        .single(h.world())
-        .unwrap();
-    for (state, held) in [(ButtonState::Pressed, frames), (ButtonState::Released, 1)] {
-        let input = MouseButtonInput {
-            button,
-            state,
-            window,
-        };
-        h.world_mut().write_message(input);
-        h.world_mut()
-            .write_message(WindowEvent::MouseButtonInput(input));
-        h.frames(held);
-    }
+    h.hover_at(position);
+    h.button_down(button);
+    h.frames(frames - 1);
+    h.button_up(button);
 }
 
 /// Looks down at the ground ahead of the player, once settled on it, and places the block of the
@@ -488,29 +469,10 @@ fn a_broken_block_drops_an_item_that_the_player_picks_up() {
     assert_eq!(aimed_cells(h.world(), camera, player).unwrap().0, target);
 
     // Mine it: the block goes, and nothing reaches the inventory at once
-    let center = h.center_of(&L::marker::<Hotbar>());
-    h.move_cursor(center);
-    h.frames(1);
-    let window = h
-        .world_mut()
-        .query_filtered::<Entity, With<PrimaryWindow>>()
-        .single(h.world())
-        .unwrap();
-    let click = |state| MouseButtonInput {
-        button: MouseButton::Left,
-        state,
-        window,
-    };
-    let pressed = click(ButtonState::Pressed);
-    h.world_mut().write_message(pressed);
-    h.world_mut()
-        .write_message(WindowEvent::MouseButtonInput(pressed));
+    h.mouse_down(&L::marker::<Hotbar>());
     h.wait_until("the mined block to break", SERVER, |w| !is_block(w, target));
-    let released = click(ButtonState::Released);
-    h.world_mut().write_message(released);
-    h.world_mut()
-        .write_message(WindowEvent::MouseButtonInput(released));
     assert_eq!(slot(h.world(), 0), None);
+    h.mouse_up();
 
     // Its item appears where the block was, then the player walks to it and picks it up. One
     // that fell within reach may be picked up in the frame it is shown: a client under load

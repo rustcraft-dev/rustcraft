@@ -21,7 +21,7 @@ use bevy::{
         settings::{InstanceFlags, RenderCreation, WgpuFeatures, WgpuSettings},
         RenderPlugin,
     },
-    window::{ExitCondition, PrimaryWindow, WindowCloseRequested, WindowResolution},
+    window::{ExitCondition, WindowCloseRequested, WindowResolution},
     winit::WinitPlugin,
 };
 use shared::GameFolderPaths;
@@ -636,12 +636,9 @@ impl Harness {
 
     /// Clicks the close button of the window: asks the app to close it, and runs a frame.
     pub fn request_close(&mut self) {
-        let world = self.world_mut();
-        let window = world
-            .query_filtered::<Entity, With<PrimaryWindow>>()
-            .single(world)
-            .unwrap();
-        world.write_message(WindowCloseRequested { window });
+        let window = self.window();
+        self.world_mut()
+            .write_message(WindowCloseRequested { window });
         self.frames(1);
     }
 

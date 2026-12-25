@@ -1,8 +1,7 @@
 //! The bow: drawn in first person and by the model, its arrow in flight, stuck and picked up.
 
-use bevy::input::{mouse::MouseButtonInput, ButtonState};
+use bevy::input::ButtonState;
 use bevy::prelude::*;
-use bevy::window::{PrimaryWindow, WindowEvent};
 use shared::players::{bow::FULL_DRAW_MS, Inventory};
 use shared::world::{ItemId, MobAction, MobKind};
 
@@ -36,23 +35,9 @@ fn quiver(w: &World) -> u32 {
         .sum()
 }
 
-fn right_button(h: &mut Harness, state: ButtonState) {
-    let w = h.world_mut();
-    let mut windows = w.query_filtered::<Entity, With<PrimaryWindow>>();
-    let input = MouseButtonInput {
-        button: MouseButton::Right,
-        state,
-        window: windows.single(w).unwrap(),
-    };
-    w.write_message(input);
-    w.write_message(WindowEvent::MouseButtonInput(input));
-}
-
 fn draw(h: &mut Harness) {
-    let center = h.center_of(&L::marker::<Hotbar>());
-    h.move_cursor(center);
-    h.frames(1);
-    right_button(h, ButtonState::Pressed);
+    h.hover(&L::marker::<Hotbar>());
+    h.write_button(MouseButton::Right, ButtonState::Pressed);
     h.wait_until("the bow fully drawn", SERVER, |w| {
         player(w).bow_draw_ms == FULL_DRAW_MS
     });
@@ -97,7 +82,7 @@ fn a_bow_is_drawn_seen_drawn_and_its_arrow_flies_sticks_and_is_picked_up() {
         "in the hand and on the model"
     );
     h.snapshot("drawn");
-    right_button(&mut h, ButtonState::Released);
+    h.write_button(MouseButton::Right, ButtonState::Released);
     h.wait_until("an arrow in flight", SERVER, |w| {
         arrows(w)
             .iter()
@@ -112,7 +97,7 @@ fn a_bow_is_drawn_seen_drawn_and_its_arrow_flies_sticks_and_is_picked_up() {
     h.press(KeyCode::KeyE);
     h.wait_until("the bow let down", SERVER, |w| player(w).bow_draw_ms == 0);
     h.frames(5);
-    right_button(&mut h, ButtonState::Released);
+    h.write_button(MouseButton::Right, ButtonState::Released);
     h.press(KeyCode::KeyE);
     h.frames(30);
     assert_eq!(quiver(h.world()), 4, "the arrow was shot");
@@ -122,7 +107,7 @@ fn a_bow_is_drawn_seen_drawn_and_its_arrow_flies_sticks_and_is_picked_up() {
     aim(&mut h, 0.45);
     draw(&mut h);
     let before = arrows(h.world()).len();
-    right_button(&mut h, ButtonState::Released);
+    h.write_button(MouseButton::Right, ButtonState::Released);
     h.wait_until("another arrow stuck", SERVER, |w| {
         let arrows = arrows(w);
         arrows.len() > before && arrows.iter().all(|(action, _)| *action == MobAction::Idle)
@@ -135,7 +120,7 @@ fn a_bow_is_drawn_seen_drawn_and_its_arrow_flies_sticks_and_is_picked_up() {
     h.press(KeyCode::F5);
     draw(&mut h);
     h.snapshot("third_person");
-    right_button(&mut h, ButtonState::Released);
+    h.write_button(MouseButton::Right, ButtonState::Released);
 
     // The stuck arrow from its side, the camera freed of the player
     let (_, at) = *arrows(h.world())

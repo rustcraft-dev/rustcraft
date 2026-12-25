@@ -65,9 +65,7 @@ fn the_wings_show_their_flaps_spread_to_glide_and_beat_on_a_flap() {
     h.snapshot("flaps");
     // Folded along the back, seen from behind in third person
     for view in ["folded_back", "folded_front", "first_person"] {
-        h.key_down(KeyCode::F5);
-        h.frames(1);
-        h.key_up(KeyCode::F5);
+        h.press(KeyCode::F5);
         h.frames(10);
         h.snapshot(view);
     }
@@ -88,8 +86,6 @@ fn the_wings_show_their_flaps_spread_to_glide_and_beat_on_a_flap() {
     h.wait_until("a flap spent", SERVER, |w| player(w).footwork.flaps == 1);
     h.frames(2);
     assert_eq!(h.flaps_label(), flaps_label(FLAPS - 1));
-    h.key_down(KeyCode::F5);
-    h.frames(1);
-    h.key_up(KeyCode::F5);
+    h.press(KeyCode::F5);
     picture(&mut h, Vec3::new(0.0, 4.0, 3.0), "spread");
 }

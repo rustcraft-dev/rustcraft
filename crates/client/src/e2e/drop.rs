@@ -7,7 +7,7 @@ use web_time::{Duration, Instant};
 use bevy::{input::keyboard::KeyCode, prelude::*};
 use shared::world::ItemId;
 
-use super::game::{enter_world, floating, slot};
+use super::game::{enter_world, floating, hold_click_at, slot};
 use super::harness::{Harness, SCREEN, SERVER};
 use super::locator::Locator as L;
 use super::seed::GameFolder;
@@ -135,10 +135,7 @@ fn a_stack_clicked_or_dragged_outside_the_panel_is_thrown() {
 
     // Top left, beside neither the panel nor the item browser: a right click throws one
     let outside = Vec2::new(10.0, 10.0);
-    h.move_cursor(outside);
-    h.frames(1);
-    h.button_down(MouseButton::Right);
-    h.button_up(MouseButton::Right);
+    hold_click_at(&mut h, outside, MouseButton::Right, 1);
     h.wait_until("one dirt thrown", SERVER, |w| {
         floating(w) == Some((ItemId::Dirt, 4)) && lying(w).len() == 1
     });

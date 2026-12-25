@@ -54,9 +54,7 @@ fn in_third_person_the_player_is_a_body_that_walks() {
     assert_eq!(w.query::<&PlayerModelRoot>().iter(w).count(), 1);
     assert_eq!(w.query::<&BodyPart>().iter(w).count(), 6);
 
-    h.key_down(KeyCode::F5);
-    h.frames(1);
-    h.key_up(KeyCode::F5);
+    h.press(KeyCode::F5);
     h.frames(20);
     h.snapshot("standing");
 

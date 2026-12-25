@@ -5,7 +5,7 @@
 use std::f32::consts::PI;
 use web_time::{Duration, Instant};
 
-use bevy::input::{mouse::MouseButtonInput, ButtonState};
+use bevy::input::ButtonState;
 use bevy::{camera::RenderTarget, prelude::*, time::TimeUpdateStrategy};
 use image::RgbImage;
 use shared::world::{
@@ -1416,8 +1416,7 @@ fn walking_through_a_portal_is_seamless() {
     let mut after = 0;
     h.key_down(KeyCode::ShiftLeft);
     while after < 3 {
-        h.key_down(KeyCode::KeyW);
-        h.key_up(KeyCode::KeyW);
+        h.press(KeyCode::KeyW);
         record(&mut h, &mut trace);
         let crossed = trace.last().unwrap().1 != trace[0].1;
         let at = trace.last().unwrap().0;
@@ -2186,24 +2185,7 @@ fn falling_out_of_a_ceiling_portal_the_eye_is_never_drawn_in_the_ceiling() {
     let feet = local_player(h.world()).unwrap().position - Vec3::Y * 0.9;
     let under = feet.floor().as_ivec3() - IVec3::Y;
     h.aim_at(under.as_vec3() + Vec3::new(0.5, 1.0, 0.5), under);
-    let center = h.center_of(&L::marker::<Hotbar>());
-    h.move_cursor(center);
-    h.frames(1);
-    let click = |h: &mut Harness, state: ButtonState| {
-        let window = h
-            .world_mut()
-            .query_filtered::<Entity, With<bevy::window::PrimaryWindow>>()
-            .single(h.world())
-            .unwrap();
-        let input = MouseButtonInput {
-            button: MouseButton::Left,
-            state,
-            window,
-        };
-        h.world_mut().write_message(input);
-        h.world_mut()
-            .write_message(bevy::window::WindowEvent::MouseButtonInput(input));
-    };
+    h.hover(&L::marker::<Hotbar>());
     let mut drawn_inside = Vec::new();
     let mut body_checked = false;
     // The eye is drawn from the twin while the centre has crossed and the eye not yet: the 5
@@ -2224,8 +2206,8 @@ fn falling_out_of_a_ceiling_portal_the_eye_is_never_drawn_in_the_ceiling() {
         let mut passed = None;
         for frame in 0..240 {
             match (fall, frame) {
-                (0, 0) => click(&mut h, ButtonState::Pressed),
-                (0, 3) => click(&mut h, ButtonState::Released),
+                (0, 0) => h.write_button(MouseButton::Left, ButtonState::Pressed),
+                (0, 3) => h.write_button(MouseButton::Left, ButtonState::Released),
                 _ => {}
             }
             h.frames(1);

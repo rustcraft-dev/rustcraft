@@ -74,9 +74,7 @@ fn worn_armour_shows_in_its_slots_in_its_bar_and_on_the_model() {
     h.press(KeyCode::KeyE);
 
     // In third person the player sees its armour
-    h.key_down(KeyCode::F5);
-    h.frames(1);
-    h.key_up(KeyCode::F5);
+    h.press(KeyCode::F5);
     h.frames(10);
     assert!(boxes(h.world())
         .iter()

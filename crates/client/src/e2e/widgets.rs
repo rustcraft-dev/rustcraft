@@ -377,11 +377,7 @@ fn border_of(h: &mut Harness, entity: Entity) -> [Color; 4] {
 
 /// Writes a press of C and a press of Enter, then runs a single frame.
 fn press_c_and_enter_in_one_frame(h: &mut Harness) {
-    let window = h
-        .world_mut()
-        .query_filtered::<Entity, With<PrimaryWindow>>()
-        .single(h.world())
-        .unwrap();
+    let window = h.window();
     let keys = [
         (KeyCode::KeyC, Key::Character("c".into()), Some("c")),
         (KeyCode::Enter, Key::Enter, None),

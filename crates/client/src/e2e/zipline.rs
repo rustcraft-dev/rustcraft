@@ -1,9 +1,7 @@
 //! A zipline strung by hand: a zipline cable used on a post, then on another one, links them; the
 //! server sends the line to the client, which draws its cable between the two posts.
 
-use bevy::input::{mouse::MouseButtonInput, ButtonState};
 use bevy::prelude::*;
-use bevy::window::{PrimaryWindow, WindowEvent};
 use shared::world::{BlockId, ItemId, Zipline};
 
 use super::game::{enter_world, slot};
@@ -29,18 +27,10 @@ fn cable_pieces(w: &World) -> usize {
 }
 
 fn right_click(h: &mut Harness) {
-    for state in [ButtonState::Pressed, ButtonState::Released] {
-        let w = h.world_mut();
-        let mut windows = w.query_filtered::<Entity, With<PrimaryWindow>>();
-        let input = MouseButtonInput {
-            button: MouseButton::Right,
-            state,
-            window: windows.single(w).unwrap(),
-        };
-        w.write_message(input);
-        w.write_message(WindowEvent::MouseButtonInput(input));
-        h.frames(5);
-    }
+    h.button_down(MouseButton::Right);
+    h.frames(4);
+    h.button_up(MouseButton::Right);
+    h.frames(4);
 }
 
 #[test]

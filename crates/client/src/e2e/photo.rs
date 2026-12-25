@@ -100,9 +100,7 @@ fn a_raised_camera_shoots_a_print_that_comes_back_as_a_photo() {
     h.frames(2);
     assert!(viewfinder(&h).focal > DEFAULT_FOCAL, "the wheel zooms in");
     let film = Film::ALL[2];
-    h.key_down(KeyCode::Digit3);
-    h.frames(1);
-    h.key_up(KeyCode::Digit3);
+    h.press(KeyCode::Digit3);
     h.frames(2);
     assert_eq!(viewfinder(&h).film, film);
     assert_eq!(slot(&mut h), 0, "the hotbar did not move");
@@ -133,9 +131,7 @@ fn a_raised_camera_shoots_a_print_that_comes_back_as_a_photo() {
         KeyCode::Digit8,
         KeyCode::Digit9,
     ][photo_slot as usize];
-    h.key_down(key);
-    h.frames(1);
-    h.key_up(key);
+    h.press(key);
     h.wait_for(
         &super::locator::Locator::marker::<crate::photo::HeldPrint>(),
         SCREEN,

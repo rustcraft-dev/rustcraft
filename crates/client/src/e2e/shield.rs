@@ -71,15 +71,11 @@ fn a_raised_shield_comes_up_before_the_eye_and_before_the_body_then_down_again()
     h.snapshot("shield_first_person");
 
     // The others see it: the model holds it up, seen from ahead and from aside
-    h.key_down(KeyCode::F5);
-    h.frames(1);
-    h.key_up(KeyCode::F5);
+    h.press(KeyCode::F5);
     h.frames(10);
     h.snapshot("shield_third_person_back");
     // from ahead, as who it faces sees it
-    h.key_down(KeyCode::F5);
-    h.frames(1);
-    h.key_up(KeyCode::F5);
+    h.press(KeyCode::F5);
     h.frames(10);
     assert!(raised(h.world()).1 > 0.95, "still up");
     h.snapshot("shield_third_person_front");
@@ -95,9 +91,7 @@ fn a_player_the_server_says_died_bursts_where_it_died_and_the_pieces_go() {
     let mut h = enter_world(GameFolder::new().with_world("Burst"), "Burst");
     h.wait_until("the player on the ground", SERVER, |w| player(w).on_ground);
     h.set_time("day");
-    h.key_down(KeyCode::F5);
-    h.frames(1);
-    h.key_up(KeyCode::F5);
+    h.press(KeyCode::F5);
     look_at_the_player(&mut h, 4.0);
     h.frames(10);
     let me = player(h.world());

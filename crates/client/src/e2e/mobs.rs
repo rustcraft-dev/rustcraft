@@ -3,13 +3,11 @@
 
 use web_time::{Duration, Instant};
 
-use bevy::input::{mouse::MouseButtonInput, ButtonState};
 use bevy::prelude::*;
-use bevy::window::{PrimaryWindow, WindowEvent};
 use shared::players::game_mode::{GameMode, MAX_HEALTH};
 use shared::world::{ItemId, MobAction, MobKind};
 
-use super::game::{aimed_cells, enter_world, slot};
+use super::game::{aimed_cells, enter_world, hold_click, slot};
 use super::harness::{scaled, Harness, SERVER};
 use super::locator::Locator as L;
 use super::seed::GameFolder;
@@ -72,25 +70,7 @@ pub(super) fn look_at_the_ground_ahead(h: &mut Harness) -> Vec3 {
 
 /// Clicks the right button over the hotbar, which the world reads as a use of the held item.
 pub(super) fn right_click(h: &mut Harness) {
-    let center = h.center_of(&L::marker::<Hotbar>());
-    h.move_cursor(center);
-    h.frames(1);
-    let window = h
-        .world_mut()
-        .query_filtered::<Entity, With<PrimaryWindow>>()
-        .single(h.world())
-        .unwrap();
-    for (state, held) in [(ButtonState::Pressed, 3), (ButtonState::Released, 1)] {
-        let input = MouseButtonInput {
-            button: MouseButton::Right,
-            state,
-            window,
-        };
-        h.world_mut().write_message(input);
-        h.world_mut()
-            .write_message(WindowEvent::MouseButtonInput(input));
-        h.frames(held);
-    }
+    hold_click(h, &L::marker::<Hotbar>(), MouseButton::Right, 3);
 }
 
 #[test]

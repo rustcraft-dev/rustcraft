@@ -279,6 +279,12 @@ impl Harness {
 
     /// Presses or releases a mouse button for a frame.
     fn mouse_button(&mut self, button: MouseButton, state: ButtonState) {
+        self.write_button(button, state);
+        self.frames(1);
+    }
+
+    /// Presses or releases a mouse button for the next frame.
+    pub fn write_button(&mut self, button: MouseButton, state: ButtonState) {
         let window = self.window();
         let input = MouseButtonInput {
             button,
@@ -289,7 +295,6 @@ impl Harness {
         // Picking reads the window events only
         self.world_mut()
             .write_message(WindowEvent::MouseButtonInput(input));
-        self.frames(1);
     }
 
     /// Plays with the fingers from now on, as the first touch of a player does: the touch
@@ -408,7 +413,7 @@ impl Harness {
         self.frames(1);
     }
 
-    fn window(&mut self) -> Entity {
+    pub(super) fn window(&mut self) -> Entity {
         self.world_mut()
             .query_filtered::<Entity, With<PrimaryWindow>>()
             .single(self.world())

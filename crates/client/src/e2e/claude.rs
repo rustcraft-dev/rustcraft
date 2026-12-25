@@ -420,9 +420,7 @@ fn the_work_of_claude_shows_in_the_world_until_it_ends_or_is_hidden() {
     h.frames(90);
     h.snapshot("claude_world");
     // from behind the player, its spark over its shoulder
-    h.key_down(KeyCode::F5);
-    h.frames(1);
-    h.key_up(KeyCode::F5);
+    h.press(KeyCode::F5);
     h.frames(20);
     h.snapshot("claude_world_behind");
     let builder = h

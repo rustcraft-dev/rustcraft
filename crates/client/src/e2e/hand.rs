@@ -231,9 +231,7 @@ fn the_player_sees_its_arm_and_the_item_it_holds_and_the_model_holds_it_too() {
         meshes,
         vec![(ItemId::Dirt, Some(RenderLayers::layer(BODY_LAYER)))]
     );
-    h.key_down(KeyCode::F5);
-    h.frames(1);
-    h.key_up(KeyCode::F5);
+    h.press(KeyCode::F5);
     h.frames(10);
     assert_eq!(hand(h.world()).2, Visibility::Hidden);
     let (_, meshes) = holder(h.world(), Grip::ThirdPerson);
@@ -324,9 +322,7 @@ fn an_enchanted_item_glints_in_the_hand_on_the_model_and_on_the_ground() {
 
     // In third person, in the hand of the model
     h.press(KeyCode::Digit1);
-    h.key_down(KeyCode::F5);
-    h.frames(1);
-    h.key_up(KeyCode::F5);
+    h.press(KeyCode::F5);
     h.wait_until("the glint in the hand of the model", SERVER, |w| {
         glints(w).contains(&Some(RenderLayers::layer(0)))
     });
@@ -500,9 +496,7 @@ fn the_left_arm_holds_the_off_hand_item_and_pushes_when_it_places_it() {
     assert!(hand(h.world()).0.using.is_none(), "the right hand pushed");
 
     // In third person, the model holds both, seen from the front, then from its left
-    h.key_down(KeyCode::F5);
-    h.frames(1);
-    h.key_up(KeyCode::F5);
+    h.press(KeyCode::F5);
     h.frames(10);
     assert_eq!(off_hand(h.world()).1, Visibility::Hidden);
     let at = player(h.world()).position;
