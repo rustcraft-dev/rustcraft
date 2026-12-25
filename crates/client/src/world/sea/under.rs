@@ -22,26 +22,19 @@ use bevy::asset::load_embedded_asset;
 use bevy::core_pipeline::schedule::{Core3d, Core3dSystems};
 use bevy::prelude::*;
 use bevy::render::{
-    camera::ExtractedCamera,
     extract_component::{ExtractComponent, ExtractComponentPlugin},
     extract_resource::{ExtractResource, ExtractResourcePlugin},
     globals::GlobalsBuffer,
     render_asset::RenderAssets,
     render_resource::{
-        binding_types::{
-            texture_2d, texture_depth_2d, texture_depth_2d_multisampled, uniform_buffer,
-        },
-        BindGroup, BindGroupEntries, BindGroupLayoutDescriptor, BindGroupLayoutEntries, BlendState,
-        CachedRenderPipelineId, ColorTargetState, ColorWrites, FragmentState, PipelineCache,
-        PrimitiveState, RenderPassDescriptor, RenderPipelineDescriptor, ShaderStages, ShaderType,
-        SpecializedRenderPipeline, SpecializedRenderPipelines, TextureFormat, TextureSampleType,
-        UniformBuffer, VertexState,
+        binding_types::{texture_2d, uniform_buffer},
+        BindGroupEntries, BindGroupLayoutDescriptor, BindGroupLayoutEntries, BlendState,
+        PipelineCache, RenderPipelineDescriptor, ShaderStages, ShaderType,
+        SpecializedRenderPipeline, SpecializedRenderPipelines, TextureSampleType, UniformBuffer,
     },
-    renderer::{RenderContext, RenderDevice, RenderQueue, ViewQuery},
+    renderer::{RenderDevice, RenderQueue},
     texture::GpuImage,
-    view::{
-        ExtractedView, Msaa, ViewDepthStencilTexture, ViewTarget, ViewUniformOffset, ViewUniforms,
-    },
+    view::{Msaa, ViewDepthStencilTexture, ViewUniforms},
     GpuResourceAppExt, Render, RenderApp, RenderSystems,
 };
 use bevy::shader::Shader;
@@ -57,6 +50,9 @@ use crate::world::celestial::{sky_rotation, smoothstep};
 use crate::world::chart::{way, WorldChart};
 use crate::world::overcast::Overcast;
 use crate::world::precipitation::occlusion::OcclusionMap;
+use crate::world::precipitation::render::{
+    depth_entry, draw_pass, pass_pipeline, prepare_pass_pipelines, PassBindGroup, PassKey,
+};
 use crate::world::time::{local_clock, ClientTime, LocalHour};
 use crate::world::under_veil::{sky_tick, UnderVeil};
 use crate::world::weather::ClientWeather;
@@ -162,13 +158,14 @@ pub fn under_the_sea_plugin(app: &mut App) {
         .add_systems(
             Render,
             (
-                prepare_under_sea_pipelines.in_set(RenderSystems::Prepare),
+                prepare_pass_pipelines::<UnderSeaPipeline, UnderSeaView>
+                    .in_set(RenderSystems::Prepare),
                 prepare_under_sea_bind_groups.in_set(RenderSystems::PrepareBindGroups),
             ),
         )
         .add_systems(
             Core3d,
-            draw_under_the_sea
+            draw_pass::<UnderSeaPipeline>
                 .after(temporal_anti_alias)
                 .in_set(Core3dSystems::EarlyPostProcess),
         );
@@ -256,11 +253,6 @@ pub struct UnderSeaPipeline {
 impl FromWorld for UnderSeaPipeline {
     fn from_world(world: &mut World) -> Self {
         let layout = |multisampled: bool| {
-            let depth = if multisampled {
-                texture_depth_2d_multisampled()
-            } else {
-                texture_depth_2d()
-            };
             BindGroupLayoutDescriptor::new(
                 "under_sea_bind_group_layout",
                 &BindGroupLayoutEntries::sequential(
@@ -270,7 +262,7 @@ impl FromWorld for UnderSeaPipeline {
                         uniform_buffer::<bevy::render::globals::GlobalsUniform>(false),
                         uniform_buffer::<UnderSeaParams>(false),
                         texture_2d(TextureSampleType::Float { filterable: false }),
-                        depth,
+                        depth_entry(multisampled),
                     ),
                 ),
             )
@@ -283,76 +275,18 @@ impl FromWorld for UnderSeaPipeline {
     }
 }
 
-/// What makes two pipelines of the pass differ.
-#[derive(Clone, Copy, PartialEq, Eq, Hash)]
-pub struct UnderSeaKey {
-    format: TextureFormat,
-    multisampled: bool,
-}
-
 impl SpecializedRenderPipeline for UnderSeaPipeline {
-    type Key = UnderSeaKey;
+    type Key = PassKey;
 
     fn specialize(&self, key: Self::Key) -> RenderPipelineDescriptor {
-        let (layout, shader_defs) = if key.multisampled {
-            (
-                self.multisampled_layout.clone(),
-                vec!["MULTISAMPLED".into()],
-            )
-        } else {
-            (self.layout.clone(), vec![])
-        };
-        RenderPipelineDescriptor {
-            label: Some("under_sea_pipeline".into()),
-            layout: vec![layout],
-            vertex: VertexState {
-                shader: self.shader.clone(),
-                shader_defs: shader_defs.clone(),
-                entry_point: Some("vertex".into()),
-                constants: Vec::new(),
-                buffers: vec![],
-            },
-            fragment: Some(FragmentState {
-                shader: self.shader.clone(),
-                shader_defs,
-                entry_point: Some("fragment".into()),
-                constants: Vec::new(),
-                targets: vec![Some(ColorTargetState {
-                    format: key.format,
-                    // light added to the frame (an alpha of 0), or veils over it, premultiplied
-                    blend: Some(BlendState::PREMULTIPLIED_ALPHA_BLENDING),
-                    write_mask: ColorWrites::COLOR,
-                })],
-            }),
-            primitive: PrimitiveState {
-                cull_mode: None,
-                ..default()
-            },
-            ..default()
-        }
-    }
-}
-
-#[derive(Component)]
-pub struct UnderSeaPipelineId(CachedRenderPipelineId);
-
-fn prepare_under_sea_pipelines(
-    mut commands: Commands,
-    pipeline_cache: Res<PipelineCache>,
-    mut pipelines: ResMut<SpecializedRenderPipelines<UnderSeaPipeline>>,
-    pipeline: Res<UnderSeaPipeline>,
-    views: Query<(Entity, &ExtractedView, &Msaa), With<UnderSeaView>>,
-) {
-    for (entity, view, msaa) in &views {
-        let id = pipelines.specialize(
-            &pipeline_cache,
-            &pipeline,
-            UnderSeaKey {
-                format: view.target_format,
-                multisampled: msaa.samples() > 1,
-            },
-        );
-        commands.entity(entity).insert(UnderSeaPipelineId(id));
+        pass_pipeline(
+            "under_sea_pipeline",
+            [&self.layout, &self.multisampled_layout],
+            &self.shader,
+            key,
+            // light added to the frame (an alpha of 0), or veils over it, premultiplied
+            BlendState::PREMULTIPLIED_ALPHA_BLENDING,
+        )
     }
 }
 
@@ -360,11 +294,7 @@ fn prepare_under_sea_pipelines(
 #[derive(Resource, Default)]
 pub struct UnderSeaUniforms(UniformBuffer<UnderSeaParams>);
 
-#[derive(Component)]
-pub struct UnderSeaBindGroup {
-    bind_group: BindGroup,
-    vertices: u32,
-}
+pub type UnderSeaBindGroup = PassBindGroup<UnderSeaPipeline>;
 
 /// The vertices the pass draws for `params`: a triangle over the screen for the shafts, then six
 /// for each speck of marine snow and for each bubble a puff may hold (`under.wesl`).
@@ -428,43 +358,10 @@ fn prepare_under_sea_bind_groups(
                 depth.attachment.depth_stencil_views().attachment_view(),
             )),
         );
-        commands.entity(entity).insert(UnderSeaBindGroup {
-            bind_group,
-            vertices: count,
-        });
+        commands
+            .entity(entity)
+            .insert(UnderSeaBindGroup::new("under_sea", bind_group, count));
     }
-}
-
-/// Draws the sea around the eye over the frame, after the TAA.
-fn draw_under_the_sea(
-    view: ViewQuery<(
-        &ExtractedCamera,
-        &ViewTarget,
-        &ViewUniformOffset,
-        &UnderSeaPipelineId,
-        &UnderSeaBindGroup,
-    )>,
-    pipeline_cache: Res<PipelineCache>,
-    mut ctx: RenderContext,
-) {
-    let (camera, target, offset, pipeline, bind_group) = view.into_inner();
-    let Some(pipeline) = pipeline_cache.get_render_pipeline(pipeline.0) else {
-        return;
-    };
-    let mut pass = ctx.begin_tracked_render_pass(RenderPassDescriptor {
-        label: Some("under_sea"),
-        color_attachments: &[Some(target.get_unsampled_color_attachment())],
-        depth_stencil_attachment: None,
-        timestamp_writes: None,
-        occlusion_query_set: None,
-        multiview_mask: None,
-    });
-    pass.set_render_pipeline(pipeline);
-    pass.set_bind_group(0, &bind_group.bind_group, &[offset.offset]);
-    if let Some(viewport) = camera.viewport.as_ref() {
-        pass.set_camera_viewport(viewport);
-    }
-    pass.draw(0..bind_group.vertices, 0..1);
 }
 
 #[cfg(test)]

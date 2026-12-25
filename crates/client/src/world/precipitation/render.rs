@@ -9,6 +9,8 @@
 //! view themselves to hide behind the world (multisampled without the shaders, which draw with
 //! MSAA).
 
+use std::marker::PhantomData;
+
 use bevy::anti_alias::taa::temporal_anti_alias;
 use bevy::asset::load_embedded_asset;
 use bevy::core_pipeline::schedule::{Core3d, Core3dSystems};
@@ -24,11 +26,11 @@ use bevy::render::{
             storage_buffer_read_only, texture_2d, texture_depth_2d, texture_depth_2d_multisampled,
             uniform_buffer,
         },
-        BindGroup, BindGroupEntries, BindGroupLayoutDescriptor, BindGroupLayoutEntries, BlendState,
-        CachedRenderPipelineId, ColorTargetState, ColorWrites, FragmentState, PipelineCache,
-        PrimitiveState, RenderPassDescriptor, RenderPipelineDescriptor, ShaderStages, ShaderType,
-        SpecializedRenderPipeline, SpecializedRenderPipelines, TextureFormat, TextureSampleType,
-        UniformBuffer, VertexState,
+        BindGroup, BindGroupEntries, BindGroupLayoutDescriptor, BindGroupLayoutEntries,
+        BindGroupLayoutEntryBuilder, BlendState, CachedRenderPipelineId, ColorTargetState,
+        ColorWrites, FragmentState, PipelineCache, PrimitiveState, RenderPassDescriptor,
+        RenderPipelineDescriptor, ShaderStages, ShaderType, SpecializedRenderPipeline,
+        SpecializedRenderPipelines, TextureFormat, TextureSampleType, UniformBuffer, VertexState,
     },
     renderer::{RenderContext, RenderDevice, RenderQueue, ViewQuery},
     storage::{GpuShaderBuffer, ShaderBuffer},
@@ -147,7 +149,8 @@ pub fn precipitation_render_plugin(app: &mut App) {
         .add_systems(
             Render,
             (
-                prepare_precipitation_pipelines.in_set(RenderSystems::Prepare),
+                prepare_pass_pipelines::<PrecipitationPipeline, PrecipitationView>
+                    .in_set(RenderSystems::Prepare),
                 prepare_precipitation_bind_groups.in_set(RenderSystems::PrepareBindGroups),
                 forget_views_no_longer_drawn::<PrecipitationBindGroup>
                     .in_set(RenderSystems::PrepareBindGroups),
@@ -155,7 +158,7 @@ pub fn precipitation_render_plugin(app: &mut App) {
         )
         .add_systems(
             Core3d,
-            draw_precipitation
+            draw_pass::<PrecipitationPipeline>
                 .after(temporal_anti_alias)
                 .in_set(Core3dSystems::EarlyPostProcess),
         );
@@ -173,11 +176,6 @@ pub struct PrecipitationPipeline {
 impl FromWorld for PrecipitationPipeline {
     fn from_world(world: &mut World) -> Self {
         let layout = |multisampled: bool| {
-            let depth = if multisampled {
-                texture_depth_2d_multisampled()
-            } else {
-                texture_depth_2d()
-            };
             BindGroupLayoutDescriptor::new(
                 "precipitation_bind_group_layout",
                 &BindGroupLayoutEntries::sequential(
@@ -189,7 +187,7 @@ impl FromWorld for PrecipitationPipeline {
                         uniform_buffer::<PrecipitationParams>(false),
                         texture_2d(TextureSampleType::Float { filterable: false }),
                         texture_2d(TextureSampleType::Float { filterable: true }),
-                        depth,
+                        depth_entry(multisampled),
                         texture_2d(TextureSampleType::Float { filterable: false }),
                     ),
                 ),
@@ -203,76 +201,108 @@ impl FromWorld for PrecipitationPipeline {
     }
 }
 
-/// What makes two pipelines of the pass differ.
-#[derive(Clone, Copy, PartialEq, Eq, Hash)]
-pub struct PrecipitationKey {
-    format: TextureFormat,
-    multisampled: bool,
-}
-
 impl SpecializedRenderPipeline for PrecipitationPipeline {
-    type Key = PrecipitationKey;
+    type Key = PassKey;
 
     fn specialize(&self, key: Self::Key) -> RenderPipelineDescriptor {
-        let (layout, shader_defs) = if key.multisampled {
-            (
-                self.multisampled_layout.clone(),
-                vec!["MULTISAMPLED".into()],
-            )
-        } else {
-            (self.layout.clone(), vec![])
-        };
-        RenderPipelineDescriptor {
-            label: Some("precipitation_pipeline".into()),
-            layout: vec![layout],
-            vertex: VertexState {
-                shader: self.shader.clone(),
-                shader_defs: shader_defs.clone(),
-                entry_point: Some("vertex".into()),
-                constants: Vec::new(),
-                buffers: vec![],
-            },
-            fragment: Some(FragmentState {
-                shader: self.shader.clone(),
-                shader_defs,
-                entry_point: Some("fragment".into()),
-                constants: Vec::new(),
-                targets: vec![Some(ColorTargetState {
-                    format: key.format,
-                    // The drops are faint veils of light: their colour comes premultiplied
-                    blend: Some(BlendState::PREMULTIPLIED_ALPHA_BLENDING),
-                    write_mask: ColorWrites::COLOR,
-                })],
-            }),
-            primitive: PrimitiveState {
-                cull_mode: None,
-                ..default()
-            },
-            ..default()
-        }
+        pass_pipeline(
+            "precipitation_pipeline",
+            [&self.layout, &self.multisampled_layout],
+            &self.shader,
+            key,
+            // The drops are faint veils of light: their colour comes premultiplied
+            BlendState::PREMULTIPLIED_ALPHA_BLENDING,
+        )
     }
 }
 
-#[derive(Component)]
-pub struct PrecipitationPipelineId(CachedRenderPipelineId);
+/// What makes two pipelines of a pass over the frame differ.
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+pub struct PassKey {
+    pub format: TextureFormat,
+    pub multisampled: bool,
+}
 
-fn prepare_precipitation_pipelines(
+/// The depth of a view, drawn with MSAA or not, in the layout of the bind group of a pass.
+pub fn depth_entry(multisampled: bool) -> BindGroupLayoutEntryBuilder {
+    if multisampled {
+        texture_depth_2d_multisampled()
+    } else {
+        texture_depth_2d()
+    }
+}
+
+/// The pipeline `label` of a pass of `shader` over the frame, blended by `blend`: `layouts` are
+/// those of its bind group with the depth of a view drawn without MSAA, and with it.
+pub fn pass_pipeline(
+    label: &'static str,
+    layouts: [&BindGroupLayoutDescriptor; 2],
+    shader: &Handle<Shader>,
+    key: PassKey,
+    blend: BlendState,
+) -> RenderPipelineDescriptor {
+    let shader_defs = if key.multisampled {
+        vec!["MULTISAMPLED".into()]
+    } else {
+        vec![]
+    };
+    RenderPipelineDescriptor {
+        label: Some(label.into()),
+        layout: vec![layouts[usize::from(key.multisampled)].clone()],
+        vertex: VertexState {
+            shader: shader.clone(),
+            shader_defs: shader_defs.clone(),
+            entry_point: Some("vertex".into()),
+            constants: Vec::new(),
+            buffers: vec![],
+        },
+        fragment: Some(FragmentState {
+            shader: shader.clone(),
+            shader_defs,
+            entry_point: Some("fragment".into()),
+            constants: Vec::new(),
+            targets: vec![Some(ColorTargetState {
+                format: key.format,
+                blend: Some(blend),
+                write_mask: ColorWrites::COLOR,
+            })],
+        }),
+        primitive: PrimitiveState {
+            cull_mode: None,
+            ..default()
+        },
+        ..default()
+    }
+}
+
+/// The pipeline of the pass of `P` for a view.
+#[derive(Component)]
+pub struct PassPipelineId<P: Send + Sync + 'static> {
+    pub id: CachedRenderPipelineId,
+    pass: PhantomData<P>,
+}
+
+/// Gives each view marked `V` its pipeline of the pass of `P`.
+pub fn prepare_pass_pipelines<P, V>(
     mut commands: Commands,
     pipeline_cache: Res<PipelineCache>,
-    mut pipelines: ResMut<SpecializedRenderPipelines<PrecipitationPipeline>>,
-    pipeline: Res<PrecipitationPipeline>,
-    views: Query<(Entity, &ExtractedView, &Msaa), With<PrecipitationView>>,
-) {
+    mut pipelines: ResMut<SpecializedRenderPipelines<P>>,
+    pipeline: Res<P>,
+    views: Query<(Entity, &ExtractedView, &Msaa), With<V>>,
+) where
+    P: Resource + SpecializedRenderPipeline<Key = PassKey>,
+    V: Component,
+{
     for (entity, view, msaa) in &views {
-        let id = pipelines.specialize(
-            &pipeline_cache,
-            &pipeline,
-            PrecipitationKey {
-                format: view.target_format,
-                multisampled: msaa.samples() > 1,
-            },
-        );
-        commands.entity(entity).insert(PrecipitationPipelineId(id));
+        let key = PassKey {
+            format: view.target_format,
+            multisampled: msaa.samples() > 1,
+        };
+        let id = pipelines.specialize(&pipeline_cache, &pipeline, key);
+        commands.entity(entity).insert(PassPipelineId::<P> {
+            id,
+            pass: PhantomData,
+        });
     }
 }
 
@@ -280,11 +310,28 @@ fn prepare_precipitation_pipelines(
 #[derive(Resource, Default)]
 pub struct PrecipitationUniforms(UniformBuffer<PrecipitationParams>);
 
+/// What the pass of `P`, called `label`, draws for a view: `vertices` placed by its shader from
+/// their index.
 #[derive(Component)]
-pub struct PrecipitationBindGroup {
+pub struct PassBindGroup<P: Send + Sync + 'static> {
+    label: &'static str,
     bind_group: BindGroup,
     vertices: u32,
+    pass: PhantomData<P>,
 }
+
+impl<P: Send + Sync + 'static> PassBindGroup<P> {
+    pub fn new(label: &'static str, bind_group: BindGroup, vertices: u32) -> Self {
+        Self {
+            label,
+            bind_group,
+            vertices,
+            pass: PhantomData,
+        }
+    }
+}
+
+pub type PrecipitationBindGroup = PassBindGroup<PrecipitationPipeline>;
 
 fn prepare_precipitation_bind_groups(
     mut commands: Commands,
@@ -361,10 +408,11 @@ fn prepare_precipitation_bind_groups(
             None => sources.params.mote_vertices(),
             Some(_) => 0,
         };
-        commands.entity(entity).insert(PrecipitationBindGroup {
+        commands.entity(entity).insert(PrecipitationBindGroup::new(
+            "precipitation",
             bind_group,
-            vertices: sources.params.vertices() + motes,
-        });
+            sources.params.vertices() + motes,
+        ));
     }
 }
 
@@ -391,24 +439,24 @@ pub fn count_views_drawn(views: Query<(), With<PrecipitationBindGroup>>) {
     VIEWS_DRAWN.store(views.iter().count(), std::sync::atomic::Ordering::Relaxed);
 }
 
-/// Draws the rain, the snow and the splashes over the frame, after the TAA.
-pub(crate) fn draw_precipitation(
+/// Draws the pass of `P` over the frame.
+pub(crate) fn draw_pass<P: Send + Sync + 'static>(
     view: ViewQuery<(
         &ExtractedCamera,
         &ViewTarget,
         &ViewUniformOffset,
-        &PrecipitationPipelineId,
-        &PrecipitationBindGroup,
+        &PassPipelineId<P>,
+        &PassBindGroup<P>,
     )>,
     pipeline_cache: Res<PipelineCache>,
     mut ctx: RenderContext,
 ) {
     let (camera, target, offset, pipeline, bind_group) = view.into_inner();
-    let Some(pipeline) = pipeline_cache.get_render_pipeline(pipeline.0) else {
+    let Some(pipeline) = pipeline_cache.get_render_pipeline(pipeline.id) else {
         return;
     };
     let mut pass = ctx.begin_tracked_render_pass(RenderPassDescriptor {
-        label: Some("precipitation"),
+        label: Some(bind_group.label),
         color_attachments: &[Some(target.get_unsampled_color_attachment())],
         depth_stencil_attachment: None,
         timestamp_writes: None,

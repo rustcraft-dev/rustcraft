@@ -15,23 +15,15 @@ use bevy::core_pipeline::schedule::{Core3d, Core3dSystems};
 use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
 use bevy::render::{
-    camera::ExtractedCamera,
     extract_resource::{ExtractResource, ExtractResourcePlugin},
     render_resource::{
-        binding_types::{
-            storage_buffer_read_only, texture_depth_2d, texture_depth_2d_multisampled,
-            uniform_buffer,
-        },
-        BindGroup, BindGroupEntries, BindGroupLayoutDescriptor, BindGroupLayoutEntries, BlendState,
-        CachedRenderPipelineId, ColorTargetState, ColorWrites, FragmentState, PipelineCache,
-        PrimitiveState, RenderPassDescriptor, RenderPipelineDescriptor, ShaderStages, ShaderType,
-        SpecializedRenderPipeline, SpecializedRenderPipelines, StorageBuffer, TextureFormat,
-        UniformBuffer, VertexState,
+        binding_types::{storage_buffer_read_only, uniform_buffer},
+        BindGroupEntries, BindGroupLayoutDescriptor, BindGroupLayoutEntries, BlendState,
+        PipelineCache, RenderPipelineDescriptor, ShaderStages, ShaderType,
+        SpecializedRenderPipeline, SpecializedRenderPipelines, StorageBuffer, UniformBuffer,
     },
-    renderer::{RenderContext, RenderDevice, RenderQueue, ViewQuery},
-    view::{
-        ExtractedView, Msaa, ViewDepthStencilTexture, ViewTarget, ViewUniformOffset, ViewUniforms,
-    },
+    renderer::{RenderDevice, RenderQueue},
+    view::{Msaa, ViewDepthStencilTexture, ViewUniforms},
     GpuResourceAppExt, Render, RenderApp, RenderSystems,
 };
 use bevy::shader::Shader;
@@ -44,11 +36,12 @@ use crate::portal::PortalCamera;
 use crate::shader_assets::embed_shader;
 use crate::state::GameState;
 use crate::world::clouds::veil::{fog_uniforms, sea_colors, sea_light};
-use crate::world::lightning::render::draw_lightning;
+use crate::world::lightning::render::LightningPipeline;
 use crate::world::lightning::Lightning;
 use crate::world::overcast::Overcast;
 use crate::world::precipitation::render::{
-    draw_precipitation, forget_views_no_longer_drawn, PrecipitationView, UnderWaterView,
+    depth_entry, draw_pass, forget_views_no_longer_drawn, pass_pipeline, prepare_pass_pipelines,
+    PassBindGroup, PassKey, PrecipitationPipeline, PrecipitationView, UnderWaterView,
 };
 use crate::world::shaders::ShaderFeatures;
 use crate::world::time::{local_clock, ClientTime, LocalHour};
@@ -365,7 +358,8 @@ pub fn volumes_plugin(app: &mut App) {
         .add_systems(
             Render,
             (
-                prepare_volumes_pipelines.in_set(RenderSystems::Prepare),
+                prepare_pass_pipelines::<VolumesPipeline, PrecipitationView>
+                    .in_set(RenderSystems::Prepare),
                 prepare_volumes_bind_groups.in_set(RenderSystems::PrepareBindGroups),
                 forget_views_no_longer_drawn::<VolumesBindGroup>
                     .in_set(RenderSystems::PrepareBindGroups),
@@ -373,10 +367,10 @@ pub fn volumes_plugin(app: &mut App) {
         )
         .add_systems(
             Core3d,
-            draw_volumes
+            draw_pass::<VolumesPipeline>
                 .after(temporal_anti_alias)
-                .before(draw_precipitation)
-                .before(draw_lightning)
+                .before(draw_pass::<PrecipitationPipeline>)
+                .before(draw_pass::<LightningPipeline>)
                 .in_set(Core3dSystems::EarlyPostProcess),
         );
 }
@@ -486,11 +480,6 @@ pub struct VolumesPipeline {
 impl FromWorld for VolumesPipeline {
     fn from_world(world: &mut World) -> Self {
         let layout = |multisampled: bool| {
-            let depth = if multisampled {
-                texture_depth_2d_multisampled()
-            } else {
-                texture_depth_2d()
-            };
             BindGroupLayoutDescriptor::new(
                 "disaster_volumes_bind_group_layout",
                 &BindGroupLayoutEntries::sequential(
@@ -499,7 +488,7 @@ impl FromWorld for VolumesPipeline {
                         uniform_buffer::<bevy::render::view::ViewUniform>(true),
                         uniform_buffer::<VolumeParams>(false),
                         storage_buffer_read_only::<Volume>(false),
-                        depth,
+                        depth_entry(multisampled),
                     ),
                 ),
             )
@@ -512,75 +501,18 @@ impl FromWorld for VolumesPipeline {
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Hash)]
-pub struct VolumesKey {
-    format: TextureFormat,
-    multisampled: bool,
-}
-
 impl SpecializedRenderPipeline for VolumesPipeline {
-    type Key = VolumesKey;
+    type Key = PassKey;
 
     fn specialize(&self, key: Self::Key) -> RenderPipelineDescriptor {
-        let (layout, shader_defs) = if key.multisampled {
-            (
-                self.multisampled_layout.clone(),
-                vec!["MULTISAMPLED".into()],
-            )
-        } else {
-            (self.layout.clone(), vec![])
-        };
-        RenderPipelineDescriptor {
-            label: Some("disaster_volumes_pipeline".into()),
-            layout: vec![layout],
-            vertex: VertexState {
-                shader: self.shader.clone(),
-                shader_defs: shader_defs.clone(),
-                entry_point: Some("vertex".into()),
-                constants: Vec::new(),
-                buffers: vec![],
-            },
-            fragment: Some(FragmentState {
-                shader: self.shader.clone(),
-                shader_defs,
-                entry_point: Some("fragment".into()),
-                constants: Vec::new(),
-                targets: vec![Some(ColorTargetState {
-                    format: key.format,
-                    // What lies behind shows through as much as the volumes let it
-                    blend: Some(BlendState::PREMULTIPLIED_ALPHA_BLENDING),
-                    write_mask: ColorWrites::COLOR,
-                })],
-            }),
-            primitive: PrimitiveState {
-                cull_mode: None,
-                ..default()
-            },
-            ..default()
-        }
-    }
-}
-
-#[derive(Component)]
-pub struct VolumesPipelineId(CachedRenderPipelineId);
-
-fn prepare_volumes_pipelines(
-    mut commands: Commands,
-    pipeline_cache: Res<PipelineCache>,
-    mut pipelines: ResMut<SpecializedRenderPipelines<VolumesPipeline>>,
-    pipeline: Res<VolumesPipeline>,
-    views: Query<(Entity, &ExtractedView, &Msaa), With<PrecipitationView>>,
-) {
-    for (entity, view, msaa) in &views {
-        let id = pipelines.specialize(
-            &pipeline_cache,
-            &pipeline,
-            VolumesKey {
-                format: view.target_format,
-                multisampled: msaa.samples() > 1,
-            },
-        );
-        commands.entity(entity).insert(VolumesPipelineId(id));
+        pass_pipeline(
+            "disaster_volumes_pipeline",
+            [&self.layout, &self.multisampled_layout],
+            &self.shader,
+            key,
+            // What lies behind shows through as much as the volumes let it
+            BlendState::PREMULTIPLIED_ALPHA_BLENDING,
+        )
     }
 }
 
@@ -591,10 +523,7 @@ pub struct VolumesBuffers {
     volumes: StorageBuffer<Vec<Volume>>,
 }
 
-#[derive(Component)]
-pub struct VolumesBindGroup {
-    bind_group: BindGroup,
-}
+pub type VolumesBindGroup = PassBindGroup<VolumesPipeline>;
 
 #[allow(clippy::too_many_arguments)]
 fn prepare_volumes_bind_groups(
@@ -653,9 +582,10 @@ fn prepare_volumes_bind_groups(
                 depth.attachment.depth_stencil_views().attachment_view(),
             )),
         );
+        // one triangle over the whole screen
         commands
             .entity(entity)
-            .insert(VolumesBindGroup { bind_group });
+            .insert(VolumesBindGroup::new("disaster_volumes", bind_group, 3));
     }
 }
 
@@ -669,46 +599,17 @@ pub static VOLUME_VIEWS_DRAWN: std::sync::atomic::AtomicUsize =
 /// pipeline is made, its shader compiled.
 #[cfg(test)]
 pub fn count_volume_views_drawn(
-    views: Query<&VolumesPipelineId, With<VolumesBindGroup>>,
+    views: Query<
+        &crate::world::precipitation::render::PassPipelineId<VolumesPipeline>,
+        With<VolumesBindGroup>,
+    >,
     pipeline_cache: Res<PipelineCache>,
 ) {
     let drawn = views
         .iter()
-        .filter(|id| pipeline_cache.get_render_pipeline(id.0).is_some())
+        .filter(|id| pipeline_cache.get_render_pipeline(id.id).is_some())
         .count();
     VOLUME_VIEWS_DRAWN.store(drawn, std::sync::atomic::Ordering::Relaxed);
-}
-
-/// Draws the volumes over the frame, after the TAA: one triangle over the whole screen.
-pub(crate) fn draw_volumes(
-    view: ViewQuery<(
-        &ExtractedCamera,
-        &ViewTarget,
-        &ViewUniformOffset,
-        &VolumesPipelineId,
-        &VolumesBindGroup,
-    )>,
-    pipeline_cache: Res<PipelineCache>,
-    mut ctx: RenderContext,
-) {
-    let (camera, target, offset, pipeline, bind_group) = view.into_inner();
-    let Some(pipeline) = pipeline_cache.get_render_pipeline(pipeline.0) else {
-        return;
-    };
-    let mut pass = ctx.begin_tracked_render_pass(RenderPassDescriptor {
-        label: Some("disaster_volumes"),
-        color_attachments: &[Some(target.get_unsampled_color_attachment())],
-        depth_stencil_attachment: None,
-        timestamp_writes: None,
-        occlusion_query_set: None,
-        multiview_mask: None,
-    });
-    pass.set_render_pipeline(pipeline);
-    pass.set_bind_group(0, &bind_group.bind_group, &[offset.offset]);
-    if let Some(viewport) = camera.viewport.as_ref() {
-        pass.set_camera_viewport(viewport);
-    }
-    pass.draw(0..3, 0..1);
 }
 
 #[cfg(test)]

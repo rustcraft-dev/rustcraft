@@ -27,14 +27,11 @@ use bevy::render::{
     globals::GlobalsBuffer,
     render_asset::RenderAssets,
     render_resource::{
-        binding_types::{
-            sampler, texture_2d, texture_3d, texture_depth_2d, texture_depth_2d_multisampled,
-            uniform_buffer,
-        },
+        binding_types::{sampler, texture_2d, texture_3d, uniform_buffer},
         BindGroup, BindGroupEntries, BindGroupLayoutDescriptor, BindGroupLayoutEntries, BlendState,
         CachedRenderPipelineId, ColorTargetState, ColorWrites, CompareFunction, DepthStencilState,
         Extent3d, FragmentState, LoadOp, MultisampleState, Operations, PipelineCache,
-        PrimitiveState, RenderPassColorAttachment, RenderPassDescriptor, RenderPipelineDescriptor,
+        RenderPassColorAttachment, RenderPassDescriptor, RenderPipelineDescriptor,
         SamplerBindingType, ShaderStages, SpecializedRenderPipeline, SpecializedRenderPipelines,
         StoreOp, TextureDescriptor, TextureDimension, TextureFormat, TextureSampleType,
         TextureUsages, TextureView, UniformBuffer, VertexState,
@@ -52,6 +49,7 @@ use bevy::shader::Shader;
 
 use super::veil::{VeilDraw, VeilParams};
 use crate::shader_assets::embed_shader;
+use crate::world::precipitation::render::{depth_entry, pass_pipeline, PassKey};
 
 /// Marks the cameras the seas are drawn for: the camera of the player and the cameras of the
 /// portals, whose depth textures are readable and copied.
@@ -145,11 +143,6 @@ pub struct VeilPipeline {
 impl FromWorld for VeilPipeline {
     fn from_world(world: &mut World) -> Self {
         let layout = |multisampled: bool| {
-            let depth = if multisampled {
-                texture_depth_2d_multisampled()
-            } else {
-                texture_depth_2d()
-            };
             let filtered = TextureSampleType::Float { filterable: true };
             BindGroupLayoutDescriptor::new(
                 "veil_bind_group_layout",
@@ -165,7 +158,7 @@ impl FromWorld for VeilPipeline {
                         sampler(SamplerBindingType::Filtering),
                         texture_2d(filtered),
                         sampler(SamplerBindingType::Filtering),
-                        depth,
+                        depth_entry(multisampled),
                         texture_2d(filtered),
                     ),
                 ),
@@ -190,37 +183,7 @@ impl SpecializedRenderPipeline for VeilPipeline {
     type Key = VeilKey;
 
     fn specialize(&self, key: Self::Key) -> RenderPipelineDescriptor {
-        let (layout, shader_defs) = if key.samples > 1 {
-            (
-                self.multisampled_layout.clone(),
-                vec!["MULTISAMPLED".into()],
-            )
-        } else {
-            (self.layout.clone(), vec![])
-        };
         RenderPipelineDescriptor {
-            label: Some("veil_pipeline".into()),
-            layout: vec![layout],
-            vertex: VertexState {
-                shader: self.shader.clone(),
-                shader_defs: shader_defs.clone(),
-                entry_point: Some("vertex".into()),
-                constants: Vec::new(),
-                buffers: vec![],
-            },
-            fragment: Some(FragmentState {
-                shader: self.shader.clone(),
-                shader_defs,
-                entry_point: Some("fragment".into()),
-                constants: Vec::new(),
-                targets: vec![Some(ColorTargetState {
-                    format: key.format,
-                    // The colour of the clouds comes premultiplied by how much they hide
-                    blend: Some(BlendState::PREMULTIPLIED_ALPHA_BLENDING),
-                    write_mask: ColorWrites::COLOR,
-                })],
-            }),
-            primitive: PrimitiveState::default(),
             // The depth of the sea, where it is in front (`veil.wesl`)
             depth_stencil: Some(DepthStencilState {
                 format: CORE_3D_DEPTH_FORMAT,
@@ -233,7 +196,17 @@ impl SpecializedRenderPipeline for VeilPipeline {
                 count: key.samples,
                 ..default()
             },
-            ..default()
+            ..pass_pipeline(
+                "veil_pipeline",
+                [&self.layout, &self.multisampled_layout],
+                &self.shader,
+                PassKey {
+                    format: key.format,
+                    multisampled: key.samples > 1,
+                },
+                // The colour of the clouds comes premultiplied by how much they hide
+                BlendState::PREMULTIPLIED_ALPHA_BLENDING,
+            )
         }
     }
 }

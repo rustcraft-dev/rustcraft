@@ -12,24 +12,16 @@ use bevy::asset::load_embedded_asset;
 use bevy::core_pipeline::schedule::{Core3d, Core3dSystems};
 use bevy::prelude::*;
 use bevy::render::{
-    camera::ExtractedCamera,
     extract_resource::{ExtractResource, ExtractResourcePlugin},
     render_resource::{
-        binding_types::{
-            storage_buffer_read_only, texture_depth_2d, texture_depth_2d_multisampled,
-            uniform_buffer,
-        },
-        BindGroup, BindGroupEntries, BindGroupLayoutDescriptor, BindGroupLayoutEntries,
-        BlendComponent, BlendFactor, BlendOperation, BlendState, CachedRenderPipelineId,
-        ColorTargetState, ColorWrites, FragmentState, PipelineCache, PrimitiveState,
-        RenderPassDescriptor, RenderPipelineDescriptor, ShaderStages, ShaderType,
-        SpecializedRenderPipeline, SpecializedRenderPipelines, StorageBuffer, TextureFormat,
-        UniformBuffer, VertexState,
+        binding_types::{storage_buffer_read_only, uniform_buffer},
+        BindGroupEntries, BindGroupLayoutDescriptor, BindGroupLayoutEntries, BlendComponent,
+        BlendFactor, BlendOperation, BlendState, PipelineCache, RenderPipelineDescriptor,
+        ShaderStages, ShaderType, SpecializedRenderPipeline, SpecializedRenderPipelines,
+        StorageBuffer, UniformBuffer,
     },
-    renderer::{RenderContext, RenderDevice, RenderQueue, ViewQuery},
-    view::{
-        ExtractedView, Msaa, ViewDepthStencilTexture, ViewTarget, ViewUniformOffset, ViewUniforms,
-    },
+    renderer::{RenderDevice, RenderQueue},
+    view::{Msaa, ViewDepthStencilTexture, ViewUniforms},
     GpuResourceAppExt, Render, RenderApp, RenderSystems,
 };
 use bevy::shader::Shader;
@@ -40,7 +32,8 @@ use super::{shown_reach, Lightning};
 use crate::state::GameState;
 use crate::world::power::arcs::{arc_vertices, Arcs};
 use crate::world::precipitation::render::{
-    forget_views_no_longer_drawn, PrecipitationView, UnderWaterView,
+    depth_entry, draw_pass, forget_views_no_longer_drawn, pass_pipeline, prepare_pass_pipelines,
+    PassBindGroup, PassKey, PrecipitationView, UnderWaterView,
 };
 use crate::world::shaders::ShaderFeatures;
 use crate::world::GraphicsSettings;
@@ -149,7 +142,8 @@ pub fn lightning_render_plugin(app: &mut App) {
         .add_systems(
             Render,
             (
-                prepare_lightning_pipelines.in_set(RenderSystems::Prepare),
+                prepare_pass_pipelines::<LightningPipeline, PrecipitationView>
+                    .in_set(RenderSystems::Prepare),
                 prepare_lightning_bind_groups.in_set(RenderSystems::PrepareBindGroups),
                 forget_views_no_longer_drawn::<LightningBindGroup>
                     .in_set(RenderSystems::PrepareBindGroups),
@@ -157,7 +151,7 @@ pub fn lightning_render_plugin(app: &mut App) {
         )
         .add_systems(
             Core3d,
-            draw_lightning
+            draw_pass::<LightningPipeline>
                 .after(temporal_anti_alias)
                 .in_set(Core3dSystems::EarlyPostProcess),
         );
@@ -208,11 +202,6 @@ pub struct LightningPipeline {
 impl FromWorld for LightningPipeline {
     fn from_world(world: &mut World) -> Self {
         let layout = |multisampled: bool| {
-            let depth = if multisampled {
-                texture_depth_2d_multisampled()
-            } else {
-                texture_depth_2d()
-            };
             BindGroupLayoutDescriptor::new(
                 "lightning_bind_group_layout",
                 &BindGroupLayoutEntries::sequential(
@@ -221,7 +210,7 @@ impl FromWorld for LightningPipeline {
                         uniform_buffer::<bevy::render::view::ViewUniform>(true),
                         uniform_buffer::<LightningParams>(false),
                         storage_buffer_read_only::<BoltVertex>(false),
-                        depth,
+                        depth_entry(multisampled),
                     ),
                 ),
             )
@@ -234,83 +223,26 @@ impl FromWorld for LightningPipeline {
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Hash)]
-pub struct LightningKey {
-    format: TextureFormat,
-    multisampled: bool,
-}
-
 impl SpecializedRenderPipeline for LightningPipeline {
-    type Key = LightningKey;
+    type Key = PassKey;
 
     fn specialize(&self, key: Self::Key) -> RenderPipelineDescriptor {
-        let (layout, shader_defs) = if key.multisampled {
-            (
-                self.multisampled_layout.clone(),
-                vec!["MULTISAMPLED".into()],
-            )
-        } else {
-            (self.layout.clone(), vec![])
-        };
         // Light adds up
         let add = BlendComponent {
             src_factor: BlendFactor::One,
             dst_factor: BlendFactor::One,
             operation: BlendOperation::Add,
         };
-        RenderPipelineDescriptor {
-            label: Some("lightning_pipeline".into()),
-            layout: vec![layout],
-            vertex: VertexState {
-                shader: self.shader.clone(),
-                shader_defs: shader_defs.clone(),
-                entry_point: Some("vertex".into()),
-                constants: Vec::new(),
-                buffers: vec![],
+        pass_pipeline(
+            "lightning_pipeline",
+            [&self.layout, &self.multisampled_layout],
+            &self.shader,
+            key,
+            BlendState {
+                color: add,
+                alpha: add,
             },
-            fragment: Some(FragmentState {
-                shader: self.shader.clone(),
-                shader_defs,
-                entry_point: Some("fragment".into()),
-                constants: Vec::new(),
-                targets: vec![Some(ColorTargetState {
-                    format: key.format,
-                    blend: Some(BlendState {
-                        color: add,
-                        alpha: add,
-                    }),
-                    write_mask: ColorWrites::COLOR,
-                })],
-            }),
-            primitive: PrimitiveState {
-                cull_mode: None,
-                ..default()
-            },
-            ..default()
-        }
-    }
-}
-
-#[derive(Component)]
-pub struct LightningPipelineId(CachedRenderPipelineId);
-
-fn prepare_lightning_pipelines(
-    mut commands: Commands,
-    pipeline_cache: Res<PipelineCache>,
-    mut pipelines: ResMut<SpecializedRenderPipelines<LightningPipeline>>,
-    pipeline: Res<LightningPipeline>,
-    views: Query<(Entity, &ExtractedView, &Msaa), With<PrecipitationView>>,
-) {
-    for (entity, view, msaa) in &views {
-        let id = pipelines.specialize(
-            &pipeline_cache,
-            &pipeline,
-            LightningKey {
-                format: view.target_format,
-                multisampled: msaa.samples() > 1,
-            },
-        );
-        commands.entity(entity).insert(LightningPipelineId(id));
+        )
     }
 }
 
@@ -321,11 +253,7 @@ pub struct LightningBuffers {
     points: StorageBuffer<Vec<BoltVertex>>,
 }
 
-#[derive(Component)]
-pub struct LightningBindGroup {
-    bind_group: BindGroup,
-    vertices: u32,
-}
+pub type LightningBindGroup = PassBindGroup<LightningPipeline>;
 
 fn prepare_lightning_bind_groups(
     mut commands: Commands,
@@ -384,10 +312,11 @@ fn prepare_lightning_bind_groups(
                 depth.attachment.depth_stencil_views().attachment_view(),
             )),
         );
-        commands.entity(entity).insert(LightningBindGroup {
+        commands.entity(entity).insert(LightningBindGroup::new(
+            "lightning",
             bind_group,
-            vertices: vertex_count(points.len()),
-        });
+            vertex_count(points.len()),
+        ));
     }
 }
 
@@ -401,38 +330,6 @@ pub static LIGHTNING_VIEWS_DRAWN: std::sync::atomic::AtomicUsize =
 #[cfg(test)]
 pub fn count_lightning_views_drawn(views: Query<(), With<LightningBindGroup>>) {
     LIGHTNING_VIEWS_DRAWN.store(views.iter().count(), std::sync::atomic::Ordering::Relaxed);
-}
-
-/// Adds the bolts to the frame, after the TAA.
-pub(crate) fn draw_lightning(
-    view: ViewQuery<(
-        &ExtractedCamera,
-        &ViewTarget,
-        &ViewUniformOffset,
-        &LightningPipelineId,
-        &LightningBindGroup,
-    )>,
-    pipeline_cache: Res<PipelineCache>,
-    mut ctx: RenderContext,
-) {
-    let (camera, target, offset, pipeline, bind_group) = view.into_inner();
-    let Some(pipeline) = pipeline_cache.get_render_pipeline(pipeline.0) else {
-        return;
-    };
-    let mut pass = ctx.begin_tracked_render_pass(RenderPassDescriptor {
-        label: Some("lightning"),
-        color_attachments: &[Some(target.get_unsampled_color_attachment())],
-        depth_stencil_attachment: None,
-        timestamp_writes: None,
-        occlusion_query_set: None,
-        multiview_mask: None,
-    });
-    pass.set_render_pipeline(pipeline);
-    pass.set_bind_group(0, &bind_group.bind_group, &[offset.offset]);
-    if let Some(viewport) = camera.viewport.as_ref() {
-        pass.set_camera_viewport(viewport);
-    }
-    pass.draw(0..bind_group.vertices, 0..1);
 }
 
 #[cfg(test)]
