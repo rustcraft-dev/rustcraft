@@ -28,7 +28,7 @@ pub struct TelemetryConsent(pub Consent);
 pub struct NoAccountAsked;
 
 /// What an account said of each consent: none for one its hub does not tell.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 struct Heard {
     performance: Option<AccountSays>,
     claude: Option<AccountSays>,
@@ -124,10 +124,7 @@ fn ask_account(
         let Heard {
             performance,
             claude,
-        } = answer.unwrap_or(Heard {
-            performance: None,
-            claude: None,
-        });
+        } = answer.unwrap_or_default();
         let mut changed = false;
         if let Some(says) = performance.filter(|says| consent.account.as_ref() != Some(says)) {
             info!(

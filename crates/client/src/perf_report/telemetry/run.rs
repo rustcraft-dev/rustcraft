@@ -20,19 +20,16 @@ use rustcraft_protocol::telemetry::Outcome;
 use shared::GameFolderPaths;
 use web_time::Instant;
 
-use super::super::{info, settings_words, ui_words};
+use super::super::{info, refresh_hz, ui_words, Settings};
 use super::session_kind;
-use crate::camera::{CameraController, ViewSettings};
+use crate::camera::CameraController;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 use crate::i18n::tr;
 use crate::network::friends::FriendBridge;
 use crate::network::session::SessionOrigin;
 use crate::state::GameState;
 use crate::ui::hud::UIMode;
-use crate::world::clouds::mesh::CloudStyle;
-use crate::world::rendering::render_distance::ServerRenderDistanceLimit;
 use crate::world::rendering::video_memory::{self, VideoMemory};
-use crate::world::{BiomeBlend, GraphicsSettings, RenderDistance};
 
 /// A line of the log is cut beyond this many characters.
 const MAX_LINE: usize = 4000;
@@ -200,9 +197,7 @@ fn note_machine(
     };
     told.machine = true;
     let (run, adapter, window) = (told.run, adapter.clone(), window.single().ok().cloned());
-    let refresh_hz = (monitor.single().ok())
-        .and_then(|m| m.refresh_rate_millihertz)
-        .map(|mhz| mhz as f32 / 1000.);
+    let refresh_hz = refresh_hz(&monitor);
     std::thread::spawn(move || {
         run.set_machine(info::machine(Some(&adapter), window.as_ref(), refresh_hz));
     });
@@ -214,14 +209,7 @@ fn tell(
     mut told: ResMut<Told>,
     state: Res<State<GameState>>,
     ui: Option<Res<UIMode>>,
-    (graphics, distance, limit, clouds, blend, view): (
-        Res<GraphicsSettings>,
-        Res<RenderDistance>,
-        Option<Res<ServerRenderDistanceLimit>>,
-        Res<CloudStyle>,
-        Res<BiomeBlend>,
-        Res<ViewSettings>,
-    ),
+    settings: Settings,
     (origin, friend): (Option<Res<SessionOrigin>>, Option<Res<FriendBridge>>),
     video_memory: Option<Res<VideoMemory>>,
     window: Query<&Window, With<PrimaryWindow>>,
@@ -238,14 +226,7 @@ fn tell(
     told.second = Instant::now();
     told.frames = 0;
 
-    let mut words = settings_words(
-        &graphics,
-        &distance,
-        limit.as_deref(),
-        *clouds,
-        &blend,
-        &view,
-    );
+    let mut words = settings.words();
     words.push(("state", format!("{:?}", state.get())));
     words.push(("interface", ui.as_deref().map_or("Closed", ui_words).into()));
     words.push(("fps", format!("{fps}")));

@@ -53,12 +53,15 @@ use bevy::render::renderer::RenderAdapterInfo;
 use bevy::render::view::screenshot::{save_to_disk, Screenshot};
 use bevy::window::{PresentMode, PrimaryWindow, WindowResolution};
 use serde_json::json;
+use shared::messages::{ChatMessageRequest, ClientToServerMessage};
 use shared::world::world_position_to_chunk_position;
 
+use crate::network::SendGameMessageExtension;
 use crate::perf_report::timing::{
     copy_for_the_probe, PROBE_GPU_FRAMES, PROBE_RENDER_TIMES, RING_COUNTS,
 };
 use crate::state::GameState;
+use crate::ui::hud::hotbar::HOTBAR_KEYS;
 use crate::ui::menus::solo::SelectedWorld;
 use crate::ui::menus::MenuState;
 use crate::world::rendering::render::{MESHES_SHOWN, MESHES_STARTED};
@@ -153,10 +156,7 @@ pub fn plugin(app: &mut App) {
         menu_frames: 0,
         last_change: None,
         phase: Phase::Menu,
-        measure_secs: std::env::var("RUSTCRAFT_PERF_MEASURE")
-            .ok()
-            .and_then(|s| s.parse().ok())
-            .unwrap_or(20.),
+        measure_secs: env_secs("RUSTCRAFT_PERF_MEASURE").unwrap_or(20.),
         measure_start_meshes: (0, 0),
         in_game_at: None,
         measure_server: Vec::new(),
@@ -293,11 +293,10 @@ fn frame_end(
                 probe.out.write_all(format!("{line}\n").as_bytes()).unwrap();
             }
             let name = std::env::var("RUSTCRAFT_PERF_WORLD").unwrap_or("Abyss test".into());
-            let mut c = commands.reborrow();
             crate::ui::menus::worlds::start_world(
                 &name,
                 &mut selected,
-                &mut c,
+                &mut commands,
                 &mut next_game,
                 &mut next_menu,
             );
@@ -380,9 +379,6 @@ fn frame_end(
         // The bucket entities the player's camera sees from behind (`SolidView`), and those
         // of them in the frustum
         let (mut away, mut away_vis) = (0usize, 0usize);
-        // Each group with solid faces: x, y, z, whether its box is in the frustum, then the
-        // triangles of each bucket, for the study of the buckets (lot T7)
-        let mut buckets: Vec<Vec<i64>> = Vec::new();
         for (group, render) in &map.render {
             let origin = group_origin(*group).as_vec3();
             if !render.has_solid() {
@@ -409,18 +405,6 @@ fn frame_end(
                     casts = true;
                 }
             }
-            let in_frustum = camera.is_some_and(|(_, f, _)| {
-                f.intersects_obb_identity(&Aabb::from_min_max(origin, origin + Vec3::splat(32.)))
-            });
-            // In the summary only: tens of thousands of rows a second would slow the join
-            let summary = matches!(probe.phase, Phase::Measuring(_));
-            buckets.extend(summary.then(|| {
-                [group.x, group.y, group.z, in_frustum as i32]
-                    .into_iter()
-                    .map(i64::from)
-                    .chain(render.bucket_triangles.iter().map(|t| i64::from(*t)))
-                    .collect::<Vec<_>>()
-            }));
             if seen {
                 tri_vis[0] += render.triangles[0];
                 vert_vis[0] += render.vertices[0];
@@ -469,7 +453,6 @@ fn frame_end(
             "all_entities": entities.iter().count(),
             "cascades": lights.iter().map(|c| c.bounds.len()).collect::<Vec<_>>(),
             "camera": [cam_pos.to_array(), cam_fwd.to_array()],
-            "group_buckets": buckets,
         });
     }
     let render_times: Vec<[f64; 3]> = std::mem::take(&mut *PROBE_RENDER_TIMES.lock().unwrap());
@@ -530,12 +513,7 @@ fn frame_end(
     probe.out.write_all(format!("{line}\n").as_bytes()).unwrap();
 
     // phases
-    if deadline.is_some_and(|d| t >= d)
-        && matches!(
-            probe.phase,
-            Phase::Menu | Phase::Loading | Phase::Measuring(_)
-        )
-    {
+    if deadline.is_some_and(|d| t >= d) && !matches!(probe.phase, Phase::Done(_)) {
         let line = json!({
             "summary": true,
             "completed": false,
@@ -575,8 +553,13 @@ fn frame_end(
         }
     } else if let Phase::Measuring(since) = probe.phase {
         if t - since >= probe.measure_secs {
-            let render = probe.measure_render.clone();
-            let colr = |i: usize| render.iter().map(|r| r[i]).collect::<Vec<_>>();
+            let colr = |i: usize| {
+                probe
+                    .measure_render
+                    .iter()
+                    .map(|r| r[i])
+                    .collect::<Vec<_>>()
+            };
             let passes: serde_json::Map<String, serde_json::Value> = probe
                 .passes
                 .iter()
@@ -761,7 +744,6 @@ fn walk(
     mut steps: Local<u32>,
     client: Option<ResMut<bevy_renet::RenetClient>>,
 ) {
-    use crate::network::SendGameMessageExtension;
     let Some([count, blocks, secs]) = std::env::var("RUSTCRAFT_PERF_WALK").ok().and_then(|walk| {
         let values: Vec<f64> = walk.split(',').filter_map(|v| v.parse().ok()).collect();
         <[f64; 3]>::try_from(values).ok()
@@ -776,11 +758,7 @@ fn walk(
     }
     let since = since.get_or_insert_with(Instant::now);
     if since.elapsed().as_secs_f64() >= 5. + secs * f64::from(*steps) {
-        client.send_game_message(shared::messages::ClientToServerMessage::ChatMessage(
-            shared::messages::ChatMessageRequest {
-                content: format!("/tp ~{blocks} 120 ~"),
-            },
-        ));
+        say(&mut client, format!("/tp ~{blocks} 120 ~"));
         *steps += 1;
     }
 }
@@ -804,7 +782,6 @@ fn fly(
     player: Query<&shared::players::Player, With<crate::player::CurrentPlayerMarker>>,
 ) {
     use crate::input::data::GameAction;
-    use crate::network::SendGameMessageExtension;
     let Some(fly_env) = std::env::var("RUSTCRAFT_PERF_FLY").ok() else {
         return;
     };
@@ -840,17 +817,9 @@ fn fly(
     keys.release(fly);
     match stage.0 {
         0 if t >= 3. => {
-            client.send_game_message(shared::messages::ClientToServerMessage::ChatMessage(
-                shared::messages::ChatMessageRequest {
-                    content: "/gamemode creative".into(),
-                },
-            ));
+            say(&mut client, "/gamemode creative");
             if let Ok(tp) = std::env::var("RUSTCRAFT_PERF_TP") {
-                client.send_game_message(shared::messages::ClientToServerMessage::ChatMessage(
-                    shared::messages::ChatMessageRequest {
-                        content: format!("/tp {}", tp.replace(',', " ")),
-                    },
-                ));
+                say(&mut client, format!("/tp {}", tp.replace(',', " ")));
             }
             stage.0 = 1;
         }
@@ -904,7 +873,6 @@ fn tour(
     mut state: Local<(usize, Option<Instant>)>,
     client: Option<ResMut<bevy_renet::RenetClient>>,
 ) {
-    use crate::network::SendGameMessageExtension;
     let Ok(tour) = std::env::var("RUSTCRAFT_PERF_TOUR") else {
         return;
     };
@@ -920,24 +888,24 @@ fn tour(
     }
     let places: Vec<&str> = places.split(';').collect();
     let place = places[*next % places.len()];
-    client.send_game_message(shared::messages::ClientToServerMessage::ChatMessage(
-        shared::messages::ChatMessageRequest {
-            content: format!("/tp {}", place.replace(',', " ")),
-        },
-    ));
+    say(&mut client, format!("/tp {}", place.replace(',', " ")));
     let line = json!({"tour": place, "t": probe.started.elapsed().as_secs_f64()});
     probe.out.write_all(format!("{line}\n").as_bytes()).unwrap();
     *next += 1;
     *last = Some(Instant::now());
 }
 
+/// Writes `content` in the chat, as the player does.
+fn say(client: &mut bevy_renet::RenetClient, content: impl Into<String>) {
+    client.send_game_message(ClientToServerMessage::ChatMessage(ChatMessageRequest {
+        content: content.into(),
+    }));
+}
+
 /// How long the chunks held and the meshes shown must stay the same for the loading to be over:
 /// `RUSTCRAFT_PERF_STABLE`, default 15 s (the server pauses between batches at large distances).
 fn stable_secs() -> f64 {
-    std::env::var("RUSTCRAFT_PERF_STABLE")
-        .ok()
-        .and_then(|s| s.parse().ok())
-        .unwrap_or(15.)
+    env_secs("RUSTCRAFT_PERF_STABLE").unwrap_or(15.)
 }
 
 /// Every 10 s, the 25 largest archetypes (entity count and the short names of their
@@ -995,7 +963,6 @@ fn shoot_portals(
     eyes: Query<&GlobalTransform, With<crate::camera::CameraController>>,
     world_map: Res<ClientWorldMap>,
 ) {
-    use crate::network::SendGameMessageExtension;
     use shared::world::{ItemId, PortalColor};
     let Some(secs) = env_secs("RUSTCRAFT_PERF_PORTALS") else {
         return;
@@ -1011,18 +978,7 @@ fn shoot_portals(
         .get_or_insert_with(Instant::now)
         .elapsed()
         .as_secs_f64();
-    const DIGITS: [KeyCode; 9] = [
-        KeyCode::Digit1,
-        KeyCode::Digit2,
-        KeyCode::Digit3,
-        KeyCode::Digit4,
-        KeyCode::Digit5,
-        KeyCode::Digit6,
-        KeyCode::Digit7,
-        KeyCode::Digit8,
-        KeyCode::Digit9,
-    ];
-    for digit in DIGITS {
+    for digit in HOTBAR_KEYS {
         keys.release(digit);
     }
     for button in [MouseButton::Left, MouseButton::Right] {
@@ -1032,11 +988,7 @@ fn shoot_portals(
     match *stage {
         0 if t >= 3. => {
             for command in ["/gamemode creative", "/give portal_gun 1"] {
-                client.send_game_message(shared::messages::ClientToServerMessage::ChatMessage(
-                    shared::messages::ChatMessageRequest {
-                        content: command.into(),
-                    },
-                ));
+                say(&mut client, command);
             }
             *stage = 1;
         }
@@ -1049,7 +1001,7 @@ fn shoot_portals(
                     .is_some_and(|stack| stack.item_id == ItemId::PortalGun)
             });
             if let Some(slot) = slot {
-                keys.press(DIGITS[slot as usize]);
+                keys.press(HOTBAR_KEYS[slot as usize]);
                 *stage = 2;
             }
         }
@@ -1114,7 +1066,6 @@ fn face_portals(
     player: Query<(&shared::players::Player, &Transform), With<crate::player::CurrentPlayerMarker>>,
     mut controllers: Query<&mut crate::camera::CameraController>,
 ) {
-    use crate::network::SendGameMessageExtension;
     use shared::world::ItemId;
     let Some(ahead) = env_secs("RUSTCRAFT_PERF_FACING") else {
         return;
@@ -1125,17 +1076,6 @@ fn face_portals(
     if *game.get() != GameState::Game {
         return;
     }
-    const DIGITS: [KeyCode; 9] = [
-        KeyCode::Digit1,
-        KeyCode::Digit2,
-        KeyCode::Digit3,
-        KeyCode::Digit4,
-        KeyCode::Digit5,
-        KeyCode::Digit6,
-        KeyCode::Digit7,
-        KeyCode::Digit8,
-        KeyCode::Digit9,
-    ];
     let (stage, since, commands) = &mut *state;
     let waited = since
         .get_or_insert_with(Instant::now)
@@ -1174,9 +1114,7 @@ fn face_portals(
             // The last first: creative, then the gun, then the blocks, one a second: the server
             // carries out one edit at a time
             let content = commands.pop().unwrap_or_default();
-            client.send_game_message(shared::messages::ClientToServerMessage::ChatMessage(
-                shared::messages::ChatMessageRequest { content },
-            ));
+            say(&mut client, content);
             *since = Some(Instant::now());
             return;
         }
@@ -1187,11 +1125,11 @@ fn face_portals(
                 stack.is_some_and(|stack| stack.item_id == ItemId::PortalGun)
             });
             let Some(slot) = slot else { return };
-            keys.press(DIGITS[slot as usize]);
+            keys.press(HOTBAR_KEYS[slot as usize]);
             turn(&mut controllers, 0.);
         }
         3 => {
-            for digit in DIGITS {
+            for digit in HOTBAR_KEYS {
                 keys.release(digit);
             }
             mouse.press(MouseButton::Left);

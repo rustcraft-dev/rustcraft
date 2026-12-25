@@ -46,15 +46,12 @@ use shared::GameFolderPaths;
 use uuid::Uuid;
 
 use super::recorder::Recorder;
-use super::{info, report, settings_words};
+use super::{info, refresh_hz, report, Settings};
 use crate::account::{Account, HubUrl};
-use crate::camera::ViewSettings;
 use crate::network::friends::FriendBridge;
 use crate::network::session::SessionOrigin;
 use crate::state::GameState;
-use crate::world::clouds::mesh::CloudStyle;
-use crate::world::rendering::render_distance::ServerRenderDistanceLimit;
-use crate::world::{BiomeBlend, GraphicsSettings, RenderDistance};
+use crate::world::GraphicsSettings;
 use send::ToSend;
 
 /// The first batch of a session goes this soon: the hub knows of a stay that a crash cuts short.
@@ -335,34 +332,16 @@ struct HeaderParams<'w, 's> {
     adapter: Option<Res<'w, RenderAdapterInfo>>,
     window: Query<'w, 's, &'static Window, With<PrimaryWindow>>,
     monitor: Query<'w, 's, &'static Monitor, With<PrimaryMonitor>>,
-    distance: Res<'w, RenderDistance>,
-    limit: Option<Res<'w, ServerRenderDistanceLimit>>,
-    clouds: Res<'w, CloudStyle>,
-    blend: Res<'w, BiomeBlend>,
-    view: Res<'w, ViewSettings>,
+    settings: Settings<'w>,
     origin: Option<Res<'w, SessionOrigin>>,
     friend: Option<Res<'w, FriendBridge>>,
 }
 
 impl HeaderParams<'_, '_> {
-    fn header(&self, graphics: &GraphicsSettings) -> SessionHeader {
-        let refresh_hz = self
-            .monitor
-            .single()
-            .ok()
-            .and_then(|m| m.refresh_rate_millihertz)
-            .map(|mhz| mhz as f32 / 1000.);
-        let settings = settings_words(
-            graphics,
-            &self.distance,
-            self.limit.as_deref(),
-            *self.clouds,
-            &self.blend,
-            &self.view,
-        )
-        .into_iter()
-        .map(|(name, value)| (name.replace(' ', "_").replace('\'', ""), value))
-        .collect();
+    fn header(&self) -> SessionHeader {
+        let settings = (self.settings.words().into_iter())
+            .map(|(name, value)| (name.replace(' ', "_").replace('\'', ""), value))
+            .collect();
         let (kind, realm) = session_kind(self.origin.as_deref(), self.friend.is_some());
         let port = official_port(self.origin.as_deref());
         SessionHeader {
@@ -370,7 +349,7 @@ impl HeaderParams<'_, '_> {
             machine: info::machine(
                 self.adapter.as_deref(),
                 self.window.single().ok(),
-                refresh_hz,
+                refresh_hz(&self.monitor),
             ),
             kind,
             realm,
@@ -383,25 +362,13 @@ impl HeaderParams<'_, '_> {
 
 impl HeaderParams<'_, '_> {
     /// What a report's header needs from the ECS, copied: the spooling thread writes it.
-    fn parts(&self, graphics: &GraphicsSettings, paths: &GameFolderPaths) -> HeaderParts {
+    fn parts(&self, paths: &GameFolderPaths) -> HeaderParts {
         let (kind, _) = session_kind(self.origin.as_deref(), self.friend.is_some());
         HeaderParts {
             adapter: self.adapter.as_deref().cloned(),
             window: self.window.single().ok().cloned(),
-            refresh_hz: self
-                .monitor
-                .single()
-                .ok()
-                .and_then(|m| m.refresh_rate_millihertz)
-                .map(|mhz| mhz as f32 / 1000.),
-            settings: settings_words(
-                graphics,
-                &self.distance,
-                self.limit.as_deref(),
-                *self.clouds,
-                &self.blend,
-                &self.view,
-            ),
+            refresh_hz: refresh_hz(&self.monitor),
+            settings: self.settings.words(),
             origin: self.origin.as_deref().cloned(),
             paths: paths.clone(),
             kind: format!("{kind:?}").to_lowercase(),
@@ -524,7 +491,7 @@ fn follow_session(
                 &recorder,
                 recorder.t(now),
                 rc_telemetry::now_ms(),
-                header.header(&graphics),
+                header.header(),
             );
             tell_run(Some(session.id));
             *live = Some(Live {
@@ -547,7 +514,7 @@ fn follow_session(
                         reason: reason.into(),
                     },
                 );
-                let parts = header.parts(&graphics, &paths);
+                let parts = header.parts(&paths);
                 send_snapshot(threads, &recorder, (current.session.id, t, reason), parts);
             }
             let every = config.batch_every.min(current.sooner);
@@ -558,7 +525,7 @@ fn follow_session(
         }
         (false, Some(_)) => {
             let ended = live.take().expect("matched");
-            end_session(threads, ended, &recorder, header.parts(&graphics, &paths));
+            end_session(threads, ended, &recorder, header.parts(&paths));
         }
         (false, None) => {}
     }
@@ -677,12 +644,7 @@ fn install_panic_hook() {
     INSTALLED.call_once(|| {
         let previous = std::panic::take_hook();
         std::panic::set_hook(Box::new(move |info| {
-            let message = info
-                .payload()
-                .downcast_ref::<&str>()
-                .map(|s| s.to_string())
-                .or_else(|| info.payload().downcast_ref::<String>().cloned())
-                .unwrap_or_else(|| "a panic".into());
+            let message = info.payload_as_str().unwrap_or("a panic").to_string();
             let location = info
                 .location()
                 .map(|l| format!("{}:{}", l.file(), l.line()));
@@ -740,12 +702,7 @@ fn end_on_exit(
     };
     let ended = threads.live.lock().unwrap().take();
     if let (Some(ended), Some(recorder), true) = (ended, recorder, active(&graphics)) {
-        end_session(
-            &mut threads,
-            ended,
-            &recorder,
-            header.parts(&graphics, &paths),
-        );
+        end_session(&mut threads, ended, &recorder, header.parts(&paths));
     }
     let _ = threads.spool.send(ToSpool::Stop);
     if let Some(spooler) = threads.spooler.take() {
@@ -874,6 +831,9 @@ mod main_thread_cost {
     use super::super::recorder::{Event, EventKind as Rec, Frame, Second, Stats};
     use super::super::systems::Place;
     use super::*;
+    use crate::camera::ViewSettings;
+    use crate::world::clouds::mesh::CloudStyle;
+    use crate::world::{BiomeBlend, RenderDistance};
     use bevy::ecs::system::RunSystemOnce;
     use std::path::PathBuf;
 

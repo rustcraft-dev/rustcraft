@@ -267,16 +267,10 @@ fn send_panics(link: RealmLink, run: RunReport) {
     let previous = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
         previous(info);
-        let payload = info.payload();
-        let message = payload
-            .downcast_ref::<&str>()
-            .map(|s| s.to_string())
-            .or_else(|| payload.downcast_ref::<String>().cloned())
-            .unwrap_or_else(|| "a panic".into());
         let panic = PanicReport {
             at_ms: unix_time_ms() as i64,
             thread: std::thread::current().name().unwrap_or("unnamed").into(),
-            message,
+            message: info.payload_as_str().unwrap_or("a panic").to_string(),
             location: info.location().map(|l| l.to_string()),
             backtrace: std::backtrace::Backtrace::force_capture().to_string(),
         };

@@ -28,6 +28,7 @@ use web_time::Instant;
 
 use bevy::camera::visibility::VisibleEntities;
 use bevy::diagnostic::DiagnosticsStore;
+use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use bevy::render::diagnostic::RenderDiagnosticsPlugin;
 use bevy::render::renderer::RenderAdapterInfo;
@@ -176,6 +177,10 @@ fn switch_recording(
             shared::perf::set_enabled(true);
             info::warm();
             let mut recorder = Recorder::new();
+            // the first second counts from here, not from the start of the game
+            let (started, shown) = meshes_made();
+            recorder.second_from = (started, shown, None);
+            take_mesh_uploads();
             recorder.push_event(0., EventKind::State("the recording begins".into()));
             commands.insert_resource(recorder);
         }
@@ -315,32 +320,54 @@ fn frame_end(mut recorder: ResMut<Recorder>, mut stamps: ResMut<FrameStamps>) {
     stamps.end = Some(now);
 }
 
-/// What the settings read: each one by name, to tell which changed.
-fn settings_words(
-    graphics: &GraphicsSettings,
-    distance: &RenderDistance,
-    limit: Option<&ServerRenderDistanceLimit>,
-    clouds: CloudStyle,
-    blend: &BiomeBlend,
-    view: &ViewSettings,
-) -> Vec<(&'static str, String)> {
-    vec![
-        ("render distance", distance.distance.to_string()),
-        (
-            "server's render distance limit",
-            limit.map_or("none".into(), |l| l.0.to_string()),
-        ),
-        ("shaders", format!("{:?}", graphics.shaders)),
-        ("shadows", on_off(graphics.shadows)),
-        ("smooth lighting", on_off(graphics.smooth_lighting)),
-        ("effects", on_off(graphics.effects)),
-        ("brightness", format!("{:.2}", graphics.brightness)),
-        ("vsync", format!("{:?}", graphics.vsync)),
-        ("clouds", format!("{clouds:?}")),
-        ("biome blend", blend.radius.to_string()),
-        ("fov", format!("{:.0}", view.fov)),
-        ("fullscreen", on_off(view.fullscreen)),
-    ]
+/// The settings that weigh on the performance.
+#[derive(SystemParam)]
+struct Settings<'w> {
+    graphics: Res<'w, GraphicsSettings>,
+    distance: Res<'w, RenderDistance>,
+    limit: Option<Res<'w, ServerRenderDistanceLimit>>,
+    clouds: Res<'w, CloudStyle>,
+    blend: Res<'w, BiomeBlend>,
+    view: Res<'w, ViewSettings>,
+}
+
+impl Settings<'_> {
+    fn is_changed(&self) -> bool {
+        self.graphics.is_changed()
+            || self.distance.is_changed()
+            || self.limit.as_ref().is_some_and(|l| l.is_changed())
+            || self.clouds.is_changed()
+            || self.blend.is_changed()
+            || self.view.is_changed()
+    }
+
+    /// Each one by name, to tell which changed.
+    fn words(&self) -> Vec<(&'static str, String)> {
+        let (graphics, view) = (&self.graphics, &self.view);
+        vec![
+            ("render distance", self.distance.distance.to_string()),
+            (
+                "server's render distance limit",
+                (self.limit.as_ref()).map_or("none".into(), |l| l.0.to_string()),
+            ),
+            ("shaders", format!("{:?}", graphics.shaders)),
+            ("shadows", on_off(graphics.shadows)),
+            ("smooth lighting", on_off(graphics.smooth_lighting)),
+            ("effects", on_off(graphics.effects)),
+            ("brightness", format!("{:.2}", graphics.brightness)),
+            ("vsync", format!("{:?}", graphics.vsync)),
+            ("clouds", format!("{:?}", *self.clouds)),
+            ("biome blend", self.blend.radius.to_string()),
+            ("fov", format!("{:.0}", view.fov)),
+            ("fullscreen", on_off(view.fullscreen)),
+        ]
+    }
+}
+
+/// The refresh rate of the primary screen (Hz), when known.
+fn refresh_hz(monitor: &Query<&Monitor, With<PrimaryMonitor>>) -> Option<f32> {
+    let mhz = monitor.single().ok()?.refresh_rate_millihertz?;
+    Some(mhz as f32 / 1000.)
 }
 
 fn on_off(on: bool) -> String {
@@ -355,14 +382,7 @@ fn watch_changes(
     state: Res<State<GameState>>,
     ui: Option<Res<UIMode>>,
     origin: Option<Res<SessionOrigin>>,
-    (graphics, distance, limit, clouds, blend, view): (
-        Res<GraphicsSettings>,
-        Res<RenderDistance>,
-        Option<Res<ServerRenderDistanceLimit>>,
-        Res<CloudStyle>,
-        Res<BiomeBlend>,
-        Res<ViewSettings>,
-    ),
+    settings: Settings,
     (mut resized, mut focused): (MessageReader<WindowResized>, MessageReader<WindowFocused>),
     mut before: Local<Option<(Vec<(&'static str, String)>, Option<String>)>>,
     mut last_ui: Local<Option<&'static str>>,
@@ -379,12 +399,6 @@ fn watch_changes(
         *last_ui = Some(ui);
     }
     let session = origin.as_deref().map(session_words);
-    let settings_changed = graphics.is_changed()
-        || distance.is_changed()
-        || limit.as_ref().is_some_and(|l| l.is_changed())
-        || clouds.is_changed()
-        || blend.is_changed()
-        || view.is_changed();
     let (old_settings, old_session) = before.get_or_insert_with(|| (Vec::new(), None));
     if session != *old_session {
         let text = session.clone().unwrap_or_else(|| "no session".into());
@@ -394,20 +408,11 @@ fn watch_changes(
         );
         *old_session = session;
     }
-    if settings_changed || old_settings.is_empty() {
-        let now = settings_words(
-            &graphics,
-            &distance,
-            limit.as_deref(),
-            *clouds,
-            &blend,
-            &view,
-        );
-        if !old_settings.is_empty() {
-            for ((name, old), (_, new)) in old_settings.iter().zip(&now) {
-                if old != new {
-                    recorder.push_event(t, EventKind::Setting(format!("{name}: {old} -> {new}")));
-                }
+    if settings.is_changed() || old_settings.is_empty() {
+        let now = settings.words();
+        for ((name, old), (_, new)) in old_settings.iter().zip(&now) {
+            if old != new {
+                recorder.push_event(t, EventKind::Setting(format!("{name}: {old} -> {new}")));
             }
         }
         *old_settings = now;
@@ -448,6 +453,14 @@ fn session_words(origin: &SessionOrigin) -> String {
     }
 }
 
+/// The chunk meshes started and shown since the game began.
+fn meshes_made() -> (usize, usize) {
+    (
+        MESHES_STARTED.load(Ordering::Relaxed),
+        MESHES_SHOWN.load(Ordering::Relaxed),
+    )
+}
+
 /// Once a second, what the second was: its frames, the render thread's and the GPU's times,
 /// the timed zones, the world, the player, the integrated server and the network.
 #[allow(clippy::too_many_arguments)]
@@ -475,7 +488,6 @@ fn sample_second(
         Query<&VisibleEntities, With<CameraController>>,
         Query<&MeshTriangles>,
     ),
-    mut last: Local<(usize, usize, Option<Vec3>)>,
     mut usage: Local<info::UsageSampler>,
 ) {
     let now = Instant::now();
@@ -510,7 +522,7 @@ fn sample_second(
     let since = now - elapsed;
     let mut passes: Vec<(u16, f32, f32)> = Vec::new();
     if let Some(store) = store {
-        let mut by_pass: HashMap<String, (f32, u32, f32, u32)> = HashMap::new();
+        let mut by_pass: HashMap<String, (f32, f32)> = HashMap::new();
         for diagnostic in store.iter() {
             let path = diagnostic.path().as_str();
             let Some(rest) = path.strip_prefix("render/") else {
@@ -534,12 +546,12 @@ fn sample_second(
             let mean = (values.iter().sum::<f64>() / values.len() as f64) as f32;
             let entry = by_pass.entry(pass.to_string()).or_default();
             if gpu_side {
-                (entry.0, entry.1) = (mean, 1);
+                entry.0 = mean;
             } else {
-                (entry.2, entry.3) = (mean, 1);
+                entry.1 = mean;
             }
         }
-        for (pass, (gpu_ms, _, cpu_ms, _)) in by_pass {
+        for (pass, (gpu_ms, cpu_ms)) in by_pass {
             let id = recorder.names.id(&pass);
             passes.push((id, gpu_ms, cpu_ms));
         }
@@ -572,14 +584,13 @@ fn sample_second(
         .map(|(name, n)| (recorder.names.id(&name), n))
         .collect();
 
-    let started = MESHES_STARTED.load(Ordering::Relaxed);
-    let shown = MESHES_SHOWN.load(Ordering::Relaxed);
-    let (last_started, last_shown, last_position) = *last;
+    let (started, shown) = meshes_made();
     let position = player
         .single()
         .ok()
         .map(|(transform, _)| transform.translation);
-    *last = (started, shown, position);
+    let (last_started, last_shown, last_position) =
+        std::mem::replace(&mut recorder.second_from, (started, shown, position));
     let player = player.single().ok().map(|(transform, player)| {
         let forward = camera.single().map(|c| *c.forward()).unwrap_or(Vec3::NEG_Z);
         PlayerSecond {
@@ -830,14 +841,7 @@ fn write_report(
     adapter: Option<Res<RenderAdapterInfo>>,
     window: Query<&Window, With<PrimaryWindow>>,
     monitor: Query<&Monitor, With<PrimaryMonitor>>,
-    (graphics, distance, limit, clouds, blend, view): (
-        Res<GraphicsSettings>,
-        Res<RenderDistance>,
-        Option<Res<ServerRenderDistanceLimit>>,
-        Res<CloudStyle>,
-        Res<BiomeBlend>,
-        Res<ViewSettings>,
-    ),
+    settings: Settings,
     origin: Option<Res<SessionOrigin>>,
     paths: Res<GameFolderPaths>,
 ) {
@@ -845,23 +849,11 @@ fn write_report(
         return;
     };
     // recording for telemetry only
-    if !reports(&graphics) {
+    if !reports(&settings.graphics) {
         return;
     }
     let reason = event.event().0;
-    let refresh_hz = monitor
-        .single()
-        .ok()
-        .and_then(|m| m.refresh_rate_millihertz)
-        .map(|mhz| mhz as f32 / 1000.);
-    let settings = settings_words(
-        &graphics,
-        &distance,
-        limit.as_deref(),
-        *clouds,
-        &blend,
-        &view,
-    );
+    let refresh_hz = refresh_hz(&monitor);
     let recording = snapshot(
         &recorder,
         reason,
@@ -870,7 +862,7 @@ fn write_report(
             adapter.as_deref(),
             window.single().ok(),
             refresh_hz,
-            settings,
+            settings.words(),
             origin.as_deref(),
             &paths,
         ),
@@ -961,5 +953,31 @@ fn write_on_exit(world: &mut World) {
             Ok(Err(error)) => error!("The performance report could not be written: {error}"),
             Err(_) => error!("The performance report's thread panicked"),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use bevy::ecs::system::RunSystemOnce;
+
+    #[test]
+    fn a_recording_begun_late_does_not_count_the_meshes_made_before_it() {
+        const BEFORE: usize = 1_000_000;
+        MESHES_STARTED.fetch_add(BEFORE, Ordering::Relaxed);
+        MESHES_SHOWN.fetch_add(BEFORE, Ordering::Relaxed);
+        let mut world = World::new();
+        world.insert_resource(State::new(GameState::Game));
+        world.insert_resource(GraphicsSettings {
+            perf_data: true,
+            ..default()
+        });
+        world.run_system_once(switch_recording).unwrap();
+        world.resource_mut::<Recorder>().second_started -= web_time::Duration::from_secs(2);
+        world.run_system_once(sample_second).unwrap();
+        let second = &world.resource::<Recorder>().seconds[0];
+        // other tests of the same process may make some meanwhile
+        assert!((second.meshes_started as usize) < BEFORE);
+        assert!((second.meshes_shown as usize) < BEFORE);
     }
 }

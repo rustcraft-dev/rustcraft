@@ -288,6 +288,9 @@ pub struct Recorder {
     pub second_hitches: u32,
     pub second_minimap: super::minimap::MinimapWork,
     pub second_started: Instant,
+    /// The chunk meshes started and shown since the game began, and where the player was, as the
+    /// current second began.
+    pub second_from: (usize, usize, Option<Vec3>),
     /// The frame under way: when it began, and once its main schedule ended, that schedule's
     /// time and its steps'.
     pub frame_start: Option<Instant>,
@@ -316,6 +319,7 @@ impl Recorder {
             second_hitches: 0,
             second_minimap: Default::default(),
             second_started: now,
+            second_from: (0, 0, None),
             frame_start: None,
             frame_main: None,
         }

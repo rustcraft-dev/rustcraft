@@ -136,8 +136,6 @@ pub struct ChunkRender {
     pub triangles: [usize; 2],
     /// The vertices of the same meshes (perf study).
     pub vertices: [usize; 2],
-    /// The triangles of each solid bucket on display (perf study).
-    pub bucket_triangles: [u32; super::meshing::BUCKETS],
     /// How the faces of the last mesh asked for are lit, by how far the group is
     /// (`Shading::of`), `None` before any.
     pub shading: Option<super::Shading>,
@@ -153,7 +151,6 @@ impl ChunkRender {
             last_mesh_ts: Instant::now(),
             meshed: false,
             triangles: [0; 2],
-            bucket_triangles: [0; super::meshing::BUCKETS],
             vertices: [0; 2],
             shading: None,
         }
