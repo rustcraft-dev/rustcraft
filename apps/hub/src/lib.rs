@@ -22,7 +22,6 @@ pub mod machine;
 pub mod maintenance;
 pub mod metrics;
 pub mod network;
-pub mod packs;
 pub mod password;
 pub mod presence;
 pub mod ratelimit;
@@ -104,8 +103,6 @@ pub struct AppState {
     pub telemetry: Arc<telemetry::Telemetry>,
     /// The habitants each server of the network runs, as they reported them.
     pub habitants: Arc<habitants::Habitants>,
-    /// The catalog of the packs the games may download (`/api/packs`).
-    pub packs: Arc<packs::PackRegistry>,
     /// The origins of the pages of the browser game (`--web-origins`): they may call the game's
     /// routes (CORS) and open the gateway.
     pub web_origins: Arc<web::WebOrigins>,

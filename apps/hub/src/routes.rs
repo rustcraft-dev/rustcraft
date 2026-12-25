@@ -17,7 +17,7 @@ use crate::{
     error::AppError,
     friends,
     gateway::{self, GatewayState},
-    hosting, network, packs, realms, status, telemetry, update, web, AppState, SIGNING_KEY_ID,
+    hosting, network, realms, status, telemetry, update, web, AppState, SIGNING_KEY_ID,
 };
 
 pub fn router(state: AppState) -> Router {
@@ -47,7 +47,6 @@ pub fn router(state: AppState) -> Router {
         .merge(game)
         // its own origins, `--status-origins`
         .merge(status::routes())
-        .merge(packs::routes())
         // the downloads of the Forge and the launcher's launches, counted by day (no CORS: a
         // browser follows /get/ as a link)
         .merge(crate::reach::routes::routes())

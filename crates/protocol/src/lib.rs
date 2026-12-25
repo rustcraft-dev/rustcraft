@@ -7,7 +7,6 @@ pub mod cosmetics;
 pub mod friends;
 pub mod identity;
 pub mod netcode;
-pub mod packs;
 pub mod progression;
 pub mod relay;
 pub mod status;

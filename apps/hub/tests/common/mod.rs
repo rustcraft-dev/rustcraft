@@ -282,7 +282,6 @@ impl TestHub {
                 std::env::temp_dir().join(format!("{database}-telemetry")),
             ))),
             habitants: Default::default(),
-            packs: Default::default(),
             web_origins,
             gateway,
             // the worlds in a folder of this test's own

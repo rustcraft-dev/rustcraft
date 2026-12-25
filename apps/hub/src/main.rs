@@ -152,7 +152,6 @@ async fn serve(args: ServeArgs) -> anyhow::Result<()> {
         probe: Arc::new(Probe::new(args.probe_socket)),
         telemetry: Arc::new(Telemetry::new(args.telemetry_dir)),
         habitants: Default::default(),
-        packs: Default::default(),
         web_origins,
         gateway,
         cloud: Arc::new(rustcraft_hub::cloud::Cloud::new(args.cloud_dir)),
