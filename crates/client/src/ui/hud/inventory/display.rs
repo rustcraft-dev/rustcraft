@@ -2612,7 +2612,6 @@ mod tests {
             handles: [("Dirt".to_string(), dirt), ("Sand".to_string(), sand)].into(),
             texture: Handle::default(),
             layout: Handle::default(),
-            tiles: Default::default(),
             tile_rects: Default::default(),
         };
 

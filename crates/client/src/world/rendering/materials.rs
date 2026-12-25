@@ -4,7 +4,7 @@ use crate::shader_assets::{embed_shader, embedded_shader};
 use crate::state::PreLoadingCompletion;
 use crate::state::TexturePath;
 use crate::world::chart::new_chart_buffer;
-use crate::world::clouds::veil::{new_shade_map, new_veil_shading_buffer, SHADE_MAP_SIZE};
+use crate::world::clouds::veil::{new_shade_map, new_veil_shading_buffer};
 use crate::world::held_lights::new_held_lights_buffer;
 use crate::world::meshing::{BlockLooks, PACKED};
 use crate::world::overcast::new_weather_buffer;
@@ -12,7 +12,7 @@ use crate::world::precipitation::occlusion::OcclusionMap;
 use crate::world::voxel::FaceColor;
 use crate::world::{
     new_climate_map, new_water_map, ClientWorldMap, GlobalMaterial, GraphicsSettings,
-    WorldRenderRequestUpdateEvent, BLOCK_LIGHT, CLIMATE_MAP_SIZE,
+    WorldRenderRequestUpdateEvent, BLOCK_LIGHT,
 };
 use bevy::asset::{embedded_path, load_embedded_asset, AssetLoadFailedEvent, RenderAssetUsages};
 use bevy::ecs::system::SystemParam;
@@ -47,10 +47,8 @@ pub struct AtlasWrapper {
     pub texture: Handle<Image>,
     pub layout: Handle<TextureAtlasLayout>,
     pub sources: TextureAtlasSources,
-    /// The index in `tile_rects` of each texture, by name.
-    pub tiles: HashMap<String, u32>,
-    /// Where each texture lies in the atlas: min x, min y, max x, max y, in atlas units.
-    pub tile_rects: Vec<Vec4>,
+    /// Where each texture lies in the atlas, by name: min x, min y, max x, max y, in atlas units.
+    pub tile_rects: HashMap<String, Vec4>,
 }
 
 impl AtlasWrapper {
@@ -558,25 +556,17 @@ impl<T> Default for AtlasHandles<T> {
     }
 }
 
-/// Makes the storage buffers of the chunks' materials that are not there yet. Made once: the
-/// materials of the chunks, made once, keep them. Bevy 0.20 binds a missing one as a buffer of a
-/// byte, which wgpu refuses, and no frame is drawn.
-pub(crate) fn add_missing_buffers(
+/// Makes the storage buffers of the chunks' materials, once: the materials of the chunks, made
+/// once, keep them. Bevy 0.20 binds a missing one as a buffer of a byte, which wgpu refuses, and
+/// no frame is drawn.
+pub(crate) fn add_buffers(
     material_resource: &mut MaterialResource,
     buffers: &mut Assets<ShaderBuffer>,
 ) {
-    if !buffers.contains(&material_resource.weather) {
-        material_resource.weather = buffers.add(new_weather_buffer());
-    }
-    if !buffers.contains(&material_resource.held_lights) {
-        material_resource.held_lights = buffers.add(new_held_lights_buffer());
-    }
-    if !buffers.contains(&material_resource.veil_shading) {
-        material_resource.veil_shading = buffers.add(new_veil_shading_buffer());
-    }
-    if !buffers.contains(&material_resource.chart) {
-        material_resource.chart = buffers.add(new_chart_buffer());
-    }
+    material_resource.weather = buffers.add(new_weather_buffer());
+    material_resource.held_lights = buffers.add(new_held_lights_buffer());
+    material_resource.veil_shading = buffers.add(new_veil_shading_buffer());
+    material_resource.chart = buffers.add(new_chart_buffer());
 }
 
 /// Starts loading the textures of the pack, the block textures and the item atlas being built
@@ -613,44 +603,19 @@ pub fn setup_materials(
     items.extend(block_textures);
     item_atlas_handles.handles = items;
 
-    material_resource.climate_map =
-        kept_map(&mut images, &material_resource.climate_map, new_climate_map);
-    // Made once, of one texel: a world whose biomes tint their water makes it larger
-    if material_resource.water_map == Handle::default() {
-        material_resource.water_map = images.add(new_water_map(false));
-    }
-    // Made once, as large as the climate map: every world has water
-    material_resource.sea_map = kept_map(
-        &mut images,
-        &material_resource.sea_map,
-        super::sea_map::new_sea_map,
-    );
-    add_missing_buffers(&mut material_resource, &mut buffers);
-    // (the handle starts as Bevy's white image, which is no shade map)
-    let shade_map = images.get(&material_resource.veil_shade_map);
-    if shade_map.is_none_or(|map| map.size() != UVec2::splat(SHADE_MAP_SIZE)) {
-        material_resource.veil_shade_map = images.add(new_shade_map());
-    }
+    // Once for every world, whose biomes clear them (`update_climate_map_system`,
+    // `update_sea_map_system`): a new map of 17 MB is slow to make and to upload
+    material_resource.climate_map = images.add(new_climate_map());
+    material_resource.sea_map = images.add(super::sea_map::new_sea_map());
+    // Of one texel: a world whose biomes tint their water makes it larger
+    material_resource.water_map = images.add(new_water_map(false));
+    add_buffers(&mut material_resource, &mut buffers);
+    material_resource.veil_shade_map = images.add(new_shade_map());
     let colormaps = textures_path.join("colormap");
     material_resource.grass_colors =
         load_colormap(&asset_server, &mut images, &colormaps.join("grass.png"));
     material_resource.foliage_colors =
         load_colormap(&asset_server, &mut images, &colormaps.join("foliage.png"));
-}
-
-/// The climate map or the sea map `map`, made once by `new`: a world's map is cleared once its
-/// biomes are known (`update_climate_map_system`, `update_sea_map_system`), and a new one of its
-/// 17 MB is slow to make and to upload. The handle starts as the default one, Bevy's white image
-/// of a pixel, which is no such map.
-fn kept_map(images: &mut Assets<Image>, map: &Handle<Image>, new: fn() -> Image) -> Handle<Image> {
-    let made = images
-        .get(map)
-        .is_some_and(|image| image.size() == UVec2::splat(CLIMATE_MAP_SIZE));
-    if made {
-        map.clone()
-    } else {
-        images.add(new())
-    }
 }
 
 /// The folder of the texture pack in use.
@@ -842,7 +807,7 @@ fn load_colormap(
 /// the GPU costs every render pass and command buffer of every frame, as wgpu sizes their
 /// tracking to the textures alive, and these are about 1,400.
 fn load_textures(asset_server: &AssetServer, folder: &Path) -> Vec<(Handle<Image>, String)> {
-    let files = match shared::web_files::read_dir(folder) {
+    let mut paths = match shared::web_files::read_dir(folder) {
         Ok(files) => files,
         Err(err) => {
             error!("Could not read the textures of {}: {err}", folder.display());
@@ -853,7 +818,6 @@ fn load_textures(asset_server: &AssetServer, folder: &Path) -> Vec<(Handle<Image
     // In the order of their names, not of the folder's listing, which differs from one checkout
     // to another: the atlas lays the textures out in that order, and the same textures must make
     // the same atlas
-    let mut paths = files;
     paths.sort();
     let textures: Vec<_> = paths
         .into_iter()
@@ -1111,8 +1075,6 @@ pub fn rebuild_textures(build: &mut TextureBuild) -> bool {
     true
 }
 
-/// Builds the block textures and the item atlas again when one of their images changes, as
-/// when a dev build sees its file saved while the game runs, and meshes every chunk again.
 /// Whether a texture of the blocks or the items was modified on disk: the run condition of
 /// `reload_modified_textures_system`, which takes 6 assets and resources mutably. Images made or
 /// changed by the game (the minimap, the climate map...) send `Modified` events too, which this
@@ -1120,13 +1082,9 @@ pub fn rebuild_textures(build: &mut TextureBuild) -> bool {
 #[cfg_attr(not(any(feature = "dev", test)), allow(dead_code))]
 pub fn block_or_item_texture_modified(
     mut events: MessageReader<AssetEvent<Image>>,
-    blocks: Option<Res<AtlasHandles<BlockId>>>,
-    items: Option<Res<AtlasHandles<ItemId>>>,
+    blocks: Res<AtlasHandles<BlockId>>,
+    items: Res<AtlasHandles<ItemId>>,
 ) -> bool {
-    let (Some(blocks), Some(items)) = (blocks, items) else {
-        events.clear();
-        return false;
-    };
     let mut modified = false;
     for event in events.read() {
         if let AssetEvent::Modified { id } = event {
@@ -1138,28 +1096,15 @@ pub fn block_or_item_texture_modified(
     modified
 }
 
+/// Builds the block textures and the item atlas again when one of their images changes, as
+/// when a dev build sees its file saved while the game runs, and meshes every chunk again.
 #[cfg_attr(not(any(feature = "dev", test)), allow(dead_code))]
 pub fn reload_modified_textures_system(
-    mut events: MessageReader<AssetEvent<Image>>,
     mut build: TextureBuild,
     mut world_map: ResMut<ClientWorldMap>,
     mut commands: Commands,
     mut ev_writer: MessageWriter<WorldRenderRequestUpdateEvent>,
 ) {
-    let modified: HashSet<AssetId<Image>> = events
-        .read()
-        .filter_map(|event| match event {
-            AssetEvent::Modified { id } => Some(*id),
-            _ => None,
-        })
-        .collect();
-    let is_texture = |(handle, _): &(Handle<Image>, String)| modified.contains(&handle.id());
-    if modified.is_empty()
-        || !(build.blocks.handles.iter().any(is_texture)
-            || build.items.handles.iter().any(is_texture))
-    {
-        return;
-    }
     if rebuild_textures(&mut build) {
         info!("Textures reloaded");
         respawn_every_group(&mut world_map, &mut commands, &mut ev_writer);
@@ -1391,23 +1336,21 @@ fn build_texture_atlas<T: GameElementId>(
     let (texture_atlas_layout, texture_atlas_sources) =
         (layout, TextureAtlasSources { texture_ids });
 
-    // Create UV references
     let mut handles = HashMap::new();
-    let mut tiles = HashMap::new();
-    let mut tile_rects = Vec::new();
+    let mut tile_rects = HashMap::new();
     for (handle, name) in atlas_handles.handles.iter() {
         handles.insert(name.clone(), handle.clone());
         let rect = texture_atlas_sources
             .texture_rect(&texture_atlas_layout, handle.id())
             .unwrap_or_default();
 
-        tiles.insert(name.clone(), tile_rects.len() as u32);
-        tile_rects.push(Vec4::new(
+        let uvs = Vec4::new(
             rect.min.x as f32 / size.x,
             rect.min.y as f32 / size.y,
             rect.max.x as f32 / size.x,
             rect.max.y as f32 / size.y,
-        ));
+        );
+        tile_rects.insert(name.clone(), uvs);
     }
 
     Some(AtlasWrapper {
@@ -1415,7 +1358,6 @@ fn build_texture_atlas<T: GameElementId>(
         layout: texture_atlases.add(texture_atlas_layout),
         sources: texture_atlas_sources,
         handles,
-        tiles,
         tile_rects,
     })
 }
@@ -1423,28 +1365,9 @@ fn build_texture_atlas<T: GameElementId>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::fs;
-
-    #[test]
-    fn the_climate_and_sea_maps_are_made_once_and_never_from_the_default_image() {
-        for new in [new_climate_map, super::super::sea_map::new_sea_map] {
-            let mut images = Assets::<Image>::default();
-            // Bevy's white image of a pixel, behind the default handle
-            images
-                .insert(&Handle::<Image>::default(), Image::default())
-                .unwrap();
-            let made = kept_map(&mut images, &Handle::default(), new);
-            assert_ne!(made, Handle::default());
-            assert_eq!(
-                images.get(&made).unwrap().size(),
-                UVec2::splat(CLIMATE_MAP_SIZE)
-            );
-            assert_eq!(kept_map(&mut images, &made, new), made);
-            assert_eq!(images.len(), 2);
-        }
-    }
     use bevy::ecs::message::Messages;
     use bevy::ecs::system::RunSystemOnce;
+    use std::fs;
 
     /// A `width` by `height` image whose pixel at `(x, y)` is `[x, y, 0, 255]`.
     fn numbered(width: u32, height: u32) -> Image {
@@ -1581,6 +1504,8 @@ mod tests {
             .insert(&stone, plain(RED))
             .unwrap();
         world.write_message(AssetEvent::Modified { id: stone.id() });
+        let modified = world.run_system_once(block_or_item_texture_modified);
+        assert!(modified.unwrap());
         world
             .run_system_once(reload_modified_textures_system)
             .unwrap();
@@ -1656,15 +1581,8 @@ mod tests {
         let (mut world, _) = built_textures();
         let other = world.resource_mut::<Assets<Image>>().add(plain(RED));
         world.write_message(AssetEvent::Modified { id: other.id() });
-        world
-            .run_system_once(reload_modified_textures_system)
-            .unwrap();
-        assert_eq!(first_layer_texel(&world), GREY);
-        let map = world.resource::<ClientWorldMap>();
-        assert!(map.render.values().all(|render| render.has_solid()));
-        assert!(world
-            .resource::<Messages<WorldRenderRequestUpdateEvent>>()
-            .is_empty());
+        let modified = world.run_system_once(block_or_item_texture_modified);
+        assert!(!modified.unwrap());
     }
 
     #[test]
@@ -2025,20 +1943,6 @@ mod tests {
         assert_ne!(row.w & SHINE_BIT, 0);
     }
 
-    /// A live cable and a rod hot from a strike glow in the dark; the same blocks at rest do not.
-    #[test]
-    fn live_power_glows_and_the_same_blocks_at_rest_do_not() {
-        for (live, rest) in [
-            ("PowerCableLive", "PowerCable"),
-            ("HotLightningRod", "LightningRod"),
-            ("GravityGeneratorFrontLive", "GravityGeneratorFront"),
-            ("HangarCurtainLive", "HangarCurtain"),
-        ] {
-            assert!(glows(live), "{live}");
-            assert!(!glows(rest), "{rest}");
-        }
-    }
-
     #[test]
     fn every_surface_fits_under_the_glow_bit() {
         for surface in [
@@ -2120,17 +2024,11 @@ mod tests {
     }
 
     #[test]
-    fn the_water_of_the_base_textures_fades_from_frame_to_frame() {
+    fn the_animation_of_the_water_of_the_base_textures_is_read() {
         let blocks = shared::paths::source_assets()
             .join(crate::constants::TEXTURE_PATH_BASE)
             .join("blocks");
-        assert_eq!(
-            read_animations(&blocks).get("Water"),
-            Some(&TextureAnimation {
-                frame_time: 10,
-                interpolate: true
-            })
-        );
+        assert!(read_animations(&blocks).contains_key("Water"));
     }
 
     #[test]

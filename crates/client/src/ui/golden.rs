@@ -234,7 +234,7 @@ impl PackTextures {
         // and the buffers `setup_materials` makes
         world.resource_scope(|world, mut buffers: Mut<Assets<ShaderBuffer>>| {
             let mut materials = world.resource_mut::<MaterialResource>();
-            crate::world::rendering::materials::add_missing_buffers(&mut materials, &mut buffers);
+            crate::world::rendering::materials::add_buffers(&mut materials, &mut buffers);
         });
     }
 }

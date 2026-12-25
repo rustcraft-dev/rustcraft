@@ -167,7 +167,7 @@ impl ItemLooks {
     }
 }
 
-/// The colour of the light of the blocks, `BLOCK_LIGHT_COLOR` in `chunk.wesl`.
+/// The colour of the light of the blocks, `zone_look::FLAME`.
 const BLOCK_LIGHT_COLOR: Vec3 = Vec3::new(1.0, 0.82, 0.6);
 
 /// The exposure the lights of the game were made for, `BASE_EXPOSURE` in `chunk.wesl`.
@@ -242,12 +242,12 @@ fn sprite_look(
     images: &Assets<Image>,
 ) -> Option<ItemLook> {
     let atlas = materials.items.as_ref()?;
-    let name = if atlas.tiles.contains_key(name) {
+    let name = if atlas.tile_rects.contains_key(name) {
         name
     } else {
         "_Default"
     };
-    let rect = atlas.tile_rects[*atlas.tiles.get(name)? as usize];
+    let rect = *atlas.tile_rects.get(name)?;
     let material = materials.global_materials.get(&GlobalMaterial::Items)?;
     let pixels = atlas
         .handles
