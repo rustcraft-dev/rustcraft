@@ -59,8 +59,6 @@ struct RealmItem {
     /// `stopped`, `starting`, `running`, `stopping`, `failed` or `archived`.
     state: String,
     slot: Option<i16>,
-    /// The game port of the slot.
-    port: Option<u16>,
     players: i32,
     /// The owner and the members.
     member_count: i64,
@@ -242,7 +240,7 @@ async fn measures(state: &AppState) -> Measures {
     measures
 }
 
-fn item(row: RealmRow, state: &AppState, measures: &Measures) -> RealmItem {
+fn item(row: RealmRow, measures: &Measures) -> RealmItem {
     RealmItem {
         disk: measures
             .volumes
@@ -256,7 +254,6 @@ fn item(row: RealmRow, state: &AppState, measures: &Measures) -> RealmItem {
         },
         state: row.state,
         slot: row.slot,
-        port: row.slot.map(|slot| state.realms.game_port(slot)),
         players: row.players,
         member_count: row.members,
         last_played_at: row.last_played_at.map(unix),
@@ -349,10 +346,7 @@ async fn list(
         archive_bytes: measures.archives.iter().map(|(_, size)| size).sum(),
         oldest_archive_at: measures.archives.iter().filter_map(|(at, _)| *at).min(),
     });
-    let realms = rows
-        .into_iter()
-        .map(|row| item(row, &state, &measures))
-        .collect();
+    let realms = rows.into_iter().map(|row| item(row, &measures)).collect();
     Ok(Json(RealmPage {
         realms,
         capacity: Capacity {
@@ -496,7 +490,7 @@ async fn detail(
         archived_at: archived_at.map(unix),
         last_start: runs::last(&state.db, id).await?,
         week: runs::week(&state.db, id, WEEK_DAYS, now).await?,
-        realm: item(row, &state, &measures),
+        realm: item(row, &measures),
     }))
 }
 

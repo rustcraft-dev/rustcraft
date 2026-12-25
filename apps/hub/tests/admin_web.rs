@@ -955,10 +955,9 @@ async fn every_mutation_is_done_and_audited_as_the_admin() {
         )
         .await;
     assert_eq!(certificate.status(), 200);
-    assert_eq!(
-        body(get(&hub, &account, &cookie).await).await["active_certificates"],
-        1
-    );
+    let file = format!("{account}/file");
+    let certified = body(get(&hub, &file, &cookie).await).await;
+    assert!(certified["access"]["certificate_expires_at"].is_i64());
     let ended = send(
         &hub,
         "DELETE",
@@ -976,8 +975,9 @@ async fn every_mutation_is_done_and_audited_as_the_admin() {
         401
     );
     let detail = body(get(&hub, &account, &cookie).await).await;
-    assert_eq!(detail["active_certificates"], 0);
     assert_eq!(detail["sessions"], json!([]));
+    let ended = body(get(&hub, &file, &cookie).await).await;
+    assert_eq!(ended["access"]["certificate_expires_at"], Value::Null);
 
     // Suspension.
     for reason in ["", "   ", &"x".repeat(201)] {
@@ -1396,7 +1396,6 @@ async fn the_overview_detail_and_worlds_show_the_hub() {
     assert_eq!(world["owner"]["username"], "Robin");
     assert_eq!(world["state"], "starting");
     assert_eq!(world["slot"], 0);
-    assert_eq!(world["port"], common::BASE_PORT);
     assert_eq!(world["players"], 0);
     assert_eq!(world["last_played_at"], Value::Null);
     let archived = body(get(&hub, "/v1/admin/realms?state=archived", &cookie).await).await;
@@ -1428,7 +1427,6 @@ async fn the_overview_detail_and_worlds_show_the_hub() {
                 "created_at",
                 "device_name",
                 "expires_at",
-                "game_protocol",
                 "id",
                 "kind",
                 "last_used_at"
@@ -1437,11 +1435,12 @@ async fn the_overview_detail_and_worlds_show_the_hub() {
         );
     }
     assert!(!detail.to_string().contains(token_of(&cookie)));
-    let actions: Vec<&str> = detail["audit"]
+    let file = body(get(&hub, &format!("/v1/admin/accounts/{alex}/file"), &cookie).await).await;
+    let actions: Vec<&str> = file["timeline"]
         .as_array()
         .unwrap()
         .iter()
-        .map(|row| row["action"].as_str().unwrap())
+        .filter_map(|item| item["action"].as_str())
         .collect();
     assert_eq!(actions, ["admin_login", "role_granted", "signup"]);
     let found = body(get(&hub, "/v1/admin/accounts?q=robin", &cookie).await).await;

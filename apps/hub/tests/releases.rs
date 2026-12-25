@@ -169,7 +169,6 @@ async fn the_game_s_version_is_kept_on_its_session() {
     )
     .await;
     assert_eq!(detail["game"]["protocol"], 120);
-    assert_eq!(detail["sessions"][0]["game_protocol"], 120);
     // a game session that never told its version (a game older than the header)
     let list = body(
         call(

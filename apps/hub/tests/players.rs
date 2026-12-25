@@ -838,17 +838,4 @@ async fn a_file_says_where_they_are_and_their_time_by_mode_without_invites_for_a
     assert_eq!(file["time"]["invite_guest"], Value::Null);
     assert_eq!(file["time"]["invite_host"], Value::Null);
     assert!(!actions(&file).contains(&"invite_ended".to_owned()));
-    let (_, detail) = admin_call(
-        &hub,
-        "GET",
-        &format!("/v1/admin/accounts/{alex}"),
-        Some(&moderator),
-        None,
-    )
-    .await;
-    assert!(!detail["audit"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .any(|row| row["action"] == "invite_ended"));
 }

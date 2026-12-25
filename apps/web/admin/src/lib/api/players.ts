@@ -2,7 +2,6 @@
 // file, roles, quotas, passwords, sessions and suspensions (GET /v1/admin/accounts…).
 
 import { request } from './client.ts';
-import type { AuditItem } from './log.ts';
 import type { MuteItem, ReportItem } from './moderation.ts';
 import type { RealmItem } from './realms.ts';
 
@@ -152,8 +151,6 @@ export interface SessionItem {
 	created_at: number;
 	last_used_at: number;
 	expires_at: number;
-	/** The `PROTOCOL_ID` of the game that used it last. */
-	game_protocol?: number | null;
 }
 
 /** A player of a friends list, and since when: friends, asked or blocked. */
@@ -190,9 +187,7 @@ export interface AccountDetail extends AccountItem {
 	/** The 100 most recently used live sessions at most; `sessions_total` counts them all. */
 	sessions: SessionItem[];
 	sessions_total: number;
-	active_certificates: number;
 	realms: RealmItem[];
-	audit: AuditItem[];
 	friends: AccountFriends;
 }
 

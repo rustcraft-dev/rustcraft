@@ -12,7 +12,6 @@ export interface RealmItem {
 	owner: { id: string; username: string };
 	state: RealmState;
 	slot: number | null;
-	port: number | null;
 	players: number;
 	last_played_at: number | null;
 	failed_reason: string | null;

@@ -76,8 +76,6 @@ const MAX_AUDIT: i64 = 200;
 const DEFAULT_AUDIT: i64 = 50;
 /// The sessions of an account's detail.
 const ACCOUNT_SESSIONS: i64 = 100;
-/// The audit rows of an account's detail.
-const ACCOUNT_AUDIT: i64 = 50;
 /// The most reports `GET /v1/admin/network/reports` lists.
 const MAX_REPORTS: i64 = 200;
 /// The longest search of accounts, and the longest action filter, in `char`s.
@@ -226,10 +224,7 @@ impl From<AdminError> for AppError {
             AdminError::Refused(message) => AppError::new(ErrorCode::Forbidden, message),
             AdminError::Internal(error) => {
                 tracing::error!(%error, "an admin operation failed");
-                AppError::new(
-                    ErrorCode::Internal,
-                    "Something went wrong on rustcraft's side.",
-                )
+                AppError::internal()
             }
         }
     }
@@ -789,9 +784,6 @@ struct SessionItem {
     created_at: i64,
     last_used_at: i64,
     expires_at: i64,
-    /// The `PROTOCOL_ID` of the game that used it last; none for an admin session or a game
-    /// too old to tell.
-    game_protocol: Option<i64>,
 }
 
 #[derive(Debug, Serialize)]
@@ -808,8 +800,6 @@ struct RealmItem {
     /// `stopped`, `starting`, `running`, `stopping`, `failed` or `archived`.
     state: String,
     slot: Option<i16>,
-    /// The game port of the slot.
-    port: Option<u16>,
     players: i32,
     last_played_at: Option<i64>,
     failed_reason: Option<String>,
@@ -837,7 +827,7 @@ const REALM_ROW: &str = "SELECT r.id, r.name, r.owner_id, o.username::text AS ow
          r.state_changed_at \
      FROM realms r JOIN accounts o ON o.id = r.owner_id";
 
-fn realm_items(state: &AppState, rows: Vec<RealmRow>) -> Vec<RealmItem> {
+fn realm_items(rows: Vec<RealmRow>) -> Vec<RealmItem> {
     rows.into_iter()
         .map(|row| RealmItem {
             id: row.id,
@@ -848,7 +838,6 @@ fn realm_items(state: &AppState, rows: Vec<RealmRow>) -> Vec<RealmItem> {
             },
             state: row.state,
             slot: row.slot,
-            port: row.slot.map(|slot| state.realms.game_port(slot)),
             players: row.players,
             last_played_at: row.last_played_at.map(unix),
             failed_reason: row.failed_reason,
@@ -915,12 +904,8 @@ struct AccountDetail {
     sessions: Vec<SessionItem>,
     /// All the sessions not expired.
     sessions_total: i64,
-    /// The certificates neither revoked nor expired.
-    active_certificates: i64,
     /// The worlds it owns, archived ones included, oldest first.
     realms: Vec<RealmItem>,
-    /// Its last audit rows, newest first.
-    audit: Vec<AuditItem>,
     /// Its friends, requests and blocks: counts, and the players by name for an admin.
     friends: friends::AccountFriends,
 }
@@ -946,7 +931,7 @@ async fn account(
     .bind(id)
     .fetch_one(db)
     .await?;
-    // id, kind, device, created, last used, expires, game protocol
+    // id, kind, device, created, last used, expires
     type SessionRow = (
         Uuid,
         String,
@@ -954,10 +939,9 @@ async fn account(
         OffsetDateTime,
         OffsetDateTime,
         OffsetDateTime,
-        Option<i64>,
     );
     let session_rows: Vec<SessionRow> = sqlx::query_as(
-        "SELECT id, kind, device_name, created_at, last_used_at, expires_at, game_protocol \
+        "SELECT id, kind, device_name, created_at, last_used_at, expires_at \
              FROM sessions \
              WHERE account_id = $1 AND expires_at > now() \
              ORDER BY last_used_at DESC, id LIMIT $2",
@@ -969,39 +953,20 @@ async fn account(
     let sessions = session_rows
         .into_iter()
         .map(
-            |(id, kind, device_name, created_at, last_used_at, expires_at, game_protocol)| {
-                SessionItem {
-                    id,
-                    kind,
-                    device_name,
-                    created_at: unix(created_at),
-                    last_used_at: unix(last_used_at),
-                    expires_at: unix(expires_at),
-                    game_protocol,
-                }
+            |(id, kind, device_name, created_at, last_used_at, expires_at)| SessionItem {
+                id,
+                kind,
+                device_name,
+                created_at: unix(created_at),
+                last_used_at: unix(last_used_at),
+                expires_at: unix(expires_at),
             },
         )
         .collect();
-    let active_certificates: i64 = sqlx::query_scalar(
-        "SELECT count(*) FROM certificates \
-         WHERE account_id = $1 AND revoked_at IS NULL AND expires_at > now()",
-    )
-    .bind(id)
-    .fetch_one(db)
-    .await?;
     let realms = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "{REALM_ROW} WHERE r.owner_id = $1 ORDER BY r.created_at, r.id"
     )))
     .bind(id)
-    .fetch_all(db)
-    .await?;
-    let audit: Vec<AuditRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "{AUDIT_ROW} WHERE l.account_id = $1 AND ($3 OR {NOT_INVITES}) \
-         ORDER BY l.id DESC LIMIT $2"
-    )))
-    .bind(id)
-    .bind(ACCOUNT_AUDIT)
-    .bind(session.admin)
     .fetch_all(db)
     .await?;
     Ok(Json(AccountDetail {
@@ -1009,9 +974,7 @@ async fn account(
         deleted_at,
         sessions,
         sessions_total,
-        active_certificates,
-        realms: realm_items(&state, realms),
-        audit: audit.into_iter().map(AuditRow::item).collect(),
+        realms: realm_items(realms),
         friends: friends::of(db, id, session.admin).await?,
     }))
 }

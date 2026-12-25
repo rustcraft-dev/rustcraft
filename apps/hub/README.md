@@ -250,8 +250,8 @@ commands still can.
   goes on; a commit that does not read is dropped alone. An account's game is that of its game
   session used last: `game` in `GET /v1/admin/accounts` and `/v1/admin/accounts/<id>`
   (`{"protocol", "commit", "current", "seen_at"}`, `protocol` null for a game older than the
-  header, `game` null without a game session), and `game_protocol` on each session of the
-  detail. A session gone (logged out, expired) takes its game with it.
+  header, `game` null without a game session). A session gone (logged out, expired) takes its game
+  with it.
 - The pages update by themselves: `GET /v1/admin/stream` is a stream of Server-Sent Events, on the
   session cookie, that only names what changed (`event: pulse`, `network`, `realms`, `reports`,
   `accounts`, `update`, `config`, `invites` or `habitants`, `data: {}`), and the page reads it again
