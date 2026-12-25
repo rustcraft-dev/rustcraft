@@ -11,7 +11,7 @@ use std::time::{Duration, Instant, SystemTime};
 use bevy::math::Vec3;
 use bevy_renet::netcode::{ClientAuthentication, NetcodeClientTransport};
 use bevy_renet::RenetClient;
-use server::mods::{is_time_warning, testing, ModLimits, Mods, THINK_INTERVAL};
+use server::mods::{is_time_warning, ModLimits, Mods, THINK_INTERVAL};
 use server::ServerWorldMap;
 use shared::content::{install, Content};
 use shared::messages::{
@@ -23,6 +23,8 @@ use shared::{
     ChannelResolvableExt, ContentSource, GameFolderPaths, GameServerConfig, ModSource,
     PROTOCOL_HASH,
 };
+
+use crate::pack_harness::probe_folder;
 
 /// What a wait gives up after: a hang, never a loaded machine, is that slow
 /// (`docs/how-to/run-the-tests.md`, "A loaded machine").
@@ -264,25 +266,6 @@ impl TestClient {
     }
 }
 
-/// A temporary game folder whose assets hold the content files of the game and the probe pack.
-fn game_folder() -> (tempfile::TempDir, GameFolderPaths) {
-    let tmp = tempfile::tempdir().unwrap();
-    let paths = GameFolderPaths {
-        game_folder_path: tmp.path().to_path_buf(),
-        assets_folder_path: tmp.path().join("assets"),
-    };
-    let content = paths.assets_folder_path.join("content");
-    let base = content.join("rustcraft");
-    std::fs::create_dir_all(&base).unwrap();
-    let game = shared::paths::source_assets().join("content/rustcraft");
-    for entry in std::fs::read_dir(game).unwrap() {
-        let path = entry.unwrap().path();
-        std::fs::copy(&path, base.join(path.file_name().unwrap())).unwrap();
-    }
-    testing::copy_pack("probe", &content);
-    (tmp, paths)
-}
-
 /// Starts a solo server of `paths`, which reads its content files and runs its packs' mods.
 fn start_server(paths: &GameFolderPaths) -> (std::net::SocketAddr, thread::JoinHandle<()>) {
     let socket =
@@ -310,7 +293,7 @@ fn start_server(paths: &GameFolderPaths) -> (std::net::SocketAddr, thread::JoinH
 
 #[test]
 fn a_mob_a_mod_spawns_reaches_the_client_as_of_its_pack_kind() {
-    let (_tmp, paths) = game_folder();
+    let (_tmp, paths) = probe_folder();
     let (addr, server) = start_server(&paths);
     let (mut client, content) = TestClient::join(addr, "prober");
     let moth = content
@@ -339,7 +322,7 @@ fn a_mob_a_mod_spawns_reaches_the_client_as_of_its_pack_kind() {
 /// no one either. `players::held` reads the main hand.
 #[test]
 fn a_mod_tames_a_mob_of_its_pack_which_its_owner_then_rides() {
-    let (_tmp, paths) = game_folder();
+    let (_tmp, paths) = probe_folder();
     let (addr, server) = start_server(&paths);
     let (mut client, _content) = TestClient::join(addr, "tamer");
     client.land();
@@ -370,7 +353,7 @@ fn a_mod_tames_a_mob_of_its_pack_which_its_owner_then_rides() {
 
 #[test]
 fn the_mod_thinks_five_times_a_second_and_the_engine_moves_the_mob() {
-    let (_tmp, paths) = game_folder();
+    let (_tmp, paths) = probe_folder();
     let (addr, server) = start_server(&paths);
     let (mut client, _) = TestClient::join(addr, "prober");
     client.land();
@@ -410,7 +393,7 @@ fn the_mod_thinks_five_times_a_second_and_the_engine_moves_the_mob() {
 
 #[test]
 fn the_mobs_of_a_disabled_pack_stand() {
-    let (_tmp, paths) = game_folder();
+    let (_tmp, paths) = probe_folder();
     let (addr, server) = start_server(&paths);
     let (mut client, _) = TestClient::join(addr, "prober");
     client.land();
@@ -441,7 +424,7 @@ fn the_mobs_of_a_disabled_pack_stand() {
 #[test]
 #[ignore]
 fn think_costs() {
-    let (_tmp, paths) = game_folder();
+    let (_tmp, paths) = probe_folder();
     let content = paths.assets_folder_path.join("content");
     let (loaded, ..) = Content::load_packs(&content.join("rustcraft"), None).unwrap();
     let moth = loaded.mob_named("probe_moth").unwrap();

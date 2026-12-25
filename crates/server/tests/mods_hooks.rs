@@ -40,6 +40,8 @@ use shared::{
     NewWorldSettings, PROTOCOL_HASH,
 };
 
+use crate::pack_harness::probe_folder;
+
 /// What a wait gives up after: a hang, never a loaded machine, is that slow
 /// (`docs/how-to/run-the-tests.md`, "A loaded machine").
 const WAIT_TIMEOUT: Duration = Duration::from_secs(60);
@@ -326,25 +328,6 @@ impl TestClient {
     }
 }
 
-/// A temporary game folder whose assets hold the content files of the game and the probe pack.
-fn game_folder() -> (tempfile::TempDir, GameFolderPaths) {
-    let tmp = tempfile::tempdir().unwrap();
-    let paths = GameFolderPaths {
-        game_folder_path: tmp.path().to_path_buf(),
-        assets_folder_path: tmp.path().join("assets"),
-    };
-    let content = paths.assets_folder_path.join("content");
-    let base = content.join("rustcraft");
-    std::fs::create_dir_all(&base).unwrap();
-    let game = shared::paths::source_assets().join("content/rustcraft");
-    for entry in std::fs::read_dir(game).unwrap() {
-        let path = entry.unwrap().path();
-        std::fs::copy(&path, base.join(path.file_name().unwrap())).unwrap();
-    }
-    testing::copy_pack("probe", &content);
-    (tmp, paths)
-}
-
 /// Starts a solo server of `paths`, which reads its content files and runs its packs' mods.
 fn start_server(paths: &GameFolderPaths) -> (std::net::SocketAddr, thread::JoinHandle<()>) {
     start_server_with(paths, Default::default())
@@ -378,9 +361,9 @@ fn start_server_with(
     )
 }
 
-/// A game folder of `game_folder` whose probe pack has its `worldgen.wasm` too.
+/// A game folder of `probe_folder` whose probe pack has its `worldgen.wasm` too.
 fn game_folder_with_worldgen() -> (tempfile::TempDir, GameFolderPaths) {
-    let (tmp, paths) = game_folder();
+    let (tmp, paths) = probe_folder();
     let probe = paths.assets_folder_path.join("content").join("probe");
     std::fs::copy(
         testing::fixture("probe", "worldgen.wasm"),
@@ -489,7 +472,7 @@ fn a_gameplay_mod_reads_the_ground_of_the_world_from_its_init() {
 
 #[test]
 fn a_click_on_a_scripted_block_runs_the_hook_and_the_client_sees_the_result() {
-    let (_tmp, paths) = game_folder();
+    let (_tmp, paths) = probe_folder();
     let (addr, server) = start_server(&paths);
     let mut client = TestClient::join(addr, "prober");
     let (seal, camera) = client.seal_ahead();
@@ -510,7 +493,7 @@ fn a_click_on_a_scripted_block_runs_the_hook_and_the_client_sees_the_result() {
 
 #[test]
 fn a_click_on_a_scripted_block_of_a_disabled_pack_does_nothing() {
-    let (_tmp, paths) = game_folder();
+    let (_tmp, paths) = probe_folder();
     let (addr, server) = start_server(&paths);
     let mut client = TestClient::join(addr, "prober");
     let (seal, camera) = client.seal_ahead();
@@ -540,7 +523,7 @@ fn a_click_on_a_scripted_block_of_a_disabled_pack_does_nothing() {
 
 #[test]
 fn locate_of_a_mod_place_answers_like_the_games() {
-    let (_tmp, paths) = game_folder();
+    let (_tmp, paths) = probe_folder();
     let (addr, server) = start_server(&paths);
     let mut client = TestClient::join(addr, "prober");
 
@@ -560,7 +543,7 @@ fn locate_of_a_mod_place_answers_like_the_games() {
 
 #[test]
 fn probe_show_sends_a_title_to_the_player_and_a_sound_where_it_is() {
-    let (_tmp, paths) = game_folder();
+    let (_tmp, paths) = probe_folder();
     let (addr, server) = start_server(&paths);
     let mut client = TestClient::join(addr, "prober");
     let position = client.land("the player on the ground");
@@ -586,7 +569,7 @@ fn probe_show_sends_a_title_to_the_player_and_a_sound_where_it_is() {
 
 #[test]
 fn the_side_panel_is_sent_cut_and_only_when_it_changed_and_the_action_bar_each_time() {
-    let (_tmp, paths) = game_folder();
+    let (_tmp, paths) = probe_folder();
     let (addr, server) = start_server(&paths);
     let mut client = TestClient::join(addr, "prober");
     let sidebars = |client: &mut TestClient| -> Vec<(String, Vec<String>)> {
@@ -641,7 +624,7 @@ fn the_side_panel_is_sent_cut_and_only_when_it_changed_and_the_action_bar_each_t
 
 #[test]
 fn the_boss_bar_of_a_mod_is_sent_only_when_it_changed_and_a_map_it_lacks_is_refused() {
-    let (_tmp, paths) = game_folder();
+    let (_tmp, paths) = probe_folder();
     let (addr, server) = start_server(&paths);
     let mut client = TestClient::join(addr, "prober");
     let bars = |client: &mut TestClient| -> Vec<Option<ModBossBarView>> {
@@ -724,7 +707,7 @@ fn round_trip(client: &mut TestClient) {
 
 #[test]
 fn the_scenery_of_a_mod_reaches_every_player_those_who_join_later_too_and_goes_with_it() {
-    let (_tmp, paths) = game_folder();
+    let (_tmp, paths) = probe_folder();
     let (addr, server) = start_server(&paths);
     let mut client = TestClient::join(addr, "prober");
     // a label twice, a film past its bounds and a marked block: sent once each
@@ -844,7 +827,7 @@ fn the_scenery_of_a_mod_reaches_every_player_those_who_join_later_too_and_goes_w
 
 #[test]
 fn the_players_a_spectator_may_follow_are_sent_cut_and_only_when_they_changed() {
-    let (_tmp, paths) = game_folder();
+    let (_tmp, paths) = probe_folder();
     let (addr, server) = start_server(&paths);
     let mut client = TestClient::join(addr, "prober");
     // twice the same players, then 20 of them, then its eyes back twice; a line over the
@@ -885,7 +868,7 @@ fn the_players_a_spectator_may_follow_are_sent_cut_and_only_when_they_changed() 
 
 #[test]
 fn the_texts_sounds_looks_slots_zones_and_cooldowns_of_a_mod_reach_its_player() {
-    let (_tmp, paths) = game_folder();
+    let (_tmp, paths) = probe_folder();
     let (addr, server) = start_server(&paths);
     let mut client = TestClient::join(addr, "prober");
     let names = client.wait_for("the join answer", |m| match m {
@@ -960,7 +943,7 @@ fn the_texts_sounds_looks_slots_zones_and_cooldowns_of_a_mod_reach_its_player() 
 
 #[test]
 fn a_right_click_with_an_item_of_a_mod_reaches_it_through_the_simulation() {
-    let (_tmp, paths) = game_folder();
+    let (_tmp, paths) = probe_folder();
     let (addr, server) = start_server(&paths);
     let mut client = TestClient::join(addr, "prober");
     let (_, camera) = client.seal_ahead();
@@ -988,7 +971,7 @@ fn a_right_click_with_an_item_of_a_mod_reaches_it_through_the_simulation() {
 
 #[test]
 fn the_waiting_room_is_sent_cut_and_only_when_it_changed() {
-    let (_tmp, paths) = game_folder();
+    let (_tmp, paths) = probe_folder();
     let (addr, server) = start_server(&paths);
     let mut client = TestClient::join(addr, "prober");
     let rooms = |client: &mut TestClient| -> Vec<Option<WaitingRoomView>> {
@@ -1034,7 +1017,7 @@ fn the_waiting_room_is_sent_cut_and_only_when_it_changed() {
 
 #[test]
 fn the_options_of_a_waiting_room_and_a_series_are_sent_cut_and_only_when_they_changed() {
-    let (_tmp, paths) = game_folder();
+    let (_tmp, paths) = probe_folder();
     let (addr, server) = start_server(&paths);
     let mut client = TestClient::join(addr, "prober");
     // the same room twice: once, its options cut to 8 and their labels to 40 characters
@@ -1082,7 +1065,7 @@ fn the_options_of_a_waiting_room_and_a_series_are_sent_cut_and_only_when_they_ch
 
 #[test]
 fn the_ceremony_of_a_round_is_sent_cut_and_only_when_it_changed() {
-    let (_tmp, paths) = game_folder();
+    let (_tmp, paths) = probe_folder();
     let (addr, server) = start_server(&paths);
     let mut client = TestClient::join(addr, "prober");
     // twice the same: each sent once; taken away twice: once
@@ -1157,7 +1140,7 @@ fn the_ceremony_of_a_round_is_sent_cut_and_only_when_it_changed() {
 
 #[test]
 fn the_players_are_told_the_commands_of_the_mods_when_a_pack_is_disabled() {
-    let (_tmp, paths) = game_folder();
+    let (_tmp, paths) = probe_folder();
     let (addr, server) = start_server(&paths);
     let mut client = TestClient::join(addr, "prober");
     client.send(ClientToServerMessage::ChatMessage(ChatMessageRequest {
@@ -1177,7 +1160,7 @@ fn the_players_are_told_the_commands_of_the_mods_when_a_pack_is_disabled() {
 /// install it, the probe's mod loaded on it, and a world of 8 chunks with a player at
 /// (1.5, 2.2, 3.5).
 fn probe_and_world() -> (tempfile::TempDir, Mods, ServerWorldMap) {
-    let (tmp, paths) = game_folder();
+    let (tmp, paths) = probe_folder();
     let content = paths.assets_folder_path.join("content");
     let (loaded, ..) = Content::load_packs(&content.join("rustcraft"), None).unwrap();
     install(loaded);
@@ -1891,7 +1874,7 @@ fn a_command_for_all_is_open_to_every_player() {
 /// operators' `/gamerule`.
 #[test]
 fn a_server_tells_the_mods_what_its_players_do() {
-    let (_tmp, paths) = game_folder();
+    let (_tmp, paths) = probe_folder();
     let (addr, server) = start_server(&paths);
     let mut client = TestClient::join(addr, "prober");
     assert_eq!(client.ask("/probe events"), "joined 7");
@@ -1973,7 +1956,7 @@ fn a_server_tells_the_mods_what_its_players_do() {
 /// A command of a mod is an operator's, but one it registered for all.
 #[test]
 fn a_player_who_is_no_operator_runs_the_commands_for_all_only() {
-    let (_tmp, paths) = game_folder();
+    let (_tmp, paths) = probe_folder();
     let socket =
         server::acquire_local_ephemeral_udp_socket(IpAddr::V4(Ipv4Addr::LOCALHOST)).unwrap();
     let addr = socket.local_addr().unwrap();
@@ -2006,7 +1989,7 @@ fn a_player_who_is_no_operator_runs_the_commands_for_all_only() {
 /// mods too: a mini-game that still counts it deals it no waiting room when it comes back.
 #[test]
 fn a_mod_is_told_of_a_player_who_leaves_a_dedicated_server_with_exit() {
-    let (_tmp, paths) = game_folder();
+    let (_tmp, paths) = probe_folder();
     std::fs::write(
         paths.game_folder_path.join(server::OPS_FILE),
         r#"["prober"]"#,
@@ -2315,7 +2298,7 @@ fn the_network_is_unavailable_off_it_and_a_lobby_has_no_phase() {
 /// end, while the runner sees nothing of it.
 #[test]
 fn a_ghost_recorded_by_a_mod_plays_to_its_viewer_alone() {
-    let (_tmp, paths) = game_folder();
+    let (_tmp, paths) = probe_folder();
     let (addr, server) = start_server(&paths);
     let mut runner = TestClient::join(addr, "Runner");
     let mut viewer = TestClient::join_as(addr, "Viewer", 8);
@@ -2539,7 +2522,7 @@ fn a_ghost_is_kept_on_the_hub_and_loaded_back() {
 
 #[test]
 fn a_shot_of_the_camera_is_sent_within_its_bounds_and_only_when_it_changed() {
-    let (_tmp, paths) = game_folder();
+    let (_tmp, paths) = probe_folder();
     let (addr, server) = start_server(&paths);
     let mut client = TestClient::join(addr, "prober");
     // twice the same orbit, too long and too near; a path of too many keys; a point out of
@@ -2657,7 +2640,7 @@ fn a_mod_replays_a_moment_with_the_player_whole_and_the_world_as_it_was() {
 
 #[test]
 fn a_shop_is_sent_within_its_bounds_when_it_opens_or_changed() {
-    let (_tmp, paths) = game_folder();
+    let (_tmp, paths) = probe_folder();
     let (addr, server) = start_server(&paths);
     let mut client = TestClient::join(addr, "prober");
     // opened twice, too big; the same as an update; a smaller one as an update; a command that

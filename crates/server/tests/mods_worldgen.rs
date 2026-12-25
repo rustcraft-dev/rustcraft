@@ -14,6 +14,8 @@ use shared::content::{install, Content};
 use shared::world::liquid::{FALLING_LEVEL, WATER};
 use shared::world::{BlockData, BlockDirection, BlockId, Chunk};
 
+use crate::pack_harness::write_content_files;
+
 const SEED: u32 = 42;
 /// The chunk the probe's worldgen changes, and one beside it.
 const CLAIMED: IVec3 = IVec3::new(4, 4, 4);
@@ -23,12 +25,7 @@ const BESIDE: IVec3 = IVec3::new(5, 4, 4);
 fn content() -> tempfile::TempDir {
     let tmp = tempfile::tempdir().unwrap();
     let base = tmp.path().join("rustcraft");
-    std::fs::create_dir_all(&base).unwrap();
-    let game = shared::paths::source_assets().join("content/rustcraft");
-    for entry in std::fs::read_dir(game).unwrap() {
-        let path = entry.unwrap().path();
-        std::fs::copy(&path, base.join(path.file_name().unwrap())).unwrap();
-    }
+    write_content_files(&base, &[]);
     let probe = tmp.path().join("probe");
     std::fs::create_dir_all(&probe).unwrap();
     std::fs::copy(fixture("probe", "probe.ron"), probe.join("probe.ron")).unwrap();

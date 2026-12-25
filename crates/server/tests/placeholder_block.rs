@@ -2,195 +2,15 @@
 //! defined it: the block is kept as a placeholder, and the world saves it back under its name.
 //! It installs content other than the game's, so it is alone in its file and its process.
 
-use std::net::{IpAddr, Ipv4Addr, UdpSocket};
-use std::thread;
-use std::time::{Duration, Instant, SystemTime};
-
 use bevy::math::IVec3;
-use bevy_renet::netcode::{ClientAuthentication, NetcodeClientTransport};
-use bevy_renet::RenetClient;
-use shared::content::{content, BlockProps, Content};
-use shared::messages::{
-    AuthRegisterRequest, ChatMessageRequest, ClientToServerMessage, ServerToClientMessage,
-};
+use server::mods::testing;
+use shared::content::{content, BlockProps};
 use shared::world::{
     global_block_to_chunk_pos, to_local_pos, BlockData, BlockDirection, BlockId, LEGACY_BLOCK_NAMES,
 };
-use shared::{
-    game_message_to_payload, get_shared_renet_config, payload_to_game_message,
-    ChannelResolvableExt, ContentSource, GameFolderPaths, GameServerConfig, PROTOCOL_HASH,
-};
+use shared::{GameServerConfig, ModSource};
 
-/// What a wait gives up after: a hang, never a loaded machine, is that slow
-/// (`docs/how-to/run-the-tests.md`, "A loaded machine").
-const WAIT_TIMEOUT: Duration = Duration::from_secs(60);
-
-struct TestClient {
-    client: RenetClient,
-    transport: NetcodeClientTransport,
-    inbox: Vec<ServerToClientMessage>,
-    last_pump: Instant,
-}
-
-impl TestClient {
-    fn connect(server_addr: std::net::SocketAddr) -> Self {
-        let authentication = ClientAuthentication::Unsecure {
-            server_addr,
-            client_id: 7,
-            user_data: None,
-            protocol_id: PROTOCOL_HASH,
-        };
-        let socket = UdpSocket::bind("127.0.0.1:0").unwrap();
-        let now = SystemTime::now()
-            .duration_since(SystemTime::UNIX_EPOCH)
-            .unwrap();
-        Self {
-            client: RenetClient::new(get_shared_renet_config()),
-            transport: NetcodeClientTransport::new(now, authentication, socket).unwrap(),
-            inbox: Vec::new(),
-            last_pump: Instant::now(),
-        }
-    }
-
-    fn pump(&mut self) {
-        let dt = self.last_pump.elapsed();
-        self.last_pump = Instant::now();
-        self.client.update(dt);
-        if self.transport.update(dt, &mut self.client).is_ok() {
-            for channel in server::testing::STC_READ_ORDER {
-                while let Some(payload) = self.client.receive_message(channel) {
-                    self.inbox.extend(
-                        payload_to_game_message::<ServerToClientMessage>(&payload)
-                            .unwrap()
-                            .unbatched(),
-                    );
-                }
-            }
-            let _ = self.transport.send_packets(&mut self.client);
-        }
-        thread::sleep(Duration::from_millis(5));
-    }
-
-    fn send(&mut self, message: ClientToServerMessage) {
-        let channel = message.get_channel_id();
-        self.client
-            .send_message(channel, game_message_to_payload(message));
-    }
-
-    /// Pumps until a message accepted by `pick` arrives, and removes it from the inbox.
-    fn wait_for<T>(
-        &mut self,
-        what: &str,
-        mut pick: impl FnMut(&ServerToClientMessage) -> Option<T>,
-    ) -> T {
-        let start = Instant::now();
-        loop {
-            if let Some(index) = self.inbox.iter().position(|m| pick(m).is_some()) {
-                return pick(&self.inbox.remove(index)).unwrap();
-            }
-            assert!(
-                start.elapsed() < WAIT_TIMEOUT,
-                "timed out waiting for {what}"
-            );
-            self.pump();
-        }
-    }
-
-    fn wait_for_content(&mut self) -> Content {
-        self.wait_for("the content", |m| match m {
-            ServerToClientMessage::Content(content) => Some(content.clone()),
-            _ => None,
-        })
-    }
-
-    /// Connects, then joins as `username`.
-    fn join(server_addr: std::net::SocketAddr, username: &str) -> Self {
-        let mut client = Self::connect(server_addr);
-        let start = Instant::now();
-        while !client.client.is_connected() {
-            assert!(start.elapsed() < WAIT_TIMEOUT, "the client did not connect");
-            client.pump();
-        }
-        client.send(ClientToServerMessage::AuthRegisterRequest(
-            AuthRegisterRequest {
-                username: username.to_string(),
-                render_distance: 2,
-                skin: Default::default(),
-                proof: None,
-                chunk_cache: false,
-            },
-        ));
-        client
-    }
-
-    /// Leaves, which stops the solo server once it saved the world.
-    fn exit(mut self, server: thread::JoinHandle<()>) {
-        self.send(ClientToServerMessage::Exit);
-        let _ = self.transport.send_packets(&mut self.client);
-        let start = Instant::now();
-        while !server.is_finished() {
-            assert!(start.elapsed() < WAIT_TIMEOUT, "the server did not stop");
-            thread::sleep(Duration::from_millis(5));
-        }
-        server.join().unwrap();
-    }
-
-    /// The next chat message of the server, the answers to the commands.
-    fn wait_for_chat(&mut self) -> String {
-        self.wait_for("a chat message of the server", |m| match m {
-            ServerToClientMessage::ChatMessage(message) if message.author == "Server" => {
-                Some(message.content.clone())
-            }
-            _ => None,
-        })
-    }
-
-    fn chat(&mut self, line: &str) {
-        self.send(ClientToServerMessage::ChatMessage(ChatMessageRequest {
-            content: line.to_string(),
-        }));
-    }
-}
-
-/// Copies the content files of the game into the assets of `paths`, and beside them the probe's
-/// mod: `/probe where` answers the block its author stands in, `/probe set x y z name` puts a
-/// block.
-fn write_assets(paths: &GameFolderPaths) {
-    let content = paths.assets_folder_path.join("content");
-    let base = content.join("rustcraft");
-    std::fs::create_dir_all(&base).unwrap();
-    let game = shared::paths::source_assets().join("content/rustcraft");
-    for entry in std::fs::read_dir(game).unwrap() {
-        let path = entry.unwrap().path();
-        std::fs::copy(&path, base.join(path.file_name().unwrap())).unwrap();
-    }
-    server::mods::testing::copy_mod("probe", &content);
-}
-
-/// Starts a solo server of the world `kept` in `paths`, on the content files of the game.
-fn start_server(paths: &GameFolderPaths) -> (std::net::SocketAddr, thread::JoinHandle<()>) {
-    let socket =
-        server::acquire_local_ephemeral_udp_socket(IpAddr::V4(Ipv4Addr::LOCALHOST)).unwrap();
-    let addr = socket.local_addr().unwrap();
-    server::testing::generation_at_full_priority();
-    let config = GameServerConfig {
-        world_name: "kept".to_string(),
-        is_solo: true,
-        solo_host: None,
-        saves: None,
-        max_render_distance: 2,
-        max_players: shared::MAX_PLAYERS,
-        new_world: Default::default(),
-        auth: Default::default(),
-        content: ContentSource::Files,
-        mods: shared::ModSource::Packs,
-    };
-    let paths = paths.clone();
-    (
-        addr,
-        thread::spawn(move || server::init(socket, config, paths).unwrap()),
-    )
-}
+use crate::pack_harness::{plain_folder, serve, solo_config, TestClient};
 
 fn read_meta(world_dir: &std::path::Path) -> server::WorldMeta {
     ron::de::from_str(&std::fs::read_to_string(world_dir.join("world.ron")).unwrap()).unwrap()
@@ -198,12 +18,14 @@ fn read_meta(world_dir: &std::path::Path) -> server::WorldMeta {
 
 #[test]
 fn a_block_whose_file_is_gone_is_kept_under_its_name() {
-    let tmp = tempfile::tempdir().unwrap();
-    let paths = GameFolderPaths {
-        game_folder_path: tmp.path().to_path_buf(),
-        assets_folder_path: tmp.path().join("assets"),
+    let (tmp, paths) = plain_folder();
+    // the probe's mod: `/probe where` answers the block its author stands in, `/probe set x y z
+    // name` puts a block
+    testing::copy_mod("probe", &paths.assets_folder_path.join("content"));
+    let config = || GameServerConfig {
+        mods: ModSource::Packs,
+        ..solo_config("kept")
     };
-    write_assets(&paths);
     assert_eq!(
         BlockId::from_name("glow_moss"),
         None,
@@ -211,12 +33,10 @@ fn a_block_whose_file_is_gone_is_kept_under_its_name() {
     );
 
     // 1. A world is made and saved, around where its player stands
-    let (addr, server) = start_server(&paths);
+    let (addr, server) = serve(&paths, config());
     let mut client = TestClient::join(addr, "keeper");
-    client.wait_for_content();
-    client.chat("/probe where");
     let at: Vec<i32> = client
-        .wait_for_chat()
+        .ask("/probe where")
         .split_whitespace()
         .map(|word| word.parse().unwrap())
         .collect();
@@ -244,19 +64,18 @@ fn a_block_whose_file_is_gone_is_kept_under_its_name() {
     server::write_chunk_in_region(&chunks_dir, chunk_pos, &chunk).unwrap();
 
     // 3. Opened again: the moss is a placeholder of its name, and the player is sent it
-    let (addr, server) = start_server(&paths);
-    let mut client = TestClient::join(addr, "keeper");
-    let joined: Content = client.wait_for_content();
+    let (addr, server) = serve(&paths, config());
+    let (mut client, joined) = TestClient::join_with_content(addr, "keeper");
     let moss = BlockId::from_name("glow_moss").expect("a placeholder holds its place");
     assert_eq!(joined.block_named("glow_moss"), Some(moss));
     let debug = content().block(BlockId::Debug);
     assert_eq!(*content().block(moss), BlockProps::placeholder(debug));
     // a change to its chunk, so that the chunk is saved again
-    client.chat(&format!(
+    let set = format!(
         "/probe set {} {} {} stone",
         stone_at.x, stone_at.y, stone_at.z
-    ));
-    assert_eq!(client.wait_for_chat(), "ok");
+    );
+    assert_eq!(client.ask(&set), "ok");
     client.exit(server);
 
     // 4. Saved back under its name, in the chunk written again

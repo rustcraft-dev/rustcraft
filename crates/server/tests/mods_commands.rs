@@ -22,6 +22,8 @@ use shared::{
     PROTOCOL_HASH,
 };
 
+use crate::pack_harness::probe_folder;
+
 /// What a wait gives up after: a hang, never a loaded machine, is that slow
 /// (`docs/how-to/run-the-tests.md`, "A loaded machine").
 const WAIT_TIMEOUT: Duration = Duration::from_secs(60);
@@ -154,33 +156,6 @@ impl TestClient {
     }
 }
 
-/// A temporary game folder whose assets hold the content files of the game and the probe pack,
-/// with its `gameplay.wasm` replaced by the probe's `wasm` when one is given.
-fn game_folder(wasm: Option<&str>) -> (tempfile::TempDir, GameFolderPaths) {
-    let tmp = tempfile::tempdir().unwrap();
-    let paths = GameFolderPaths {
-        game_folder_path: tmp.path().to_path_buf(),
-        assets_folder_path: tmp.path().join("assets"),
-    };
-    let content = paths.assets_folder_path.join("content");
-    let base = content.join("rustcraft");
-    std::fs::create_dir_all(&base).unwrap();
-    let game = shared::paths::source_assets().join("content/rustcraft");
-    for entry in std::fs::read_dir(game).unwrap() {
-        let path = entry.unwrap().path();
-        std::fs::copy(&path, base.join(path.file_name().unwrap())).unwrap();
-    }
-    testing::copy_pack("probe", &content);
-    if let Some(wasm) = wasm {
-        std::fs::copy(
-            testing::fixture("probe", wasm),
-            content.join("probe").join("gameplay.wasm"),
-        )
-        .unwrap();
-    }
-    (tmp, paths)
-}
-
 /// Starts a solo server of `paths`, which reads its content files and runs its packs' mods.
 fn start_server(paths: &GameFolderPaths) -> (std::net::SocketAddr, thread::JoinHandle<()>) {
     let socket =
@@ -208,7 +183,7 @@ fn start_server(paths: &GameFolderPaths) -> (std::net::SocketAddr, thread::JoinH
 
 #[test]
 fn a_mod_command_answers_and_changes_the_world() {
-    let (_tmp, paths) = game_folder(None);
+    let (_tmp, paths) = probe_folder();
     let (addr, server) = start_server(&paths);
     let mut client = TestClient::join(addr, "prober");
 
@@ -237,7 +212,7 @@ fn a_mod_command_answers_and_changes_the_world() {
 
 #[test]
 fn a_pack_with_sources_and_no_wasm_is_told_to_the_operator() {
-    let (_tmp, paths) = game_folder(None);
+    let (_tmp, paths) = probe_folder();
     let ghost = paths.assets_folder_path.join("content/ghost/mod");
     std::fs::create_dir_all(&ghost).unwrap();
     std::fs::write(ghost.join("Cargo.toml"), "[workspace]\n").unwrap();
@@ -256,7 +231,12 @@ fn a_pack_with_sources_and_no_wasm_is_told_to_the_operator() {
 
 #[test]
 fn a_mod_built_for_another_version_of_the_api_is_told_to_be_rebuilt() {
-    let (_tmp, paths) = game_folder(Some("gameplay_old_api.wasm"));
+    let (_tmp, paths) = probe_folder();
+    std::fs::copy(
+        testing::fixture("probe", "gameplay_old_api.wasm"),
+        paths.assets_folder_path.join("content/probe/gameplay.wasm"),
+    )
+    .unwrap();
     let (addr, server) = start_server(&paths);
     let mut client = TestClient::join(addr, "prober");
 

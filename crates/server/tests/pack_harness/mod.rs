@@ -1,7 +1,7 @@
 #![allow(dead_code)]
-//! The harness of the tests of the packs: a temporary game folder holding the content of the
-//! game and one pack, a real server on it, and a client that talks to it. Each test binary
-//! uses a part of it.
+//! The harness of the tests of the content and of the packs: a temporary game folder holding the
+//! content of the game, and a pack beside it, a real server on it, and a client that talks to
+//! it. Each test file uses a part of it.
 
 use std::net::{IpAddr, Ipv4Addr, UdpSocket};
 use std::path::{Path, PathBuf};
@@ -76,38 +76,50 @@ pub fn source_content() -> PathBuf {
     shared::paths::source_assets().join("content")
 }
 
-/// A temporary game folder whose assets hold the content files of the game and the pack in
-/// `source` as `pack`, with its `gameplay.wasm` and `worldgen.wasm` (those it has). Panics when
-/// they are not built.
-pub fn game_folder(source: &Path, pack: &str) -> (tempfile::TempDir, GameFolderPaths) {
+/// The paths of a game in `folder`, which reads its content files from its assets.
+pub fn paths_in(folder: &Path) -> GameFolderPaths {
+    GameFolderPaths {
+        game_folder_path: folder.to_path_buf(),
+        assets_folder_path: folder.join("assets"),
+    }
+}
+
+/// A temporary game folder whose assets hold the content files of the game.
+pub fn plain_folder() -> (tempfile::TempDir, GameFolderPaths) {
     let tmp = tempfile::tempdir().unwrap();
-    let paths = GameFolderPaths {
-        game_folder_path: tmp.path().to_path_buf(),
-        assets_folder_path: tmp.path().join("assets"),
-    };
-    let content = paths.assets_folder_path.join("content");
-    for (name, from) in [
-        ("rustcraft", source_content().join("rustcraft")),
-        (pack, source.to_path_buf()),
-    ] {
-        let to = content.join(name);
-        std::fs::create_dir_all(&to).unwrap();
-        for entry in std::fs::read_dir(from).unwrap() {
-            let path = entry.unwrap().path();
-            // its content files and its manifest
-            if path.extension().is_some_and(|ext| ext == "ron")
-                || path
-                    .file_name()
-                    .is_some_and(shared::content::manifest::is_manifest_file)
-            {
-                std::fs::copy(&path, to.join(path.file_name().unwrap())).unwrap();
-            }
+    let paths = paths_in(tmp.path());
+    write_content_files(&paths.assets_folder_path.join("content/rustcraft"), &[]);
+    (tmp, paths)
+}
+
+/// `plain_folder`, with the pack of the tests `probe` and its `gameplay.wasm`.
+pub fn probe_folder() -> (tempfile::TempDir, GameFolderPaths) {
+    let (tmp, paths) = plain_folder();
+    server::mods::testing::copy_pack("probe", &paths.assets_folder_path.join("content"));
+    (tmp, paths)
+}
+
+/// `plain_folder`, with the pack in `source` as `pack`, and its `gameplay.wasm` and
+/// `worldgen.wasm` (those it has). Panics when they are not built.
+pub fn game_folder(source: &Path, pack: &str) -> (tempfile::TempDir, GameFolderPaths) {
+    let (tmp, paths) = plain_folder();
+    let to = paths.assets_folder_path.join("content").join(pack);
+    std::fs::create_dir_all(&to).unwrap();
+    for entry in std::fs::read_dir(source).unwrap() {
+        let path = entry.unwrap().path();
+        // its content files and its manifest
+        if path.extension().is_some_and(|ext| ext == "ron")
+            || path
+                .file_name()
+                .is_some_and(shared::content::manifest::is_manifest_file)
+        {
+            std::fs::copy(&path, to.join(path.file_name().unwrap())).unwrap();
         }
     }
     server::mods::testing::assert_built(source);
     for wasm in ["gameplay.wasm", "worldgen.wasm"] {
         if source.join(wasm).is_file() {
-            std::fs::copy(source.join(wasm), content.join(pack).join(wasm)).unwrap();
+            std::fs::copy(source.join(wasm), to.join(wasm)).unwrap();
         }
     }
     (tmp, paths)
@@ -129,6 +141,11 @@ pub struct TestClient {
 impl TestClient {
     /// Connects, then joins as `username`.
     pub fn join(server_addr: std::net::SocketAddr, username: &str) -> Self {
+        Self::join_with_content(server_addr, username).0
+    }
+
+    /// `join`, with the content the server sent.
+    pub fn join_with_content(server_addr: std::net::SocketAddr, username: &str) -> (Self, Content) {
         let authentication = ClientAuthentication::Unsecure {
             server_addr,
             client_id: CLIENT_ID,
@@ -164,10 +181,8 @@ impl TestClient {
             },
         ));
         // joined once sent the content
-        client.wait_for("the content", |m| {
-            matches!(m, ServerToClientMessage::Content(_)).then_some(())
-        });
-        client
+        let content = client.wait_for_content();
+        (client, content)
     }
 
     pub fn pump(&mut self) {
@@ -254,6 +269,14 @@ impl TestClient {
         }
     }
 
+    /// The next content of the server: sent at join, and after a reload that changed it.
+    pub fn wait_for_content(&mut self) -> Content {
+        self.wait_for("the content", |m| match m {
+            ServerToClientMessage::Content(content) => Some(content.clone()),
+            _ => None,
+        })
+    }
+
     /// The next chat message of the server: the answers to the commands, the lines of the
     /// mods and the notices, but the warnings of a mod over its time (`is_time_warning`).
     pub fn wait_for_chat(&mut self) -> String {
@@ -268,11 +291,15 @@ impl TestClient {
         })
     }
 
-    /// Sends `line`, and returns the answer of the server.
-    pub fn ask(&mut self, line: &str) -> String {
+    pub fn chat(&mut self, line: &str) {
         self.send(ClientToServerMessage::ChatMessage(ChatMessageRequest {
             content: line.to_string(),
         }));
+    }
+
+    /// Sends `line`, and returns the answer of the server.
+    pub fn ask(&mut self, line: &str) -> String {
+        self.chat(line);
         self.wait_for_chat()
     }
 
@@ -308,12 +335,46 @@ impl TestClient {
 
     /// Sends `input`, and returns its time.
     pub fn input(&mut self, input: PlayerFrameInput) -> u64 {
-        self.time_ms += 1;
-        let time_ms = self.time_ms;
-        self.send(ClientToServerMessage::PlayerInputs(vec![
-            PlayerFrameInput { time_ms, ..input },
-        ]));
-        time_ms
+        self.inputs([input])
+    }
+
+    /// Sends `inputs` in one message, one after the other, and returns the time of the last.
+    pub fn inputs(&mut self, inputs: impl IntoIterator<Item = PlayerFrameInput>) -> u64 {
+        let inputs = inputs
+            .into_iter()
+            .map(|input| {
+                self.time_ms += 1;
+                PlayerFrameInput {
+                    time_ms: self.time_ms,
+                    ..input
+                }
+            })
+            .collect();
+        self.send(ClientToServerMessage::PlayerInputs(inputs));
+        self.time_ms
+    }
+
+    /// Lets the player fall to the ground, and returns where it stands. The server holds a player
+    /// still while the chunks under it are not there yet (`is_terrain_loaded`), which a loaded
+    /// machine generates late: the inputs go again until the player stands.
+    pub fn land(&mut self) -> Vec3 {
+        let start = Instant::now();
+        loop {
+            let landed = self.inputs((0..40).map(|_| PlayerFrameInput {
+                delta_ms: 100,
+                ..Default::default()
+            }));
+            let movement = self.wait_for_player("the player on the ground", |update| {
+                (update.last_ack_time == landed).then_some(update.movement)
+            });
+            if movement.on_ground {
+                return movement.position;
+            }
+            assert!(
+                start.elapsed() < WAIT_TIMEOUT,
+                "the player never stood on the ground"
+            );
+        }
     }
 
     /// Leaves, which stops the solo server.
@@ -329,36 +390,54 @@ impl TestClient {
     }
 }
 
+/// A solo server of the world `world`, which reads its content files and runs no mod.
+pub fn solo_config(world: &str) -> GameServerConfig {
+    GameServerConfig {
+        world_name: world.to_string(),
+        is_solo: true,
+        solo_host: None,
+        saves: None,
+        max_render_distance: 2,
+        max_players: shared::MAX_PLAYERS,
+        new_world: Default::default(),
+        auth: Default::default(),
+        content: ContentSource::Files,
+        mods: ModSource::Off,
+    }
+}
+
+/// Starts the server of `config` in `paths`.
+pub fn serve(
+    paths: &GameFolderPaths,
+    config: GameServerConfig,
+) -> (std::net::SocketAddr, thread::JoinHandle<()>) {
+    let socket =
+        server::acquire_local_ephemeral_udp_socket(IpAddr::V4(Ipv4Addr::LOCALHOST)).unwrap();
+    let addr = socket.local_addr().unwrap();
+    server::testing::generation_at_full_priority();
+    let paths = paths.clone();
+    (
+        addr,
+        thread::spawn(move || server::init(socket, config, paths).unwrap()),
+    )
+}
+
 /// Starts a solo server of a new world of `seed` in `paths`, which watches its content files and
 /// runs its packs' mods.
 pub fn start_server(
     paths: &GameFolderPaths,
     seed: u32,
 ) -> (std::net::SocketAddr, thread::JoinHandle<()>) {
-    let socket =
-        server::acquire_local_ephemeral_udp_socket(IpAddr::V4(Ipv4Addr::LOCALHOST)).unwrap();
-    let addr = socket.local_addr().unwrap();
-    server::testing::generation_at_full_priority();
     let config = GameServerConfig {
-        world_name: WORLD.to_string(),
-        is_solo: true,
-        solo_host: None,
-        saves: None,
-        max_render_distance: 2,
-        max_players: shared::MAX_PLAYERS,
         new_world: NewWorldSettings {
             seed: Some(seed),
             ..Default::default()
         },
-        auth: Default::default(),
         content: ContentSource::WatchedFiles,
         mods: ModSource::Packs,
+        ..solo_config(WORLD)
     };
-    let paths = paths.clone();
-    (
-        addr,
-        thread::spawn(move || server::init(socket, config, paths).unwrap()),
-    )
+    serve(paths, config)
 }
 
 /// Where `/locate place` puts the pack's `place` in the world of `paths`: the centre of its mouth, at

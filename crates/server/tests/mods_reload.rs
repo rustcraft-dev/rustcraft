@@ -21,6 +21,8 @@ use shared::{
     PROTOCOL_HASH,
 };
 
+use crate::pack_harness::probe_folder;
+
 /// What a wait gives up after: a hang, never a loaded machine, is that slow
 /// (`docs/how-to/run-the-tests.md`, "A loaded machine").
 const WAIT_TIMEOUT: Duration = Duration::from_secs(60);
@@ -155,24 +157,11 @@ impl TestClient {
     }
 }
 
-/// A temporary game folder whose assets hold the content files of the game and the probe pack,
-/// and the folder of the probe in it.
+/// A game folder of `probe_folder`, and the folder of the probe in it.
 fn game_folder() -> (tempfile::TempDir, GameFolderPaths, PathBuf) {
-    let tmp = tempfile::tempdir().unwrap();
-    let paths = GameFolderPaths {
-        game_folder_path: tmp.path().to_path_buf(),
-        assets_folder_path: tmp.path().join("assets"),
-    };
-    let content = paths.assets_folder_path.join("content");
-    let base = content.join("rustcraft");
-    std::fs::create_dir_all(&base).unwrap();
-    let game = shared::paths::source_assets().join("content/rustcraft");
-    for entry in std::fs::read_dir(game).unwrap() {
-        let path = entry.unwrap().path();
-        std::fs::copy(&path, base.join(path.file_name().unwrap())).unwrap();
-    }
-    testing::copy_pack("probe", &content);
-    (tmp, paths, content.join("probe"))
+    let (tmp, paths) = probe_folder();
+    let probe = paths.assets_folder_path.join("content/probe");
+    (tmp, paths, probe)
 }
 
 /// Starts a solo server of `paths`, which watches its content files and runs its packs' mods.
