@@ -633,12 +633,7 @@ td .reason {
 	min-height: 32px;
 	padding: 0 10px;
 	font-size: 0.8125rem;
-}
-.btn[data-size='lg'] {
-	min-height: 40px;
-	padding: 0 14px;
-}
-:is(.btn, [data-slot='button']):is([disabled], [data-disabled], [aria-disabled='true']) {
+}:is(.btn, [data-slot='button']):is([disabled], [data-disabled], [aria-disabled='true']) {
 	border-color: var(--line);
 	box-shadow: none;
 	background: var(--surface-2);

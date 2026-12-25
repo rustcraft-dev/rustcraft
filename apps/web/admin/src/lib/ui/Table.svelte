@@ -7,21 +7,19 @@
 	let {
 		label,
 		minWidth = 600,
-		class: className = '',
 		children
 	}: {
 		/** The table's name, for its scroll region and screen readers. */
 		label: string;
 		/** Below this width (px) the table scrolls instead of narrowing. */
 		minWidth?: number;
-		class?: string;
 		children: Snippet;
 	} = $props();
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_tabindex: a scroll region must be reachable by keyboard -->
 <div class="table-wrap" role="region" aria-label={label} tabindex="0">
-	<table class="ui-table {className}" style:min-width="{minWidth}px">
+	<table class="ui-table" style:min-width="{minWidth}px">
 		{@render children()}
 	</table>
 </div>

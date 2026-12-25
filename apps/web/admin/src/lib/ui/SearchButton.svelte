@@ -3,17 +3,14 @@
 <script lang="ts">
 	import { palette } from '#lib/palette.svelte.ts';
 
-	let { label = 'Search a player, a realm, a command', compact = false }: { label?: string; compact?: boolean } =
-		$props();
-
 	const mac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
 </script>
 
-<button type="button" class="search" class:compact onclick={() => (palette.open = true)} aria-keyshortcuts="Control+K Meta+K">
+<button type="button" class="search" onclick={() => (palette.open = true)} aria-keyshortcuts="Control+K Meta+K">
 	<svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
 		><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg
 	>
-	<span class="label">{label}</span>
+	<span class="label">Search a player, a realm, a command</span>
 	<kbd>{mac ? '⌘K' : 'Ctrl K'}</kbd>
 </button>
 
@@ -49,11 +46,6 @@
 		text-align: left;
 		text-overflow: ellipsis;
 		white-space: nowrap;
-	}
-	.compact {
-		width: 100%;
-		height: 34px;
-		font-size: 0.8125rem;
 	}
 	kbd {
 		flex: none;

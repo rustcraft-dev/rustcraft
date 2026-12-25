@@ -25,8 +25,8 @@
 		gaugeColor?: string;
 		/** The gauge's name for screen readers, when the value does not say it. */
 		gaugeLabel?: string;
-		/** `sm` 22px (a figure in a row), `md` 28px (a tile), `lg` 52px (the Map's big number). */
-		size?: 'sm' | 'md' | 'lg';
+		/** `sm` 22px (a figure in a row), `md` 28px (a tile). */
+		size?: 'sm' | 'md';
 		tile?: boolean;
 		/** A note with links or emphasis, instead of `note`. */
 		noteSnippet?: Snippet;
@@ -78,15 +78,8 @@
 		font-size: 1.375rem;
 		line-height: 1.1;
 	}
-	[data-size='lg'] .value {
-		font-size: 3.25rem;
-	}
 	.unit {
 		color: var(--muted);
-	}
-	[data-size='lg'] .unit {
-		font-size: 1rem;
-		color: var(--fg-2);
 	}
 	.note {
 		font-size: 0.75rem;

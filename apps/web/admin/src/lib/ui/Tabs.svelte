@@ -8,8 +8,6 @@
 	export interface TabItem {
 		id: string;
 		label: string;
-		/** A number after the label, muted. */
-		count?: number;
 	}
 </script>
 
@@ -22,7 +20,6 @@
 		tabs,
 		value = $bindable(),
 		label,
-		color = 'var(--accent)',
 		onchange,
 		children
 	}: {
@@ -31,8 +28,6 @@
 		value?: string;
 		/** The accessible name of the tablist. */
 		label: string;
-		/** The line under the chosen tab: the accent, as everywhere in Braise. */
-		color?: string;
 		onchange?: (id: string) => void;
 		children?: Snippet<[string]>;
 	} = $props();
@@ -64,7 +59,7 @@
 	}
 </script>
 
-<div class="tablist" role="tablist" aria-label={label} style:--tab-line={color}>
+<div class="tablist" role="tablist" aria-label={label}>
 	{#each tabs as tab, index (tab.id)}
 		<button
 			bind:this={buttons[index]}
@@ -76,7 +71,7 @@
 			tabindex={tab.id === active ? 0 : -1}
 			onclick={() => pick(tab.id)}
 			onkeydown={(event) => onkeydown(event, index)}
-			>{tab.label}{#if tab.count !== undefined}<span class="count">{tab.count}</span>{/if}</button
+			>{tab.label}</button
 		>
 	{/each}
 </div>
@@ -114,12 +109,8 @@
 		border-bottom-color: var(--line);
 	}
 	button[aria-selected='true'] {
-		border-bottom-color: var(--tab-line);
+		border-bottom-color: var(--accent);
 		color: var(--fg-strong);
-	}
-	.count {
-		color: var(--faint);
-		font: 0.75rem var(--body);
 	}
 	.tabpanel {
 		display: flex;

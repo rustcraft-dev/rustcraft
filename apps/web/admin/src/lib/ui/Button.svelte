@@ -2,7 +2,7 @@
      action that ends or removes something. Any attribute of <button> passes through. -->
 <script lang="ts" module>
 	export type ButtonVariant = 'default' | 'primary' | 'danger';
-	export type ButtonSize = 'sm' | 'md' | 'lg';
+	export type ButtonSize = 'sm' | 'md';
 </script>
 
 <script lang="ts">
@@ -18,7 +18,7 @@
 		...rest
 	}: HTMLButtonAttributes & {
 		variant?: ButtonVariant;
-		/** `sm` in a row of a table or a tile, `lg` in a page's header. */
+		/** `sm` in a row of a table or a tile. */
 		size?: ButtonSize;
 		children: Snippet;
 	} = $props();

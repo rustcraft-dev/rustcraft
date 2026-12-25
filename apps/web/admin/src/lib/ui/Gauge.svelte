@@ -2,19 +2,18 @@
 <script lang="ts">
 	let {
 		value,
-		max = 1,
 		color = 'var(--chart-line)',
 		label
 	}: {
+		/** 0 to 1. */
 		value: number;
-		max?: number;
 		color?: string;
 		/** Said by screen readers (`Memory: 14 % used`); without it the bar is hidden from them,
 		 * for when the text next to it already says the number. */
 		label?: string;
 	} = $props();
 
-	const share = $derived(max > 0 ? Math.min(Math.max(value / max, 0), 1) : 0);
+	const share = $derived(Math.min(Math.max(value, 0), 1));
 </script>
 
 <div
