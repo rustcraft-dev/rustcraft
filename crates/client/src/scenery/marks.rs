@@ -3,7 +3,6 @@
 //! `CUE_DISTANCE` blocks; and when the crosshair is on one within reach, a glow about it, an
 //! outline of its colour, and a hint under the crosshair, `[Right click] {prompt}`.
 
-use bevy::color::Alpha;
 use bevy::light::NotShadowCaster;
 use bevy::mesh::{Indices, PrimitiveTopology};
 use bevy::prelude::*;
@@ -148,16 +147,13 @@ fn cue_material(color: u32) -> StandardMaterial {
 pub fn sync_cues(
     mut commands: Commands,
     scenery: Res<Scenery>,
-    looks: Option<Res<MarkLooks>>,
+    looks: Res<MarkLooks>,
     cues: Query<(Entity, &MarkCue)>,
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
     if !scenery.is_changed() {
         return;
     }
-    let Some(looks) = looks else {
-        return;
-    };
     let mark_of = |target: MarkTarget| match target {
         MarkTarget::Mob(id) => scenery.mobs.get(&id),
         MarkTarget::Block(pos) => scenery.blocks.get(&pos),
@@ -224,7 +220,6 @@ fn target_box(
 
 /// Finds the mark the crosshair is on: the marked mob its ray meets first within the reach of
 /// a blow, before any block, or the marked block it aims at within `INTERACTION_DISTANCE`.
-#[allow(clippy::too_many_arguments)]
 pub fn aim_marks(
     scenery: Res<Scenery>,
     world_map: Res<ClientWorldMap>,
@@ -272,7 +267,6 @@ pub fn aim_marks(
 
 /// Floats each cue above its target, bobbing and turning, lit up while its target is aimed at,
 /// faded out with its distance; hidden while its target is not drawn.
-#[allow(clippy::too_many_arguments)]
 fn bob_cues(
     time: Res<Time>,
     aimed: Res<AimedMark>,
@@ -336,12 +330,11 @@ fn bob_cues(
 
 /// Glows about the aimed mark: a pulsing light on the faces of a block, a soft halo behind a mob
 /// and a pool of light under its feet, with an outline of its colour about either.
-#[allow(clippy::too_many_arguments, clippy::type_complexity)]
 fn glow_aimed(
     mut commands: Commands,
     time: Res<Time>,
     aimed: Res<AimedMark>,
-    looks: Option<Res<MarkLooks>>,
+    looks: Res<MarkLooks>,
     camera: Query<&GlobalTransform, With<CameraController>>,
     mobs: Query<(&Mob, &Transform), Without<MarkCue>>,
     entities: Res<crate::mob::MobEntities>,
@@ -353,7 +346,7 @@ fn glow_aimed(
 ) {
     let current = aimed.0.as_ref().map(|(target, mark)| (*target, mark.color));
     let hitbox = current.and_then(|(target, _)| target_box(target, &mobs, &entities));
-    let (Some((target, color)), Some(hitbox), Some(looks)) = (current, hitbox, looks) else {
+    let (Some((target, color)), Some(hitbox)) = (current, hitbox) else {
         for glow in &glows {
             commands.entity(glow).despawn();
         }

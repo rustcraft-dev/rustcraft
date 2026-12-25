@@ -2,9 +2,12 @@
 // the opening of a portal, lit by itself and unfogged, animated, a look per style, with layers
 // seen at depths behind it that move apart as the eye moves (parallax), and a glow where it
 // meets its frame. Drawn premultiplied: the colour returned is the light it gives, the alpha
-// how much of what lies behind it it hides. Keep the styles in sync with `FilmStyle`.
+// how much of what lies behind it it hides.
 
 import bevy_pbr::render::{forward_io::VertexOutput, mesh_view_bindings::{globals, view}};
+import package::scenery::film_noise::{
+    ABYSS, AURORA, EMBER, FROST, PRISM, STORM, VERDANT, fbm, hash21, noise, spectrum,
+};
 
 struct FilmParams {
     // linear RGB, and a number of its own in w that shifts its noise
@@ -19,50 +22,11 @@ struct FilmParams {
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(0) var<uniform> film: FilmParams;
 
-const EMBER: u32 = 0u;
-const FROST: u32 = 1u;
-const AURORA: u32 = 2u;
-const VERDANT: u32 = 3u;
-const PRISM: u32 = 4u;
-const ABYSS: u32 = 5u;
-const STORM: u32 = 6u;
-const GOLD: u32 = 7u;
-
 const TAU: f32 = 6.2831853;
-
-fn hash21(p: vec2<f32>) -> f32 {
-    var q = fract(p * vec2(123.34, 456.21));
-    q += dot(q, q + 45.32);
-    return fract(q.x * q.y);
-}
 
 fn hash22(p: vec2<f32>) -> vec2<f32> {
     let h = hash21(p);
     return vec2(h, hash21(p + h * 17.17 + 3.1));
-}
-
-fn noise(p: vec2<f32>) -> f32 {
-    let i = floor(p);
-    let f = fract(p);
-    let u = f * f * (3.0 - 2.0 * f);
-    let a = hash21(i);
-    let b = hash21(i + vec2(1.0, 0.0));
-    let c = hash21(i + vec2(0.0, 1.0));
-    let d = hash21(i + vec2(1.0, 1.0));
-    return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
-}
-
-// From 0 to about 1.
-fn fbm(p: vec2<f32>, octaves: i32) -> f32 {
-    var sum = 0.0;
-    var amp = 0.5;
-    var q = p;
-    for (var i = 0; i < octaves; i++) {
-        sum += amp * noise(q);
-        q = mat2x2<f32>(1.6, 1.2, -1.2, 1.6) * q + vec2(1.7, 9.2);
-        amp *= 0.5;
-    }
-    return sum / (1.0 - pow(0.5, f32(octaves)));
 }
 
 // The nearest and second nearest distances to the points of a jittered grid, and the cell of
@@ -114,10 +78,6 @@ fn hue_shift(c: vec3<f32>, turns: f32) -> vec3<f32> {
     let k = vec3(0.57735);
     let a = turns * TAU;
     return c * cos(a) + cross(k, c) * sin(a) + k * dot(k, c) * (1.0 - cos(a));
-}
-
-fn spectrum(x: f32) -> vec3<f32> {
-    return clamp(abs(fract(x + vec3(0.0, 0.6667, 0.3333)) * 6.0 - 3.0) - 1.0, vec3(0.0), vec3(1.0));
 }
 
 fn rotate(p: vec2<f32>, a: f32) -> vec2<f32> {
@@ -264,7 +224,8 @@ fn storm(p: vec2<f32>, q: vec2<f32>, half: vec2<f32>, t: f32, oct: i32, col: vec
     let flash = strikes * exp(-since * 7.0) * (0.6 + 0.4 * step(0.5, fract(since * 18.0)));
     // the bolt, jagged, down the film
     let x = (hash21(vec2(k, 3.0 + seed)) - 0.5) * half.x * 1.2 + (fbm(vec2(p.y * 2.5, k), oct) - 0.5) * 1.1;
-    let d = abs(p.x - x);
+    // `p` is shifted by its seed for the noise: the bolt falls about the centre of the film
+    let d = abs(p.x - seed * 5.0 - x);
     let bolt = smoothstep(0.07, 0.0, d) * flash;
     let glow = exp(-d * 2.5) * flash;
     let dark = mix(col * 0.12, mix(col, vec3(0.6, 0.65, 0.8), 0.5) * 0.6, cloud);

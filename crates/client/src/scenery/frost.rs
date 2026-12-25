@@ -143,7 +143,6 @@ pub fn cracking(elapsed: f32, seconds: f32) -> f32 {
 
 /// Shuts in ice the players the scenery says are frozen, and breaks the ice of those it no
 /// longer names, or whose time is up.
-#[allow(clippy::type_complexity, clippy::too_many_arguments)]
 pub fn freeze_players(
     mut commands: Commands,
     scenery: Res<Scenery>,
@@ -217,8 +216,20 @@ pub fn freeze_players(
                     }
                 }
             }
-            (Some(_), Some(mut frozen)) => {
-                if !frozen.broken && frozen.elapsed >= frozen.seconds {
+            // told again for another time: from now on, and afresh if the ice is gone
+            (Some(ms), Some(mut frozen)) if frozen.seconds != ms as f32 / 1000.0 => {
+                if frozen.broken {
+                    commands.entity(entity).remove::<Frozen>();
+                } else {
+                    frozen.elapsed = 0.0;
+                    frozen.seconds = ms as f32 / 1000.0;
+                    if let Some(mut hold) = hold {
+                        hold.0.start(ms, 0);
+                    }
+                }
+            }
+            (wanted, Some(mut frozen)) => {
+                if !frozen.broken && (wanted.is_none() || frozen.elapsed >= frozen.seconds) {
                     frozen.broken = true;
                     let at = shells.get(frozen.shell).map_or(centre, |s| s.translation());
                     shatter(&mut commands, &frozen, at, &looks, &mut sounds, &mut rng);
@@ -227,17 +238,9 @@ pub fn freeze_players(
                         on_screen.flash = 1.0;
                     }
                 }
-            }
-            (None, Some(frozen)) => {
-                if !frozen.broken {
-                    let at = shells.get(frozen.shell).map_or(centre, |s| s.translation());
-                    shatter(&mut commands, &frozen, at, &looks, &mut sounds, &mut rng);
-                    thaw(skin, hold, &mut materials);
-                    if local {
-                        on_screen.flash = 1.0;
-                    }
+                if wanted.is_none() {
+                    commands.entity(entity).remove::<Frozen>();
                 }
-                commands.entity(entity).remove::<Frozen>();
             }
             (None, None) => {}
         }
@@ -405,7 +408,6 @@ fn thaw(
 /// Grows the ice, makes it breathe, sheds its frost, and shakes and flickers it over its last
 /// second; the ice follows its player, and goes with a player gone. The local player's own ice
 /// is hidden from its eyes in first person: the frost over its screen stands for it.
-#[allow(clippy::type_complexity, clippy::too_many_arguments)]
 pub fn crack_the_ice(
     mut commands: Commands,
     time: Res<Time>,
@@ -529,7 +531,6 @@ fn veil_gradient(strength: f32, flash: f32) -> BackgroundGradient {
 /// Brings the frost over the screen of the local player while it is frozen, flickers it as the
 /// ice is about to break, and clears it after a white flash. In a replay, it is the frost of the
 /// player whose eyes the camera looks through: as it was seen for the one that kept the tape.
-#[allow(clippy::too_many_arguments)]
 pub fn show_frost_veil(
     time: Res<Time>,
     local: Query<&Frozen, With<CurrentPlayerMarker>>,
@@ -562,15 +563,10 @@ pub fn show_frost_veil(
             flash: 0.0,
         };
     }
-    let rate = if target > on_screen.strength {
-        1.0 / VEIL_IN_SECONDS
-    } else {
-        1.0 / VEIL_OUT_SECONDS
-    };
     on_screen.strength = if target > on_screen.strength {
-        (on_screen.strength + rate * delta).min(target)
+        (on_screen.strength + delta / VEIL_IN_SECONDS).min(target)
     } else {
-        (on_screen.strength - rate * delta).max(target)
+        (on_screen.strength - delta / VEIL_OUT_SECONDS).max(target)
     };
     on_screen.flash = (on_screen.flash - delta / 0.3).max(0.0);
     if let Some((replays, eyes)) = replay {
@@ -702,7 +698,6 @@ mod tests {
             app.world().get::<ChildOf>(ice).is_none(),
             "out of the model, which the red of a hurt dresses whole"
         );
-        assert!(app.world().get::<Frozen>(player).is_some());
         let hold = app.world().get::<PoseHold>(player).copied();
         assert!(
             hold.is_some_and(|hold| !hold.0.is_over()),
@@ -760,5 +755,28 @@ mod tests {
         assert_eq!(cracking(0.5, 3.0), 0.0);
         assert!(cracking(2.5, 3.0) > 0.0 && cracking(2.5, 3.0) < 1.0);
         assert_eq!(cracking(3.0, 3.0), 1.0);
+    }
+    #[test]
+    fn a_player_frozen_again_for_another_time_is_frozen_for_it_from_then() {
+        let mut app = app();
+        let player = app
+            .world_mut()
+            .spawn((Player { id: 7, ..default() }, Transform::default()))
+            .id();
+        let pass = |app: &mut App, seconds: f32| {
+            app.world_mut().get_mut::<Frozen>(player).unwrap().elapsed += seconds;
+            app.update();
+            app.update();
+        };
+        set(&mut app, Some(3000));
+        pass(&mut app, 2.0);
+        set(&mut app, Some(5000));
+        pass(&mut app, 4.0);
+        assert_eq!(shells(&mut app).len(), 1, "for the time told last");
+        pass(&mut app, 2.0);
+        assert!(shells(&mut app).is_empty(), "broken at its end");
+        set(&mut app, Some(3000));
+        app.update();
+        assert_eq!(shells(&mut app).len(), 1, "a new ice once broken");
     }
 }

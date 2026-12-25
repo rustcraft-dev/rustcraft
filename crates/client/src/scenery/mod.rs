@@ -81,7 +81,7 @@ pub fn scenery_plugin(app: &mut App) {
 mod tests {
     use super::films::{sync_films, FilmMaterial, FilmSheet};
     use super::labels::{face_labels, sync_labels, LabelSprite, LABELS_DRAWN_PER_FRAME};
-    use super::marks::{hint_text, show_hint, sync_cues, AimHint, AimedMark, MarkCue, MarkTarget};
+    use super::marks::{show_hint, sync_cues, AimHint, AimedMark, MarkCue, MarkTarget};
     use super::*;
     use shared::messages::{FilmStyle, LangText};
 
@@ -116,6 +116,14 @@ mod tests {
         app
     }
 
+    fn set(app: &mut App, label: Option<SceneryLabel>) {
+        let id = "lobby/replica".to_string();
+        app.world_mut()
+            .resource_mut::<Scenery>()
+            .apply(vec![SceneryChange::Label { id, label }]);
+        app.update();
+    }
+
     fn sprites(app: &mut App) -> Vec<(String, String)> {
         let mut sprites = app.world_mut().query::<&LabelSprite>();
         sprites
@@ -127,13 +135,6 @@ mod tests {
     #[test]
     fn a_label_is_drawn_changed_and_taken_away() {
         let mut app = app();
-        let set = |app: &mut App, label: Option<SceneryLabel>| {
-            let id = "lobby/replica".to_string();
-            app.world_mut()
-                .resource_mut::<Scenery>()
-                .apply(vec![SceneryChange::Label { id, label }]);
-            app.update();
-        };
         set(&mut app, Some(label("Replica")));
         assert_eq!(
             sprites(&mut app),
@@ -190,13 +191,6 @@ mod tests {
     #[test]
     fn a_label_shown_again_reuses_its_image() {
         let mut app = app();
-        let set = |app: &mut App, label: Option<SceneryLabel>| {
-            let id = "lobby/replica".to_string();
-            app.world_mut()
-                .resource_mut::<Scenery>()
-                .apply(vec![SceneryChange::Label { id, label }]);
-            app.update();
-        };
         set(&mut app, Some(label("Replica")));
         let images = |app: &App| app.world().resource::<Assets<Image>>().len();
         let drawn = images(&app);
@@ -354,7 +348,6 @@ mod tests {
             .query_filtered::<&TextSpan, With<marks::HintPrompt>>();
         let prompt = prompts.single(app.world()).unwrap().0.clone();
         assert_eq!(key + prompt.as_str(), "[Right click] Talk");
-        assert_eq!(hint_text(&mark).1, "Talk");
 
         app.insert_resource(AimedMark(None));
         app.update();

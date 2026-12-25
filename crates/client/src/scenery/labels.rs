@@ -374,7 +374,6 @@ pub struct LabelImages(std::collections::HashMap<LabelKey, (Handle<Image>, UVec2
 /// Draws the labels of the scenery: a new one, one changed or one whose texts changed in the
 /// language of the game, and takes away those gone. A label changed stays as it was until it is
 /// drawn again.
-#[allow(clippy::too_many_arguments)]
 pub fn sync_labels(
     mut commands: Commands,
     scenery: Res<Scenery>,

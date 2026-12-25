@@ -1,10 +1,12 @@
 // The veil of a portal film seen from inside (`scenery/veil.rs`): while the local player stands
 // in the film of a portal, the screen swirls in its colour and style, thick at the edges and
 // thin in the middle so that the view and the interface over it stay readable, as strong as
-// `intensity`. Drawn over the world and under the interface, premultiplied. Keep the styles in
-// sync with `FilmStyle`, as `film.wesl`.
+// `intensity`. Drawn over the world and under the interface, premultiplied.
 
 import bevy_ui_render::ui_vertex_output::UiVertexOutput;
+import package::scenery::film_noise::{
+    ABYSS, AURORA, EMBER, FROST, GOLD, PRISM, STORM, VERDANT, fbm, noise, spectrum,
+};
 
 struct VeilParams {
     // linear RGB, and the intensity in w, from 0 to 1
@@ -19,56 +21,9 @@ struct VeilParams {
 
 @group(1) @binding(0) var<uniform> veil: VeilParams;
 
-const EMBER: u32 = 0u;
-const FROST: u32 = 1u;
-const AURORA: u32 = 2u;
-const VERDANT: u32 = 3u;
-const PRISM: u32 = 4u;
-const ABYSS: u32 = 5u;
-const STORM: u32 = 6u;
-const GOLD: u32 = 7u;
-
-const TAU: f32 = 6.2831853;
-
-fn hash21(p: vec2<f32>) -> f32 {
-    var q = fract(p * vec2(123.34, 456.21));
-    q += dot(q, q + 45.32);
-    return fract(q.x * q.y);
-}
-
-fn noise(p: vec2<f32>) -> f32 {
-    let i = floor(p);
-    let f = fract(p);
-    let u = f * f * (3.0 - 2.0 * f);
-    let a = hash21(i);
-    let b = hash21(i + vec2(1.0, 0.0));
-    let c = hash21(i + vec2(0.0, 1.0));
-    let d = hash21(i + vec2(1.0, 1.0));
-    return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
-}
-
-fn fbm(p: vec2<f32>, octaves: i32) -> f32 {
-    var sum = 0.0;
-    var amp = 0.5;
-    var q = p;
-    for (var i = 0; i < octaves; i++) {
-        sum += amp * noise(q);
-        q = mat2x2<f32>(1.6, 1.2, -1.2, 1.6) * q + vec2(1.7, 9.2);
-        amp *= 0.5;
-    }
-    return sum / (1.0 - pow(0.5, f32(octaves)));
-}
-
-fn spectrum(x: f32) -> vec3<f32> {
-    return clamp(abs(fract(x + vec3(0.0, 0.6667, 0.3333)) * 6.0 - 3.0) - 1.0, vec3(0.0), vec3(1.0));
-}
-
 @fragment
 fn fragment(in: UiVertexOutput) -> @location(0) vec4<f32> {
     let strength = clamp(veil.color.w, 0.0, 1.0);
-    if strength <= 0.0 {
-        return vec4(0.0);
-    }
     let col = veil.color.rgb;
     let t = veil.t;
     var oct = 2;

@@ -6,7 +6,7 @@
 //! Without the shaders (`ShaderQuality::Off`), the film keeps its look but for the layers seen
 //! behind it and two octaves of its noise, which a software renderer draws at ease.
 
-use bevy::asset::embedded_path;
+use bevy::asset::{embedded_path, load_embedded_asset};
 use bevy::audio::Volume;
 use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
@@ -166,6 +166,9 @@ struct MoteLooks {
 }
 
 pub fn plugin(app: &mut App) {
+    // `package::scenery::film_noise`, found by name once loaded: its handle is kept for good
+    embed_shader!(app, "film_noise.wesl");
+    std::mem::forget::<Handle<Shader>>(load_embedded_asset!(&*app, "film_noise.wesl"));
     embed_shader!(app, "film.wesl");
     app.add_plugins(MaterialPlugin::<FilmMaterial>::default())
         .init_resource::<MoteLooks>()
@@ -327,7 +330,6 @@ pub(crate) fn glow_image() -> Image {
 }
 
 /// Sends out the motes of the films near the camera, in the box about each.
-#[allow(clippy::too_many_arguments)]
 fn send_motes(
     mut commands: Commands,
     time: Res<Time>,
@@ -475,7 +477,6 @@ fn nearest_point(shape: &FilmShape, at: Vec3) -> Vec3 {
 
 /// Hums near each film: a loop from its nearest point, louder as the ears come near, which
 /// starts when they come within hearing and stops once they are gone.
-#[allow(clippy::too_many_arguments)]
 fn hum(
     mut commands: Commands,
     time: Res<Time>,

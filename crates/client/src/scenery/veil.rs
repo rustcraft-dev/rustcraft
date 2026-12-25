@@ -44,11 +44,10 @@ const HUM_PITCH: (f32, f32) = (0.8, 1.15);
 const WOBBLE: f32 = 0.035;
 const WOBBLE_SPEED: f32 = 2.4;
 
-/// What the veil shows: the film the player stands in, if any, and how strong it is, from 0 to
-/// 1. It keeps the look of the last film as it fades.
+/// What the veil shows: the look of the film the player stands in, or of the last one as it
+/// fades, and how strong it is, from 0 to 1.
 #[derive(Resource, Default, Debug, Clone, PartialEq)]
 pub struct PortalVeil {
-    pub inside: Option<PortalFilm>,
     pub look: Option<(u32, FilmStyle)>,
     pub intensity: f32,
     /// The time of the swirl, in seconds: it stands still with the motion reduced.
@@ -181,17 +180,9 @@ pub fn stand_in_films(
     let secs = time.delta_secs();
     let reduced = settings.is_some_and(|settings| settings.reduce_motion);
     let intensity = eased_intensity(veil.intensity, inside.is_some(), secs);
-    let look = inside
-        .as_ref()
-        .map(|film| (film.color, film.style))
-        .or(veil.look);
+    let look = inside.map(|film| (film.color, film.style)).or(veil.look);
     let t = if reduced { veil.t } else { veil.t + secs };
-    let wanted = PortalVeil {
-        inside,
-        look,
-        intensity,
-        t,
-    };
+    let wanted = PortalVeil { look, intensity, t };
     if *veil != wanted {
         *veil = wanted;
     }
@@ -280,7 +271,6 @@ fn draw_veil(
 
 /// The hum of the portal, from inside: it swells and rises in pitch with the veil, and stops once
 /// the veil is gone.
-#[allow(clippy::too_many_arguments)]
 fn hum_veil(
     mut commands: Commands,
     veil: Res<PortalVeil>,
@@ -378,7 +368,6 @@ mod tests {
     #[test]
     fn the_reduced_motion_stills_the_swirl() {
         let veil = PortalVeil {
-            inside: None,
             look: Some((0xFF6A1A, FilmStyle::Ember)),
             intensity: 0.5,
             t: 3.0,
