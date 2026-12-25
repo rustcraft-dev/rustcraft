@@ -138,7 +138,7 @@ fn blade_tip(
     children: &Query<&Children>,
     holders: &Query<(Entity, &ItemHolder), Without<OffHandHolder>>,
     blades: &Query<&GlobalTransform, With<HeldItemMesh>>,
-    frame: &Query<(Entity, &GlobalTransform), With<ViewModelFrame>>,
+    frames: &Query<(Entity, &GlobalTransform), With<ViewModelFrame>>,
 ) -> Option<(Vec3, Option<Entity>)> {
     let blade_of = |holder: Entity| {
         children
@@ -148,18 +148,18 @@ fn blade_tip(
             .find_map(|child| blades.get(child).ok())
     };
     if in_view {
-        let (frame, frame_at) = frame.single().ok()?;
-        holders
-            .iter()
-            .filter(|(_, holder)| holder.grip == Grip::FirstPerson)
-            .find_map(|(holder, _)| blade_of(holder))
-            .map(|blade| {
-                let tip = blade.transform_point(TIP);
-                (
-                    frame_at.affine().inverse().transform_point3(tip),
-                    Some(frame),
-                )
-            })
+        // each hand has its frame: that of the right one holds the blade
+        frames.iter().find_map(|(frame, frame_at)| {
+            let blade = children
+                .iter_descendants(frame)
+                .filter(|part| holders.contains(*part))
+                .find_map(blade_of)?;
+            let tip = blade.transform_point(TIP);
+            Some((
+                frame_at.affine().inverse().transform_point3(tip),
+                Some(frame),
+            ))
+        })
     } else {
         children
             .iter_descendants(player)
@@ -211,7 +211,7 @@ pub fn draw_trails(
     children: Query<&Children>,
     holders: Query<(Entity, &ItemHolder), Without<OffHandHolder>>,
     blades: Query<&GlobalTransform, With<HeldItemMesh>>,
-    frame: Query<(Entity, &GlobalTransform), With<ViewModelFrame>>,
+    frames: Query<(Entity, &GlobalTransform), With<ViewModelFrame>>,
     (view_mode, eyes): (Res<ViewMode>, Res<ReplayEyes>),
     mut looks: ResMut<TrailLooks>,
     meshes: Option<ResMut<Assets<Mesh>>>,
@@ -229,7 +229,7 @@ pub fn draw_trails(
             continue;
         }
         let in_view = eyes.are_of(entity, local, *view_mode);
-        let tip = blade_tip(entity, in_view, &children, &holders, &blades, &frame);
+        let tip = blade_tip(entity, in_view, &children, &holders, &blades, &frames);
         let Some((tip, frame)) = tip else {
             continue;
         };
@@ -278,7 +278,7 @@ pub fn glow_charges(
     children: Query<&Children>,
     holders: Query<(Entity, &ItemHolder), Without<OffHandHolder>>,
     blades: Query<&GlobalTransform, With<HeldItemMesh>>,
-    frame: Query<(Entity, &GlobalTransform), With<ViewModelFrame>>,
+    frames: Query<(Entity, &GlobalTransform), With<ViewModelFrame>>,
     (view_mode, eyes): (Res<ViewMode>, Res<ReplayEyes>),
     mut looks: ResMut<TrailLooks>,
     mut since: Local<HashMap<Entity, f32>>,
@@ -302,7 +302,7 @@ pub fn glow_charges(
         }
         *wait = GLOW_EVERY;
         let in_view = eyes.are_of(entity, local, *view_mode);
-        let Some((tip, frame)) = blade_tip(entity, in_view, &children, &holders, &blades, &frame)
+        let Some((tip, frame)) = blade_tip(entity, in_view, &children, &holders, &blades, &frames)
         else {
             continue;
         };
@@ -329,7 +329,12 @@ pub fn glow_charges(
 
 #[cfg(test)]
 mod tests {
+    use super::super::hand::{spawn_view_model, SkinMaterial, ViewModelMaterials};
+    use super::super::off_hand::spawn_off_hand_view_model;
     use super::*;
+    use crate::camera::CameraController;
+    use bevy::ecs::system::RunSystemOnce;
+    use shared::world::ItemId;
 
     #[test]
     fn a_team_of_the_games_trails_in_its_own_colour_whatever_its_case() {
@@ -345,5 +350,66 @@ mod tests {
         assert_eq!(colour, team_colour("red lions"));
         assert!(PALETTE.contains(&colour));
         assert_ne!(colour, NEUTRAL);
+    }
+
+    #[test]
+    fn the_local_player_in_first_person_sees_the_trail_of_its_own_blade() {
+        let mut app = App::new();
+        app.init_resource::<Time>()
+            .init_resource::<Assets<Mesh>>()
+            .init_resource::<Assets<StandardMaterial>>()
+            .init_resource::<ViewModelMaterials>()
+            .init_resource::<ViewMode>()
+            .init_resource::<ReplayEyes>()
+            .init_resource::<TrailLooks>()
+            .add_systems(Update, draw_trails);
+        let world = app.world_mut();
+        world.spawn((CameraController::default(), Transform::default()));
+        world.spawn((
+            Player::default(),
+            CurrentPlayerMarker {},
+            SkinMaterial(Handle::default()),
+            Trail {
+                left: TRAIL_SECONDS,
+                last_tip: None,
+                in_view: false,
+                colour: NEUTRAL,
+            },
+        ));
+        // Both hands have a view model, whatever they hold
+        world.run_system_once(spawn_view_model).unwrap();
+        world.run_system_once(spawn_off_hand_view_model).unwrap();
+        let hand = world
+            .query_filtered::<Entity, (With<ItemHolder>, Without<OffHandHolder>)>()
+            .single(world)
+            .unwrap();
+        let blade = world
+            .spawn((
+                HeldItemMesh(ItemId::IronSword, None, false),
+                GlobalTransform::default(),
+                ChildOf(hand),
+            ))
+            .id();
+        app.update();
+        app.world_mut()
+            .entity_mut(blade)
+            .insert(GlobalTransform::from_xyz(0.1, 0.0, 0.0));
+        app.update();
+        let world = app.world_mut();
+        let specks = world
+            .query_filtered::<&ChildOf, With<Particle>>()
+            .iter(world)
+            .map(ChildOf::parent)
+            .collect::<Vec<_>>();
+        assert!(!specks.is_empty(), "no trail");
+        // laid in the frame of the hand that holds the blade
+        for frame in specks {
+            assert!(world.get::<ViewModelFrame>(frame).is_some());
+            let mut above = world.entity(hand).get::<ChildOf>();
+            while above.is_some_and(|above| above.parent() != frame) {
+                above = above.and_then(|above| world.get::<ChildOf>(above.parent()));
+            }
+            assert!(above.is_some(), "in the frame of the other hand");
+        }
     }
 }
