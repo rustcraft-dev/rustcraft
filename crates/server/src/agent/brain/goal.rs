@@ -1311,11 +1311,11 @@ impl Goals {
                 .copied()
                 .filter(|body| matches!(body, Body::Agent(_))),
         );
-        let (body, board) = shown.into_iter().find_map(|body| {
+        let (body, board, id) = shown.into_iter().find_map(|body| {
+            let id = bodies.player_of(body, host).ok()?;
             let board = lock(self.board(body)?).clone();
-            (board.state != GoalState::Stopped).then_some((body, board))
+            (board.state != GoalState::Stopped).then_some((body, board, id))
         })?;
-        let id = bodies.player_of(body, host).ok()?;
         let player = world_map.players.get(&id)?;
         let wear = player
             .inventory

@@ -3378,6 +3378,39 @@ mod bodies {
         assert_eq!(again.board, bodies.board);
     }
 
+    /// The bug caught: once the player's own body had ended a goal and its hand was given back,
+    /// the goals of the Claude player were shown on no quest card.
+    #[test]
+    fn the_quest_card_shows_the_claude_player_once_the_hand_is_given_back() {
+        use shared::claude::QuestState;
+
+        let mut desk = desk();
+        let hand = |action| json!({ "op": "body_control", "body": "player", "action": action });
+        let shown = |desk: &Desk| {
+            let bridge = desk.app.world().resource::<AgentBridge>();
+            let world_map = desk.app.world().resource::<ServerWorldMap>();
+            bridge.goals.quest(&bridge.bodies, world_map, HOST)
+        };
+        desk.done(MAIN_THREAD, hand("take_hand"));
+        let feet = feet_of(&desk.app.world().resource::<ServerWorldMap>().players[&HOST]);
+        desk.done(
+            MAIN_THREAD,
+            json!({ "op": "body_goal", "body": "player", "reach_y": feet.y.floor() as i32 }),
+        );
+        for _ in 0..5 {
+            desk.app.update();
+        }
+        assert_eq!(shown(&desk).unwrap().state, QuestState::Reached);
+        desk.done(MAIN_THREAD, hand("give_back"));
+        spawn(&mut desk);
+        desk.done(
+            MAIN_THREAD,
+            json!({ "op": "body_goal", "body": "claude", "reach_y": -20 }),
+        );
+        let quest = shown(&desk).expect("the goal of the Claude player is shown");
+        assert_eq!(quest.body, "claude");
+    }
+
     /// The bug caught: the memory, the board and the queues of the bodies were taken for saved
     /// once a write had failed (a full disk), and lost unless they changed again.
     #[test]

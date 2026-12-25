@@ -363,9 +363,12 @@ impl Skill for Store {
                 None,
             ));
         }
+        // a stack kept to build with, as without a chest
+        let kept = filler(player);
         let mut actions = vec![InventoryAction::OpenChest(chest)];
         actions.extend(
             (0..MAX_INVENTORY_SLOTS)
+                .filter(|slot| Some(*slot) != kept)
                 .filter(|slot| {
                     player
                         .inventory

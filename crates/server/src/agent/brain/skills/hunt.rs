@@ -1,16 +1,11 @@
-//! Hunt, fight and eat. A hunt strikes the grown animals of one kind the body sees, its best
+//! Hunt and fight. A hunt strikes the grown animals of one kind the body sees, its best
 //! weapon in hand, walks to where each fell to pick up its drops, until it holds what it came
-//! for. A fight strikes one mob until it is dead. A meal eats the most nourishing food held
-//! until the body is fed.
+//! for. A fight strikes one mob until it is dead.
 
 use bevy::math::Vec3;
-use shared::players::hunger::{EAT_MS, MAX_FOOD};
 use shared::world::{hostiles::line_of_sight, ItemId, MobId, MobKind};
 
-use super::{
-    count, feet, go_orders, hold, idle, in_hand, slot_of, weapon, ActionGate, Hold, Ticks, ACROSS,
-    SIGHT,
-};
+use super::{count, feet, go_orders, idle, in_hand, weapon, ActionGate, Ticks, ACROSS, SIGHT};
 use crate::agent::brain::skill::{Skill, SkillCtx, Step};
 use crate::bots::{BotOrders, STRIKE_REACH};
 
@@ -22,17 +17,17 @@ const CHASE_TICKS: u32 = 20 * 30;
 const SEARCH_TICKS: u32 = 20 * 15;
 const SEARCH_STEP: f32 = 20.0;
 const SEARCHES: usize = 4;
-/// How long a body holds the button to eat, in ticks: a bite and a little more.
-const EAT_TICKS: u32 = EAT_MS / 50 + 10;
 
-/// The nearest mob of `kind` the body sees (in sight, `SIGHT` around), grown for an animal.
-fn nearest_mob(ctx: &SkillCtx, kind: MobKind, grown: bool) -> Option<MobId> {
+/// The nearest mob of `kind` the body sees (in sight, `SIGHT` around), grown for an animal, and
+/// not in `refused`.
+fn nearest_mob(ctx: &SkillCtx, kind: MobKind, grown: bool, refused: &[MobId]) -> Option<MobId> {
     let player = ctx.player();
     let eyes = player.standing_eyes();
     ctx.world_map
         .mobs
         .iter()
         .filter(|(_, mob)| mob.kind == kind && !(grown && mob.is_young()))
+        .filter(|(id, _)| !refused.contains(id))
         .filter(|(_, mob)| mob.position.distance(eyes) <= SIGHT as f32)
         .filter(|(_, mob)| line_of_sight(&ctx.world_map.chunks, eyes, mob.position))
         .min_by(|a, b| {
@@ -72,7 +67,11 @@ pub struct Hunt {
     count: u32,
     target: Option<u32>,
     prey: Option<MobId>,
+    /// Where the feet of the prey were last: its drops fall there.
+    last_seen: Option<Vec3>,
     chasing: Ticks,
+    /// The animals it could not get to.
+    refused: Vec<MobId>,
     /// Where the last prey fell, and the ticks spent walking there.
     collecting: Option<(Vec3, Ticks)>,
     searches: usize,
@@ -89,7 +88,9 @@ impl Hunt {
             count,
             target: None,
             prey: None,
+            last_seen: None,
             chasing: Ticks::default(),
+            refused: Vec::new(),
             collecting: None,
             searches: 0,
             searching: None,
@@ -125,30 +126,26 @@ impl Skill for Hunt {
             Ok(slot) => slot,
             Err(step) => return step,
         };
-        // the prey fell: its drops
         if let Some(prey) = self.prey {
-            match ctx.world_map.mobs.get(&prey) {
-                None => {
-                    self.prey = None;
-                    return idle();
-                }
-                Some(mob) => {
-                    let at = mob.position - Vec3::Y * mob.height / 2.0;
-                    if mob.damage >= mob.max_health() || self.chasing.tick() > CHASE_TICKS {
-                        self.collecting = Some((at, Ticks::default()));
-                        self.prey = None;
-                        return idle();
-                    }
-                    // the drops fall where it dies: remember the place as it goes
-                    self.collecting = None;
-                    if let Some(orders) = strike_orders(ctx, prey, slot) {
-                        return Step::Orders(orders);
-                    }
-                }
+            let Some(mob) = ctx.world_map.mobs.get(&prey) else {
+                // it fell: to its drops
+                self.collecting = self.last_seen.take().map(|at| (at, Ticks::default()));
+                self.prey = None;
+                return idle();
+            };
+            self.last_seen = Some(mob.position - Vec3::Y * mob.height / 2.0);
+            if self.chasing.tick() > CHASE_TICKS {
+                self.refused.push(prey);
+                self.prey = None;
+                return idle();
+            }
+            if let Some(orders) = strike_orders(ctx, prey, slot) {
+                return Step::Orders(orders);
             }
         }
-        if let Some(prey) = nearest_mob(ctx, self.mob, true) {
+        if let Some(prey) = nearest_mob(ctx, self.mob, true, &self.refused) {
             self.prey = Some(prey);
+            self.last_seen = None;
             self.chasing.reset();
             self.searches = 0;
             return idle();
@@ -210,7 +207,7 @@ impl Fight {
 
     /// A fight with the nearest mob of `kind` in sight, if any.
     pub fn nearest(ctx: &SkillCtx, kind: MobKind) -> Option<Self> {
-        nearest_mob(ctx, kind, false).map(Self::new)
+        nearest_mob(ctx, kind, false, &[]).map(Self::new)
     }
 }
 
@@ -243,89 +240,5 @@ impl Skill for Fight {
 
     fn progress(&self) -> String {
         format!("fighting mob {}", self.mob)
-    }
-}
-
-/// Eats the most nourishing food held until the food bar is full or no food is left.
-pub struct Eat {
-    /// The ticks the button has been held for the food in hand.
-    eating: Ticks,
-    /// The food when the bite started, to see it went up.
-    before: Option<u8>,
-    gate: ActionGate,
-    bites: u32,
-}
-
-impl Eat {
-    pub fn new() -> Self {
-        Self {
-            eating: Ticks::default(),
-            before: None,
-            gate: ActionGate::default(),
-            bites: 0,
-        }
-    }
-}
-
-impl Default for Eat {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
-/// The most bites a meal takes before it stops.
-const MOST_BITES: u32 = 8;
-
-impl Skill for Eat {
-    fn name(&self) -> String {
-        "eat".to_string()
-    }
-
-    fn tick(&mut self, ctx: &SkillCtx) -> Step {
-        let player = ctx.player();
-        if player.is_dead() {
-            return Step::Failed("the body died".to_string());
-        }
-        if !self.gate.ready(ctx) {
-            return idle();
-        }
-        if player.food >= MAX_FOOD || self.bites >= MOST_BITES {
-            return Step::Done;
-        }
-        let food = |item: ItemId| item.food_value().is_some();
-        let nourishing = |item: ItemId| item.food_value().map_or(0, |(food, _)| i32::from(food));
-        let Some(slot) = slot_of(player, food, nourishing) else {
-            return match self.bites {
-                0 => Step::Failed("no food held".to_string()),
-                _ => Step::Done,
-            };
-        };
-        let slot = match hold(slot) {
-            Hold::Slot(slot) => slot,
-            Hold::Bring(action) => {
-                self.gate.sent();
-                return Step::Actions(vec![action]);
-            }
-        };
-        let before = *self.before.get_or_insert(player.food);
-        if player.food > before || self.eating.tick() > EAT_TICKS * 2 {
-            // a bite done (or one that would not go): the next
-            self.bites += 1;
-            self.before = None;
-            self.eating.reset();
-            return Step::Orders(BotOrders {
-                slot: Some(slot),
-                ..Default::default()
-            });
-        }
-        Step::Orders(BotOrders {
-            use_item: true,
-            slot: Some(slot),
-            ..Default::default()
-        })
-    }
-
-    fn progress(&self) -> String {
-        format!("eating ({} bites)", self.bites)
     }
 }

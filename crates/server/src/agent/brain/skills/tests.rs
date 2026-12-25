@@ -8,14 +8,14 @@ use bevy::prelude::App;
 use shared::content::content;
 use shared::messages::PlayerId;
 use shared::players::game_mode::GameMode;
-use shared::players::hunger::MAX_FOOD;
 use shared::world::hostiles::Difficulty;
-use shared::world::{BlockId, ChunkMap, ItemId, ToolKind};
+use shared::world::loot::{Loot, LootCount, LootWhen};
+use shared::world::{BlockId, ChunkMap, ItemId, MobKind, ServerMob, ToolKind};
 
 use super::craft::{Craft, Smelt};
 use super::gather::Gather;
-use super::home::Shelter;
-use super::hunt::Eat;
+use super::home::{kept_by_default, Shelter, Store};
+use super::hunt::Hunt;
 use super::stairs::{BranchMine, Staircase};
 use super::{block_at, count, feet_cell, is_solid};
 use crate::agent::brain::goal::finish::tool_for;
@@ -454,7 +454,6 @@ fn a_crafting_table_is_laid_in_a_corridor_and_at_the_bottom_of_a_pit() {
 /// smelting lays its furnace, burns only the fuel it was told, and takes out what it made.
 #[test]
 fn smelting_burns_only_the_fuel_it_was_told_and_takes_out_what_it_made() {
-    let (_, _, log_item) = a_tree();
     // the first input of the content that smelts, and a fuel that is not it
     let &(input, output) = content()
         .crafting
@@ -477,7 +476,6 @@ fn smelting_burns_only_the_fuel_it_was_told_and_takes_out_what_it_made() {
     give(&mut app, id, fuel, fuel_count + spare);
     let pickaxe = tool_for(ToolKind::Pickaxe, BlockId::Furnace).expect("a tool breaks a furnace");
     give(&mut app, id, pickaxe, 1);
-    let _ = log_item;
     let mut smelt = Smelt::new(input, output, smelted, fuel, fuel_count);
     let end = play(&mut app, id, &mut smelt, 20 * 120, |_| {});
     assert_eq!(end, End::Done, "{}", smelt.progress());
@@ -486,28 +484,9 @@ fn smelting_burns_only_the_fuel_it_was_told_and_takes_out_what_it_made() {
     assert!(count(player, fuel) >= spare, "the spare fuel was not burnt");
 }
 
-/// The bug caught: a body that held food and stayed hungry. A meal raises the food of a hungry
-/// body that holds some.
-#[test]
-fn a_meal_feeds_a_hungry_body() {
-    let food = ItemId::all()
-        .filter(|item| item.food_effect().is_none() && item.eaten_remains().is_none())
-        .find(|item| item.food_value().is_some_and(|(food, _)| food > 0))
-        .expect("a plain food");
-    let (mut app, id) = world(|_| {});
-    give(&mut app, id, food, 8);
-    {
-        let mut world_map = app.world_mut().resource_mut::<ServerWorldMap>();
-        world_map.players.get_mut(&id).unwrap().food = MAX_FOOD / 4;
-    }
-    let mut meal = Eat::new();
-    let end = play(&mut app, id, &mut meal, 20 * 60, |_| {});
-    assert_eq!(end, End::Done);
-    assert!(map(&app).players[&id].food > MAX_FOOD / 4);
-}
-
-/// The bug caught: a miner that walked past the ores in the walls of its corridor. Mining in
-/// branches underground, a body takes an ore it sees in a wall.
+/// The bugs caught: a miner that walked past the ores in the walls of its corridor, and one that
+/// dug out the pockets of plain rock it met. Mining in branches underground, a body takes an ore
+/// it sees in a wall, and leaves slate and limestone where they are.
 #[test]
 fn mining_in_branches_takes_an_ore_seen_in_a_wall() {
     // an ore a pickaxe of the lowest level harvests, from the scattering of the ores
@@ -523,6 +502,10 @@ fn mining_in_branches_takes_an_ore_seen_in_a_wall() {
         .expect("an ore a first pickaxe harvests");
     let (_, item, _) = ore.get_drop_table()[0];
     let wall = IVec3::new(4, 2, 1);
+    let rocks = [
+        (IVec3::new(1, 2, 1), BlockId::Slate),
+        (IVec3::new(1, 2, -1), BlockId::Limestone),
+    ];
     let (mut app, id) = world(|chunks| {
         // underground: rock up to y 4, a pocket for the body
         chunks.fill_box(
@@ -533,6 +516,9 @@ fn mining_in_branches_takes_an_ore_seen_in_a_wall() {
         chunks.remove_block(IVec3::new(0, 1, 0));
         chunks.remove_block(IVec3::new(0, 2, 0));
         chunks.fill_box(wall, wall, ore);
+        for (cell, rock) in rocks {
+            chunks.fill_box(cell, cell, rock);
+        }
     });
     let pickaxe = tool_for(ToolKind::Pickaxe, ore).expect("a pickaxe");
     give(&mut app, id, pickaxe, 1);
@@ -540,6 +526,89 @@ fn mining_in_branches_takes_an_ore_seen_in_a_wall() {
     let end = play(&mut app, id, &mut mine, 20 * 240, |_| {});
     assert_eq!(end, End::Done, "{}", mine.progress());
     assert!(count(&map(&app).players[&id], item) >= 1);
+    for (cell, rock) in rocks {
+        assert_eq!(block_at(&map(&app).chunks, cell), Some(rock));
+    }
+}
+
+/// The bug caught: a body that stored in a chest put away every block it could build with, and
+/// could no longer close a shelter or cross a gap. It keeps one stack, the rest in the chest.
+#[test]
+fn storing_in_a_chest_keeps_a_stack_to_build_with() {
+    let chest = IVec3::new(2, 1, 0);
+    let (mut app, id) = world(|chunks| chunks.fill_box(chest, chest, BlockId::Chest));
+    let rock = BlockId::Stone.get_drop_table()[0].1;
+    give(&mut app, id, rock, rock.get_max_stack());
+    give(&mut app, id, ItemId::Dirt, 8);
+    let mut store = Store::new(kept_by_default);
+    let end = play(&mut app, id, &mut store, 20 * 10, |_| {});
+    assert_eq!(end, End::Done);
+    let player = &map(&app).players[&id];
+    assert_eq!(count(player, rock), rock.get_max_stack());
+    assert_eq!(count(player, ItemId::Dirt), 0);
+}
+
+/// An animal hunted for an item that each one drops, and the item.
+fn game() -> (MobKind, ItemId) {
+    let sure = |line: &Loot| matches!(line.count, LootCount::Range(least, _) if least > 0);
+    MobKind::ALL
+        .into_iter()
+        .filter(|kind| !kind.is_hostile() && kind.hunt().is_none() && kind.shy().is_none())
+        .filter(|kind| !kind.is_tameable())
+        .find_map(|kind| {
+            let line = kind.loot().iter().find(|line| sure(line))?;
+            (line.when == LootWhen::Always).then_some((kind, line.item))
+        })
+        .expect("an animal that always drops something")
+}
+
+/// Puts a `kind` one blow from its death standing at `feet`.
+fn weak_animal(app: &mut App, id: u128, kind: MobKind, feet: Vec3) {
+    let mut mob = ServerMob::new(kind, feet);
+    mob.position.y += mob.height / 2.0;
+    mob.damage = mob.max_health() - 1;
+    let mut world_map = app.world_mut().resource_mut::<ServerWorldMap>();
+    world_map.mobs.insert(id, mob);
+}
+
+/// The bug caught: a hunter that walked off to the next animal before the drops of the one it
+/// killed could reach it. It goes to where its prey fell, and holds what it came for.
+#[test]
+fn a_hunter_goes_to_where_its_prey_fell() {
+    let (kind, item) = game();
+    let (mut app, id) = world(|_| {});
+    weak_animal(&mut app, 1, kind, Vec3::new(-4.5, 1.0, 0.5));
+    let mut hunt = Hunt::new(kind, item, 1);
+    let end = play(&mut app, id, &mut hunt, 20 * 60, |_| {});
+    assert_eq!(end, End::Done, "{}", hunt.progress());
+}
+
+/// The bug caught: a hunter that chased for good the nearest animal, which it could not get to.
+/// It gives it up, and hunts another, farther off.
+#[test]
+fn a_hunter_leaves_an_animal_it_cannot_reach_for_another() {
+    let (kind, item) = game();
+    // a ledge past a chasm nothing crosses: no block held to bridge it, no rock to dig
+    let (mut app, id) = world(|chunks| {
+        chunks.fill_box(
+            IVec3::new(-24, -24, -24),
+            IVec3::new(24, 0, 24),
+            BlockId::Bedrock,
+        );
+        for x in 4..=14 {
+            for y in -24..=0 {
+                for z in -24..=24 {
+                    chunks.remove_block(IVec3::new(x, y, z));
+                }
+            }
+        }
+    });
+    weak_animal(&mut app, 1, kind, Vec3::new(16.5, 1.0, 0.5));
+    weak_animal(&mut app, 2, kind, Vec3::new(-20.5, 1.0, 0.5));
+    let mut hunt = Hunt::new(kind, item, 1);
+    let end = play(&mut app, id, &mut hunt, 20 * 120, |_| {});
+    assert_eq!(end, End::Done, "{}", hunt.progress());
+    assert!(map(&app).mobs.contains_key(&1));
 }
 
 /// The bug caught: a shelter left open on a side, or a body walled in for good. Sheltering
@@ -593,23 +662,14 @@ fn the_weapon_is_the_item_that_deals_the_most_in_a_second() {
     let weapons: Vec<ItemId> = ItemId::all()
         .filter(|item| item.get_max_stack() == 1 && item.attack_damage() > 1)
         .collect();
-    // a pair where the hardest blow is not the most in a second, if the content has one; else
-    // any two that differ
-    let pair = weapons
+    // a pair where the hardest blow is not the most in a second
+    let (slower, quicker) = weapons
         .iter()
         .flat_map(|a| weapons.iter().map(move |b| (*a, *b)))
         .find(|(a, b)| {
             a.attack_damage() > b.attack_damage() && damage_per_second(*a) < damage_per_second(*b)
         })
-        .or_else(|| {
-            weapons
-                .iter()
-                .flat_map(|a| weapons.iter().map(move |b| (*a, *b)))
-                .find(|(a, b)| damage_per_second(*a) < damage_per_second(*b))
-        });
-    let Some((slower, quicker)) = pair else {
-        return;
-    };
+        .expect("a heavy weapon slower than a lighter one");
     let (mut app, id) = world(|_| {});
     give(&mut app, id, slower, 1);
     give(&mut app, id, quicker, 1);

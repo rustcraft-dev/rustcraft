@@ -521,8 +521,9 @@ impl BranchMine {
     /// Whether `block` is one to mine as it is seen: an ore of the world, or the block that
     /// drops what is wanted.
     fn is_wanted(&self, block: BlockId) -> bool {
-        ORES.iter()
-            .any(|ore| ore.block == block && block != BlockId::Slate)
+        // the ores are listed with the pockets of plain rock
+        let rock = matches!(block, BlockId::Slate | BlockId::Limestone);
+        (!rock && ORES.iter().any(|ore| ore.block == block))
             || self.wanted.is_some_and(|(item, _)| {
                 block
                     .get_drop_table()
