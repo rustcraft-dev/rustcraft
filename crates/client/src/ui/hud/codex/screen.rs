@@ -540,7 +540,7 @@ mod tests {
         };
         let [first, second] = two_items();
         show(&mut app, |state| state.page = Some(first.clone()));
-        assert_eq!(selected(&mut app), [first.clone()]);
+        assert_eq!(selected(&mut app), std::slice::from_ref(&first));
         show(&mut app, |state| state.open(second.clone()));
         assert_eq!(selected(&mut app), [second]);
         show(&mut app, |state| assert!(state.back()));
