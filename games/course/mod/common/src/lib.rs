@@ -15,42 +15,15 @@ use rustcraft_minigame_kit::race::Track;
 
 pub mod pace;
 pub use rustcraft_minigame_kit::race::{Medals, CHECKPOINTS, FINISH, SECTIONS};
+use rustcraft_minigame_kit::waiting_box::{box_holds, box_surface};
+pub use rustcraft_minigame_kit::waiting_box::{BOX_HALF, BOX_WALL, BOX_Y, WAITING_SPAWN};
 
 /// The course of the ghosts of a run, as the hub keeps them. The course is the draw of the first
 /// of the twelve layouts the months took turns on before (January's), and keeps its ghosts.
 pub const GHOST_COURSE: &str = "maze1-00";
 
-/// The height of the glass floor of the box the players wait in: the block a new player of a
-/// void world stands on (the server's `VOID_SPAWN_HEIGHT`).
-pub const BOX_Y: i32 = 64;
-/// The half side of the box: its floor spans `-BOX_HALF..=BOX_HALF` on x and z.
-pub const BOX_HALF: i32 = 4;
-/// The height of the walls of the box, over its floor.
-pub const BOX_WALL: i32 = 2;
-
-/// Where the players wait for the round, their feet: on the floor of the box. A client enters
-/// the game once the chunks around where it spawned came, so the box is at the spawn of a void
-/// world, by the course's start.
-pub const WAITING_SPAWN: [f32; 3] = [0.5, BOX_Y as f32 + 1.0, 0.5];
 /// Where those who came late, and those out at a gate, watch from: the box too.
 pub const SPECTATOR_SPAWN: [f32; 3] = WAITING_SPAWN;
-
-/// What the box holds at `(x, y, z)`, if it is one of its cells.
-fn box_cell(x: i32, y: i32, z: i32) -> Option<Cell> {
-    let inside = x.abs() <= BOX_HALF && z.abs() <= BOX_HALF;
-    let wall = x.abs() == BOX_HALF || z.abs() == BOX_HALF;
-    (inside && (y == BOX_Y || (wall && y > BOX_Y && y <= BOX_Y + BOX_WALL))).then_some(Cell::Glass)
-}
-
-/// The highest block of the column `(x, z)` of the box, if it is one of its columns.
-fn box_surface(x: i32, z: i32) -> Option<i32> {
-    let wall = x.abs() == BOX_HALF || z.abs() == BOX_HALF;
-    (x.abs() <= BOX_HALF && z.abs() <= BOX_HALF).then_some(if wall {
-        BOX_Y + BOX_WALL
-    } else {
-        BOX_Y
-    })
-}
 
 /// The start: a square of gold east of the box, its centre column on x, its half side and its
 /// height. The checkpoints follow every `SECTION_LEN` blocks, each a block higher.
@@ -609,7 +582,10 @@ impl Maze {
 
     /// What the map holds at `(x, y, z)`.
     pub fn cell(&self, x: i32, y: i32, z: i32) -> Cell {
-        box_cell(x, y, z).unwrap_or_else(|| self.course.cell(x, y, z))
+        if box_holds(x, y, z) {
+            return Cell::Glass;
+        }
+        self.course.cell(x, y, z)
     }
 
     /// The highest block of the column `(x, z)`, if the map puts one there.
@@ -961,7 +937,7 @@ mod tests {
                     let inside =
                         (x0..=x1).contains(&x) && (y0..=y1).contains(&y) && (z0..=z1).contains(&z);
                     if !inside {
-                        assert_eq!(box_cell(x, y, z), None, "({x}, {y}, {z})");
+                        assert!(!box_holds(x, y, z), "({x}, {y}, {z})");
                     }
                 }
             }

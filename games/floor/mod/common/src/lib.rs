@@ -9,6 +9,8 @@
 
 pub use rustcraft_habitants::rng::Rng;
 pub use rustcraft_minigame_kit::sidebar::{clock, lang};
+use rustcraft_minigame_kit::waiting_box::{box_holds, box_surface};
+pub use rustcraft_minigame_kit::waiting_box::{BOX_HALF, BOX_WALL, BOX_Y, WAITING_SPAWN};
 use serde::{Deserialize, Serialize};
 
 pub mod tactics;
@@ -17,16 +19,6 @@ pub mod tactics;
 pub const FLOORS: [i32; 3] = [50, 38, 26];
 /// The radius of the disks of snow, in blocks around the column `(0, 0)`.
 pub const FLOOR_RADIUS: i32 = 14;
-/// The height of the glass floor of the box the players wait and watch from: the block a new
-/// player of a void world stands on (the server's `VOID_SPAWN_HEIGHT`).
-pub const BOX_Y: i32 = 64;
-/// The half side of the box: its floor spans `-BOX_HALF..=BOX_HALF` on x and z.
-pub const BOX_HALF: i32 = 4;
-/// The height of the walls of the box, over its floor.
-pub const BOX_WALL: i32 = 2;
-
-/// Where the players wait for the round, their feet: on the floor of the box.
-pub const WAITING_SPAWN: [f32; 3] = [0.5, BOX_Y as f32 + 1.0, 0.5];
 /// Where the players out of the round watch it: the box, over the floors.
 pub const SPECTATOR_SPAWN: [f32; 3] = WAITING_SPAWN;
 /// The radius of the ring the players start on, on the top floor.
@@ -66,12 +58,7 @@ pub fn on_disk(x: i32, z: i32) -> bool {
 
 /// What the map holds at `(x, y, z)`.
 pub fn cell(x: i32, y: i32, z: i32) -> Cell {
-    let in_box = x.abs() <= BOX_HALF && z.abs() <= BOX_HALF;
-    if in_box && y == BOX_Y {
-        return Cell::Glass;
-    }
-    if in_box && y > BOX_Y && y <= BOX_Y + BOX_WALL && (x.abs() == BOX_HALF || z.abs() == BOX_HALF)
-    {
+    if box_holds(x, y, z) {
         return Cell::Glass;
     }
     if FLOORS.contains(&y) && on_disk(x, z) {
@@ -82,9 +69,8 @@ pub fn cell(x: i32, y: i32, z: i32) -> Cell {
 
 /// The highest block of the column `(x, z)`, if the map puts one there.
 pub fn surface(x: i32, z: i32) -> Option<i32> {
-    if x.abs() <= BOX_HALF && z.abs() <= BOX_HALF {
-        let wall = x.abs() == BOX_HALF || z.abs() == BOX_HALF;
-        return Some(if wall { BOX_Y + BOX_WALL } else { BOX_Y });
+    if let Some(top) = box_surface(x, z) {
+        return Some(top);
     }
     on_disk(x, z).then_some(FLOORS[0])
 }

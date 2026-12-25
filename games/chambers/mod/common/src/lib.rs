@@ -28,6 +28,8 @@
 
 use rustcraft_minigame_kit::race::Track;
 pub use rustcraft_minigame_kit::race::{clock, Medal, Medals, Run};
+use rustcraft_minigame_kit::waiting_box::{box_holds, box_surface};
+pub use rustcraft_minigame_kit::waiting_box::{BOX_HALF, BOX_WALL, BOX_Y, WAITING_SPAWN};
 
 /// The chambers of the course.
 pub const CHAMBERS: usize = 5;
@@ -48,17 +50,6 @@ pub const BASE_Y: i32 = 64;
 pub const COURSE_Z: i32 = 12;
 /// The columns inside a chamber, `0..WIDTH` on x; its walls are at -1 and `WIDTH`.
 pub const WIDTH: i32 = 11;
-
-/// The height of the glass floor of the box the players wait in: the block a new player of a
-/// void world stands on (the server's `VOID_SPAWN_HEIGHT`).
-pub const BOX_Y: i32 = 64;
-/// The half side of the box: its floor spans `-BOX_HALF..=BOX_HALF` on x and z.
-pub const BOX_HALF: i32 = 4;
-/// The height of the walls of the box, over its floor.
-pub const BOX_WALL: i32 = 2;
-/// Where the players wait for the round, their feet: on the floor of the box, at the spawn of a
-/// void world, where a client first gets its ground.
-pub const WAITING_SPAWN: [f32; 3] = [0.5, BOX_Y as f32 + 1.0, 0.5];
 
 // The player's physics (`shared::players::constants`, `shared::world::portal`): the tests fly the
 // moves of the chambers with it.
@@ -897,8 +888,8 @@ impl Course {
 
     /// What the map holds at `(x, y, z)`, the box at the spawn included.
     pub fn cell(&self, x: i32, y: i32, z: i32) -> Cell {
-        if let Some(cell) = box_cell(x, y, z) {
-            return cell;
+        if box_holds(x, y, z) {
+            return Cell::Glass;
         }
         let Some((_, lx)) = Self::lane_of(x) else {
             return Cell::Air;
@@ -1029,23 +1020,6 @@ impl Track for Course {
     fn has_ghosts(&self, runners: usize) -> bool {
         runners <= 1
     }
-}
-
-/// What the box holds at `(x, y, z)`, if it is one of its cells.
-fn box_cell(x: i32, y: i32, z: i32) -> Option<Cell> {
-    let inside = x.abs() <= BOX_HALF && z.abs() <= BOX_HALF;
-    let wall = x.abs() == BOX_HALF || z.abs() == BOX_HALF;
-    (inside && (y == BOX_Y || (wall && y > BOX_Y && y <= BOX_Y + BOX_WALL))).then_some(Cell::Glass)
-}
-
-/// The highest block of the column `(x, z)` of the box, if it is one of its columns.
-fn box_surface(x: i32, z: i32) -> Option<i32> {
-    let wall = x.abs() == BOX_HALF || z.abs() == BOX_HALF;
-    (x.abs() <= BOX_HALF && z.abs() <= BOX_HALF).then_some(if wall {
-        BOX_Y + BOX_WALL
-    } else {
-        BOX_Y
-    })
 }
 
 #[cfg(test)]
