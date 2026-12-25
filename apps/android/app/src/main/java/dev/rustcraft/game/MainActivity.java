@@ -155,19 +155,16 @@ public class MainActivity extends GameActivity {
                 WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
     }
 
-    /** What the notch takes of each edge of the screen, and the soft keyboard of its foot. */
+    /** What the notch takes of each edge of the screen. */
     private volatile Insets cutout = Insets.NONE;
-    private volatile int keyboard = 0;
 
     /**
-     * Keeps what the notch and the soft keyboard cover, for the game, which fills the whole
-     * screen and keeps only its buttons clear of them (`widgets/safe_area.rs`,
-     * `widgets/soft_keyboard.rs`).
+     * Keeps what the notch covers, for the game, which fills the whole screen and keeps only its
+     * buttons clear of it (`widgets/safe_area.rs`).
      */
     @Override
     public WindowInsetsCompat onApplyWindowInsets(View view, WindowInsetsCompat insets) {
         cutout = insets.getInsets(WindowInsetsCompat.Type.displayCutout());
-        keyboard = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom;
         return super.onApplyWindowInsets(view, insets);
     }
 
@@ -190,8 +187,7 @@ public class MainActivity extends GameActivity {
     /** The height of the soft keyboard in pixels, 0 while it is closed. */
     public int keyboardHeight() {
         WindowInsetsCompat insets = ViewCompat.getRootWindowInsets(getWindow().getDecorView());
-        return insets == null ? keyboard
-                : insets.getInsets(WindowInsetsCompat.Type.ime()).bottom;
+        return insets == null ? 0 : insets.getInsets(WindowInsetsCompat.Type.ime()).bottom;
     }
 
     /**
@@ -343,10 +339,7 @@ public class MainActivity extends GameActivity {
         runOnUiThread(() -> {
             closePasteMenu();
             setImeEditorInfoFields(inputTypeOf(kind), 0, imeOptionsOf(kind, next));
-            InputMethodManager input = getSystemService(InputMethodManager.class);
-            if (input != null && mSurfaceView != null) {
-                input.restartInput(mSurfaceView);
-            }
+            getSystemService(InputMethodManager.class).restartInput(mSurfaceView);
         });
     }
 
