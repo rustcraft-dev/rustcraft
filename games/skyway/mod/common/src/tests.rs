@@ -5,6 +5,11 @@ use super::physics::*;
 use super::*;
 use std::path::PathBuf;
 
+/// The head of the saved maps of the pack.
+const HEADER: &str = "\
+    // A module of The Skyway, built by its common crate (`module`):\n\
+    // UPDATE_MAPS=1 on its tests writes it again.\n";
+
 fn maps_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../maps")
 }
@@ -114,7 +119,7 @@ fn the_saved_maps_are_those_the_crate_builds() {
     let update = std::env::var_os("UPDATE_MAPS").is_some();
     for (name, module) in every_module() {
         let path = maps_dir().join(format!("{name}.ron"));
-        let text = module.map.to_ron();
+        let text = module.map.to_ron(HEADER);
         if update {
             std::fs::write(&path, &text).unwrap();
         }
@@ -1142,7 +1147,7 @@ fn each_module_keeps_the_map_its_runs_were_recorded_on() {
     for (section, name, module) in all_modules() {
         let variant = name.rsplit('-').next().unwrap().parse::<usize>().unwrap();
         assert_eq!(
-            fingerprint(&module.map.to_ron()),
+            fingerprint(&module.map.to_ron(HEADER)),
             REFERENCES[section][variant].map,
             "{name} changed since its reference runs: record them again \
              (games/skyway/runs/{name}.ron, then UPDATE_RUNS=1 on crates/server/tests/skyway_runs.rs)"
@@ -1314,7 +1319,7 @@ fn the_advanced_route_keeps_the_maps_its_runs_were_recorded_on_and_its_medals_co
     for (stage, name, module) in advanced_modules() {
         let run = ADVANCED_REFERENCES[stage];
         assert_eq!(
-            fingerprint(&module.map.to_ron()),
+            fingerprint(&module.map.to_ron(HEADER)),
             run.map,
             "{name} changed since its reference run: record it again \
              (games/skyway/runs/{name}.ron, then UPDATE_RUNS=1 on crates/server/tests/skyway_runs.rs)"

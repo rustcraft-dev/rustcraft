@@ -19,9 +19,7 @@
 //!   east (obsidian ringed with purple lanterns), down to the next level. The last level has no
 //!   well.
 
-use std::collections::BTreeMap;
-use std::fmt::Write;
-
+use rustcraft_minigame_kit::saved_map::Map;
 pub use rustcraft_minigame_kit::sidebar::lang;
 use serde::{Deserialize, Serialize};
 
@@ -369,110 +367,13 @@ pub fn sidebar(
     lines
 }
 
-/// A saved map as it is built: its size, its palette (the blocks' names, 1 the first), each cell
-/// by `x`, then `z`, then `y`, and its marks.
-pub struct Map {
-    pub size: [i32; 3],
-    palette: Vec<&'static str>,
-    cells: Vec<u16>,
-    pub marks: BTreeMap<String, [i32; 3]>,
-}
-
-impl Map {
-    fn new(size: [i32; 3]) -> Self {
-        Map {
-            size,
-            palette: Vec::new(),
-            cells: vec![0; (size[0] * size[1] * size[2]) as usize],
-            marks: BTreeMap::new(),
-        }
-    }
-
-    fn index(&self, [x, y, z]: [i32; 3]) -> Option<usize> {
-        let [sx, sy, sz] = self.size;
-        ((0..sx).contains(&x) && (0..sy).contains(&y) && (0..sz).contains(&z))
-            .then(|| (x + sx * (z + sz * y)) as usize)
-    }
-
-    /// Puts `block` in the cell `at` (none is air); a cell out of the box is left out.
-    pub fn set(&mut self, at: [i32; 3], block: Option<&'static str>) {
-        let Some(index) = self.index(at) else {
-            return;
-        };
-        self.cells[index] = match block {
-            None => 0,
-            Some(name) => match self.palette.iter().position(|&known| known == name) {
-                Some(i) => i as u16 + 1,
-                None => {
-                    self.palette.push(name);
-                    self.palette.len() as u16
-                }
-            },
-        };
-    }
-
-    /// Puts `block` in every cell from `a` to `b`, both included.
-    pub fn fill(&mut self, a: [i32; 3], b: [i32; 3], block: Option<&'static str>) {
-        for x in a[0].min(b[0])..=a[0].max(b[0]) {
-            for y in a[1].min(b[1])..=a[1].max(b[1]) {
-                for z in a[2].min(b[2])..=a[2].max(b[2]) {
-                    self.set([x, y, z], block);
-                }
-            }
-        }
-    }
-
-    /// The block of the cell `at`; none for air or a cell out of the box.
-    pub fn get(&self, at: [i32; 3]) -> Option<&'static str> {
-        let cell = self.cells[self.index(at)?];
-        (cell > 0).then(|| self.palette[cell as usize - 1])
-    }
-
-    fn mark(&mut self, name: &str, at: [i32; 3]) {
-        self.marks.insert(name.to_string(), at);
-    }
-
-    /// The map as the server reads it (`crates/server/src/world/saved_map.rs`).
-    pub fn to_ron(&self) -> String {
-        let mut out = String::new();
-        out.push_str(
-            "// A saved map of The Descent, built by its common crate (`room`, `camp`):\n",
-        );
-        out.push_str("// UPDATE_MAPS=1 on its tests writes it again.\n(\n    version: 1,\n");
-        let [x, y, z] = self.size;
-        let _ = writeln!(out, "    size: ({x}, {y}, {z}),");
-        out.push_str("    palette: [\n");
-        for name in &self.palette {
-            let _ = writeln!(out, "        (block: \"{name}\"),");
-        }
-        out.push_str("    ],\n    marks: {\n");
-        for (name, [x, y, z]) in &self.marks {
-            let _ = writeln!(out, "        \"{name}\": ({x}, {y}, {z}),");
-        }
-        out.push_str("    },\n    cells: [\n");
-        let mut runs: Vec<(u32, u16)> = Vec::new();
-        for &cell in &self.cells {
-            match runs.last_mut() {
-                Some((count, last)) if *last == cell => *count += 1,
-                _ => runs.push((1, cell)),
-            }
-        }
-        for line in runs.chunks(12) {
-            let parts: Vec<String> = line.iter().map(|(n, c)| format!("({n}, {c})")).collect();
-            let _ = writeln!(out, "        {},", parts.join(", "));
-        }
-        out.push_str("    ],\n)\n");
-        out
-    }
-}
-
 /// The camp over the Abyss: a ledge of basalt walled low, a grate of glass over the dark at its
 /// middle, the rope's post at its north, and lanterns.
 pub fn camp() -> Map {
     let mut map = Map::new(CAMP_SIZE);
     let [sx, _, sz] = CAMP_SIZE;
-    map.fill([0, 0, 0], [sx - 1, 0, sz - 1], Some("basalt"));
-    map.fill([2, 0, 2], [sx - 3, 0, sz - 3], Some("polished_basalt"));
+    map.fill([0, 0, 0], [sx - 1, 0, sz - 1], "basalt");
+    map.fill([2, 0, 2], [sx - 3, 0, sz - 3], "polished_basalt");
     for x in 0..sx {
         for z in 0..sz {
             if x == 0 || z == 0 || x == sx - 1 || z == sz - 1 {
@@ -481,10 +382,10 @@ pub fn camp() -> Map {
         }
     }
     // the grate over the Abyss, ringed
-    map.fill([4, 0, 4], [10, 0, 10], Some("chiseled_gloomrock"));
-    map.fill([5, 0, 5], [9, 0, 9], Some(GLASS_BLOCK));
+    map.fill([4, 0, 4], [10, 0, 10], "chiseled_gloomrock");
+    map.fill([5, 0, 5], [9, 0, 9], GLASS_BLOCK);
     // the rope's post, north of the grate
-    map.fill([7, 1, 2], [7, 4, 2], Some("fence"));
+    map.fill([7, 1, 2], [7, 4, 2], "fence");
     map.set([7, 5, 2], Some("hanging_lantern"));
     for [x, z] in [[1, 1], [13, 1], [1, 13], [13, 13]] {
         map.set([x, 1, z], Some("orange_lantern"));
@@ -501,12 +402,12 @@ pub fn room(level: usize) -> Map {
     let [sx, sy, sz] = ROOM_SIZE;
     let (top, east, south) = (sy - 1, sx - 1, sz - 1);
     // the shell
-    map.fill([0, 0, 0], [east, 0, south], Some(def.floor));
-    map.fill([0, top, 0], [east, top, south], Some(def.ceiling));
-    map.fill([0, 1, 0], [0, top - 1, south], Some(def.wall));
-    map.fill([east, 1, 0], [east, top - 1, south], Some(def.wall));
-    map.fill([0, 1, 0], [east, top - 1, 0], Some(def.wall));
-    map.fill([0, 1, south], [east, top - 1, south], Some(def.wall));
+    map.fill([0, 0, 0], [east, 0, south], def.floor);
+    map.fill([0, top, 0], [east, top, south], def.ceiling);
+    map.fill([0, 1, 0], [0, top - 1, south], def.wall);
+    map.fill([east, 1, 0], [east, top - 1, south], def.wall);
+    map.fill([0, 1, 0], [east, top - 1, 0], def.wall);
+    map.fill([0, 1, south], [east, top - 1, south], def.wall);
     // lights in the long walls, and hanging over the hall
     for z in [4, 10, 19, 25, 31] {
         map.set([0, 4, z], Some(def.light));
@@ -516,29 +417,25 @@ pub fn room(level: usize) -> Map {
         map.set([x, top - 1, z], Some("hanging_lantern"));
     }
     // the entry, where the cordée comes down
-    map.fill([7, 0, 31], [13, 0, 35], Some("polished_basalt"));
+    map.fill([7, 0, 31], [13, 0, 35], "polished_basalt");
     map.set([6, 1, 31], Some("orange_lantern"));
     map.set([14, 1, 31], Some("orange_lantern"));
     // the threshold: a row between two pillars, under a lintel
-    map.fill(
-        [1, 0, THRESHOLD_Z],
-        [east - 1, 0, THRESHOLD_Z],
-        Some(def.trim),
-    );
+    map.fill([1, 0, THRESHOLD_Z], [east - 1, 0, THRESHOLD_Z], def.trim);
     map.fill(
         [1, 1, THRESHOLD_Z - 1],
         [3, top - 1, THRESHOLD_Z + 1],
-        Some(def.accent),
+        def.accent,
     );
     map.fill(
         [east - 3, 1, THRESHOLD_Z - 1],
         [east - 1, top - 1, THRESHOLD_Z + 1],
-        Some(def.accent),
+        def.accent,
     );
     map.fill(
         [4, top - 2, THRESHOLD_Z],
         [east - 4, top - 1, THRESHOLD_Z],
-        Some(def.accent),
+        def.accent,
     );
     // the arena: a ring round the guardian's mark
     for x in 1..east {
@@ -551,23 +448,11 @@ pub fn room(level: usize) -> Map {
         }
     }
     // the rope: its gold pad under a post up to the ceiling
-    map.fill(
-        [ROPE[0], 0, ROPE[1]],
-        [ROPE[2], 0, ROPE[3]],
-        Some(ROPE_BLOCK),
-    );
-    map.fill(
-        [ROPE[0] + 1, 1, 1],
-        [ROPE[0] + 1, top - 1, 1],
-        Some("fence"),
-    );
+    map.fill([ROPE[0], 0, ROPE[1]], [ROPE[2], 0, ROPE[3]], ROPE_BLOCK);
+    map.fill([ROPE[0] + 1, 1, 1], [ROPE[0] + 1, top - 1, 1], "fence");
     // the well, ringed with purple lanterns; the last level's is sealed, an altar of the heart
     if has_well(level) {
-        map.fill(
-            [WELL[0], 0, WELL[1]],
-            [WELL[2], 0, WELL[3]],
-            Some(WELL_BLOCK),
-        );
+        map.fill([WELL[0], 0, WELL[1]], [WELL[2], 0, WELL[3]], WELL_BLOCK);
         for [x, z] in [
             [WELL[0] - 1, WELL[1] - 1],
             [WELL[2] + 1, WELL[1] - 1],
@@ -577,30 +462,26 @@ pub fn room(level: usize) -> Map {
             map.set([x, 1, z], Some("purple_lantern"));
         }
     } else {
-        map.fill([WELL[0], 0, WELL[1]], [WELL[2], 0, WELL[3]], Some("magma"));
-        map.fill(
-            [WELL[0], 1, WELL[1]],
-            [WELL[2], 1, WELL[3]],
-            Some("obsidian"),
-        );
+        map.fill([WELL[0], 0, WELL[1]], [WELL[2], 0, WELL[3]], "magma");
+        map.fill([WELL[0], 1, WELL[1]], [WELL[2], 1, WELL[3]], "obsidian");
         map.set([WELL[0] + 1, 2, WELL[1] + 1], Some("purple_lantern"));
     }
     // the brazier, and the cairn beside it, closed in glass
     map.fill(
         [BRAZIER[0], 0, BRAZIER[1]],
         [BRAZIER[2], 0, BRAZIER[3]],
-        Some(BRAZIER_BLOCK),
+        BRAZIER_BLOCK,
     );
     map.set([BRAZIER[0] + 1, 1, BRAZIER[1] + 1], Some(FIRE_BLOCK));
     let (cz0, cz1) = (BRAZIER[1] - 1, BRAZIER[3] + 1);
-    map.fill([east - 3, 1, cz0], [east - 3, 3, cz1], Some(GLASS_BLOCK));
-    map.fill([east - 2, 1, cz0], [east - 1, 3, cz0], Some(GLASS_BLOCK));
-    map.fill([east - 2, 1, cz1], [east - 1, 3, cz1], Some(GLASS_BLOCK));
-    map.fill([east - 3, 4, cz0], [east - 1, 4, cz1], Some(GLASS_BLOCK));
+    map.fill([east - 3, 1, cz0], [east - 3, 3, cz1], GLASS_BLOCK);
+    map.fill([east - 2, 1, cz0], [east - 1, 3, cz0], GLASS_BLOCK);
+    map.fill([east - 2, 1, cz1], [east - 1, 3, cz1], GLASS_BLOCK);
+    map.fill([east - 3, 4, cz0], [east - 1, 4, cz1], GLASS_BLOCK);
     map.fill(
         [east - 2, 0, cz0 + 1],
         [east - 1, 0, cz1 - 1],
-        Some("polished_basalt"),
+        "polished_basalt",
     );
     decorate(level, &mut map);
     // the pickups last, so that nothing covers them
@@ -636,17 +517,17 @@ fn decorate(level: usize, map: &mut Map) {
                 map.set([x, top - 1, z], Some("cave_vine"));
                 map.set([x, top - 2, z], Some("cave_vine"));
             }
-            map.fill([5, 1, 20], [6, top - 1, 21], Some("hewn_stone"));
-            map.fill([13, 1, 25], [14, top - 1, 26], Some("hewn_stone"));
-            map.fill([2, 1, 27], [4, 1, 29], Some("cobblestone"));
+            map.fill([5, 1, 20], [6, top - 1, 21], "hewn_stone");
+            map.fill([13, 1, 25], [14, top - 1, 26], "hewn_stone");
+            map.fill([2, 1, 27], [4, 1, 29], "cobblestone");
         }
         1 => {
             // pillars of glowing crystal, and two ledges of geode
-            map.fill([6, 1, 24], [6, top - 1, 24], Some("glowcrystal"));
-            map.fill([11, 1, 20], [11, top - 1, 20], Some("glowcrystal"));
-            map.fill([10, 1, 29], [10, top - 1, 29], Some("glowcrystal"));
-            map.fill([1, 1, 21], [3, 1, 23], Some("geodestone"));
-            map.fill([17, 1, 27], [19, 1, 29], Some("geodestone"));
+            map.fill([6, 1, 24], [6, top - 1, 24], "glowcrystal");
+            map.fill([11, 1, 20], [11, top - 1, 20], "glowcrystal");
+            map.fill([10, 1, 29], [10, top - 1, 29], "glowcrystal");
+            map.fill([1, 1, 21], [3, 1, 23], "geodestone");
+            map.fill([17, 1, 27], [19, 1, 29], "geodestone");
             for [x, z] in [[8, 20], [12, 25], [4, 27]] {
                 map.set([x, top - 1, z], Some("glowcrystal"));
             }
@@ -654,12 +535,8 @@ fn decorate(level: usize, map: &mut Map) {
         2 => {
             // two pools in rims of slate, where the Drowners wait
             for (a, b) in [([2, 19], [7, 23]), ([9, 26], [13, 29])] {
-                map.fill(
-                    [a[0] - 1, 1, a[1] - 1],
-                    [b[0] + 1, 1, b[1] + 1],
-                    Some("slate"),
-                );
-                map.fill([a[0], 1, a[1]], [b[0], 1, b[1]], Some("water"));
+                map.fill([a[0] - 1, 1, a[1] - 1], [b[0] + 1, 1, b[1] + 1], "slate");
+                map.fill([a[0], 1, a[1]], [b[0], 1, b[1]], "water");
             }
             for [x, z] in [[10, 20], [5, 28], [15, 24]] {
                 map.set([x, top - 1, z], Some("cave_vine"));
@@ -668,18 +545,18 @@ fn decorate(level: usize, map: &mut Map) {
         3 => {
             // columns of basalt veined with magma, ledges of obsidian
             for [x, z] in [[7, 20], [13, 18], [7, 27], [13, 27]] {
-                map.fill([x, 1, z], [x, top - 1, z], Some("basalt"));
+                map.fill([x, 1, z], [x, top - 1, z], "basalt");
                 map.set([x, 4, z], Some("magma"));
             }
-            map.fill([1, 1, 24], [3, 1, 26], Some("obsidian"));
-            map.fill([17, 1, 25], [19, 1, 27], Some("obsidian"));
+            map.fill([1, 1, 24], [3, 1, 26], "obsidian");
+            map.fill([17, 1, 25], [19, 1, 27], "obsidian");
         }
         _ => {
             // obsidian spires and a ledge, purple lanterns
             for [x, z] in [[8, 20], [12, 20], [8, 26], [12, 26]] {
-                map.fill([x, 1, z], [x, 3, z], Some("obsidian"));
+                map.fill([x, 1, z], [x, 3, z], "obsidian");
             }
-            map.fill([4, 1, 26], [6, 1, 28], Some("polished_gloomrock"));
+            map.fill([4, 1, 26], [6, 1, 28], "polished_gloomrock");
             for [x, z] in [[3, 23], [17, 25], [10, 17]] {
                 map.set([x, 1, z], Some("purple_lantern"));
             }
@@ -692,6 +569,11 @@ mod tests {
     use super::*;
     use std::collections::{HashSet, VecDeque};
     use std::path::PathBuf;
+
+    /// The head of the saved maps of the pack.
+    const HEADER: &str = "\
+        // A saved map of The Descent, built by its common crate (`room`, `camp`):\n\
+        // UPDATE_MAPS=1 on its tests writes it again.\n";
 
     /// The blocks a player walks through.
     fn passable(block: Option<&str>) -> bool {
@@ -749,7 +631,7 @@ mod tests {
         let update = std::env::var_os("UPDATE_MAPS").is_some();
         for (name, map) in maps {
             let path = maps_dir().join(format!("{name}.ron"));
-            let text = map.to_ron();
+            let text = map.to_ron(HEADER);
             if update {
                 std::fs::write(&path, &text).unwrap();
             }

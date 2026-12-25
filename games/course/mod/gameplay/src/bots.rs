@@ -32,10 +32,6 @@ const RHYTHM: u64 = 0xC003;
 const PAUSE: u64 = 0xC011;
 const NO_RUN_UP: u64 = 0xC012;
 
-/// What `BotMind::cell` holds once the run-up is done: the platform it jumps to, and whether it
-/// waits until `BotMind::until` first.
-const RUN_UP_DONE: i32 = 0;
-
 impl Maze {
     /// How pressed the bot `bot` is by its place in the race (`common::pace::pressure`).
     fn pressure(&self, ctx: &Ctx, bot: PlayerId) -> f32 {
@@ -142,10 +138,11 @@ impl Maze {
             if mind.step != here as u32 + 1 {
                 // a new platform: a run-up first, or now and then none
                 mind.step = here as u32 + 1;
+                // a cell, any, once its run-up is done
                 mind.cell = None;
                 mind.until = 0;
                 if bot_ai::blunders(ctx, bot, NO_RUN_UP) && bot_ai::blunders(ctx, bot, !NO_RUN_UP) {
-                    mind.cell = Some([mind.step as i32, RUN_UP_DONE, 0]);
+                    mind.cell = Some([0; 3]);
                 }
             }
         }
@@ -159,7 +156,7 @@ impl Maze {
                 let back = (from.half as f32 - 0.3).max(0.0);
                 let start = bot_ai::v(fx - dx / length * back, fy, fz - dz / length * back);
                 if bot_ai::across(feet, start) < 0.5 || back == 0.0 {
-                    mind.cell = Some([mind.step as i32, RUN_UP_DONE, 0]);
+                    mind.cell = Some([0; 3]);
                     // a moment before the jump, on a platform wide enough to stand on at ease
                     if back > 0.0 {
                         let rhythm = bot_ai::leaning(bot, RHYTHM);

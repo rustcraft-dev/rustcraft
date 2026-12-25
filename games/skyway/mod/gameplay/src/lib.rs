@@ -29,13 +29,9 @@ use rustcraft_minigame_kit::{
     options, rule, Arena, Ctx, Game, GameOption, Host, MiniGame, ModHost, Phase, ResultLine,
     Settings, Standing, TICKS_PER_SECOND,
 };
-use rustcraft_modapi::client::{CameraKey, CameraSubject, RoundHud};
+use rustcraft_modapi::client::{CameraSubject, RoundHud};
 use rustcraft_modapi::network::LoadedGhost;
 use rustcraft_modapi::prelude::*;
-
-/// How far from the box the checkpoints the intro flies over may be, in blocks: within the
-/// ground a client has around a player who waits there.
-const SHOT_REACH: f32 = 88.0;
 
 /// The rules of the world: The Maze's, every move on but the ether runes.
 const RULES: [(&str, bool); 11] = [
@@ -322,29 +318,11 @@ impl Game for Skyway {
         settings
     }
 
-    /// From checkpoint to checkpoint, beside and above them, looking at the next: those within
-    /// `SHOT_REACH` of the box alone, whose ground the players have.
+    /// From checkpoint to checkpoint of the track.
     fn intro_shot(&self, _: &Ctx) -> Option<CameraSubject> {
-        let [bx, _, bz] = common::WAITING_SPAWN;
         let track = self.track();
-        let tops: Vec<[f32; 3]> = (0..=track.finish())
-            .map(|index| track.checkpoint(index).top())
-            .take_while(|[x, _, z]| (x - bx).hypot(z - bz) <= SHOT_REACH)
-            .collect();
-        if tops.len() < 2 {
-            return None;
-        }
-        let keys = tops
-            .windows(2)
-            .map(|pair| {
-                let [[x, y, z], next] = [pair[0], pair[1]];
-                CameraKey {
-                    at: vec3([x - 6.0, y + 6.0, z - 10.0]),
-                    look_at: vec3(next),
-                }
-            })
-            .collect();
-        Some(CameraSubject::Path(keys))
+        let tops = (0..=track.finish()).map(|index| track.checkpoint(index).top());
+        race::intro_shot(common::WAITING_SPAWN, tops)
     }
 
     /// The route of the round is chosen before its intro, whose camera flies over its course,

@@ -16,7 +16,7 @@
 //! [`Race::tick`] returns what happened to each runner ([`Moment`]), so that the game adds its
 //! own: The Maze its "Checkpoint!" title, The Skyway the title of the next section and its kit.
 
-use rustcraft_modapi::client::{lang, lang_line, HudEntry, RoundHud};
+use rustcraft_modapi::client::{lang, lang_line, CameraKey, CameraSubject, HudEntry, RoundHud};
 use rustcraft_modapi::network::LoadedGhost;
 use rustcraft_modapi::{GameMode, LangText, PlayerId, Vec3};
 use serde::{Deserialize, Serialize};
@@ -32,6 +32,10 @@ pub const SECTIONS: usize = 4;
 pub const CHECKPOINTS: usize = SECTIONS + 1;
 /// The index of the finish among the checkpoints.
 pub const FINISH: usize = SECTIONS;
+
+/// How far from where the players wait the checkpoints the intro flies over may be, in blocks:
+/// within the ground a client has around a player who waits there.
+const SHOT_REACH: f32 = 88.0;
 
 /// The height of a player's body: the server's `PLAYER_HEIGHT`. Its feet are half of it under
 /// the centre a position gives.
@@ -955,6 +959,31 @@ impl Race {
             self.finish,
         )
     }
+}
+
+/// The shot of an intro from checkpoint to checkpoint, beside and above them, looking at the
+/// next: the first of `tops` (the feet on each checkpoint, in order), those near `from`, where
+/// the players wait, whose ground they have. None with fewer than two.
+pub fn intro_shot(from: [f32; 3], tops: impl Iterator<Item = [f32; 3]>) -> Option<CameraSubject> {
+    let vec3 = |[x, y, z]: [f32; 3]| Vec3 { x, y, z };
+    let [bx, _, bz] = from;
+    let tops: Vec<[f32; 3]> = tops
+        .take_while(|[x, _, z]| (x - bx).hypot(z - bz) <= SHOT_REACH)
+        .collect();
+    if tops.len() < 2 {
+        return None;
+    }
+    let keys = tops
+        .windows(2)
+        .map(|pair| {
+            let [[x, y, z], next] = [pair[0], pair[1]];
+            CameraKey {
+                at: vec3([x - 6.0, y + 6.0, z - 10.0]),
+                look_at: vec3(next),
+            }
+        })
+        .collect();
+    Some(CameraSubject::Path(keys))
 }
 
 /// A line of the results: a finisher's time and its medal; the checkpoints the others passed out

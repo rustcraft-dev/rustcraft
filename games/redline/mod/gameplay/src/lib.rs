@@ -21,13 +21,10 @@ use rustcraft_minigame_kit::race::{self, Moment, Race, Track};
 use rustcraft_minigame_kit::{
     rule, Ctx, Game, GameOption, MiniGame, ResultLine, Settings, Standing as Place,
 };
-use rustcraft_modapi::client::{self, lang, CameraKey, CameraSubject, RoundHud, Verdict};
+use rustcraft_modapi::client::{self, lang, CameraSubject, RoundHud, Verdict};
 use rustcraft_modapi::network::LoadedGhost;
 use rustcraft_modapi::prelude::*;
 
-/// How far from the box the checkpoints the intro flies over may be, in blocks: within the
-/// ground a client has around a player who waits there.
-const SHOT_REACH: f32 = 88.0;
 /// The option of the waiting room that picks the circuit.
 const CIRCUIT: &str = "circuit";
 /// How near its runner a target that went with no blow seen is counted as struck down (an arrow
@@ -375,8 +372,7 @@ impl Game for Redline {
         settings
     }
 
-    /// From checkpoint to checkpoint of the first lane, beside and above them, looking at the
-    /// next: those within `SHOT_REACH` of the box alone, whose ground the players have.
+    /// From checkpoint to checkpoint of the first lane.
     fn intro_shot(&self, ctx: &Ctx) -> Option<CameraSubject> {
         let wanted = ctx.option(CIRCUIT);
         let index = self
@@ -385,27 +381,11 @@ impl Game for Redline {
             .position(|circuit| circuit.id == wanted)
             .unwrap_or(self.circuit);
         let o = lane_origin(index, 0, self.circuits.len());
-        let [bx, _, bz] = common::WAITING_SPAWN;
-        let tops: Vec<[f32; 3]> = self.circuits[index]
-            .pads
-            .iter()
-            .map(|pad| to_world(pad.top(), o))
-            .take_while(|[x, _, z]| (x - bx).hypot(z - bz) <= SHOT_REACH)
-            .collect();
-        if tops.len() < 2 {
-            return None;
-        }
-        let keys = tops
-            .windows(2)
-            .map(|pair| {
-                let [[x, y, z], next] = [pair[0], pair[1]];
-                CameraKey {
-                    at: vec3([x - 6.0, y + 6.0, z - 10.0]),
-                    look_at: vec3(next),
-                }
-            })
-            .collect();
-        Some(CameraSubject::Path(keys))
+        let pads = self.circuits[index].pads.iter();
+        race::intro_shot(
+            common::WAITING_SPAWN,
+            pads.map(|pad| to_world(pad.top(), o)),
+        )
     }
 
     /// The round starts on the circuit chosen: a lane a runner, in the order the race puts

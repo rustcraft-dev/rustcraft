@@ -9,7 +9,9 @@
 //! asks for as a [`Feat`], which the tests check against the physics of the moves
 //! (`docs/rfcs/mobility.md`); the map is then cut to what it holds.
 
-use super::{Map, CHECKPOINT, COLOURS, GOLD, REST, SECTIONS};
+use rustcraft_minigame_kit::saved_map::Map;
+
+use super::{CHECKPOINT, COLOURS, GOLD, REST, SECTIONS};
 
 /// The width of the modules across the course (z), and the row of their centre: the row the
 /// runner comes in on and the checkpoint's.

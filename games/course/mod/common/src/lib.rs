@@ -14,10 +14,7 @@ use rustcraft_habitants::rng::Rng;
 use rustcraft_minigame_kit::race::Track;
 
 pub mod pace;
-pub use rustcraft_minigame_kit::race::{
-    action_bar, clock, gate_places, ranking, sidebar, Gate, Medal, Medals, Run, CHECKPOINTS,
-    FINISH, SECTIONS,
-};
+pub use rustcraft_minigame_kit::race::{Medals, CHECKPOINTS, FINISH, SECTIONS};
 
 /// The course of the ghosts of a run, as the hub keeps them. The course is the draw of the first
 /// of the twelve layouts the months took turns on before (January's), and keeps its ghosts.
@@ -77,9 +74,7 @@ pub const TIME_LIMIT_SECS: u64 = 5 * 60;
 /// to its last checkpoint.
 pub const FALL_MARGIN: i32 = 4;
 
-/// The height of a player's body, and its width: the server's `PLAYER_HEIGHT` and
-/// `PLAYER_WIDTH`.
-pub const PLAYER_HEIGHT: f32 = 1.8;
+/// The width of a player's body: the server's `PLAYER_WIDTH`.
 const PLAYER_WIDTH: f32 = 0.8;
 /// The physics of a jump (`shared::players::constants`): the gravity, the velocity a jump
 /// starts with, the walking speed and the sprinting one's factor, in blocks and seconds.
@@ -171,8 +166,6 @@ impl Platform {
 /// its medals.
 #[derive(Clone, Debug)]
 pub struct Course {
-    /// The row along z the box and the checkpoints stand on.
-    pub z0: i32,
     /// The start, then for each section its normal line, its expert line and the checkpoint
     /// after them.
     pub platforms: Vec<Platform>,
@@ -200,34 +193,32 @@ struct Style {
     last_gap: i32,
 }
 
-fn style(section: usize, line: Line) -> Style {
-    match (line, section) {
-        (Line::Normal, 0) => Style {
+fn style(section: usize) -> Style {
+    match section {
+        0 => Style {
             sizes: &[3],
             gaps: (1, 2),
             rises: &[0, 0, 1, -1],
             last_gap: 2,
         },
-        (Line::Normal, 1) => Style {
+        1 => Style {
             sizes: &[3, 3, 1],
             gaps: (1, 2),
             rises: &[0, 1, -1],
             last_gap: 2,
         },
-        (Line::Normal, 2) => Style {
+        2 => Style {
             sizes: &[3, 1, 1],
             gaps: (1, 3),
             rises: &[0, 1, -1],
             last_gap: 2,
         },
-        (Line::Normal, _) => Style {
+        _ => Style {
             sizes: &[1, 1, 3],
             gaps: (1, 3),
             rises: &[0, 1, -1, 1],
             last_gap: 2,
         },
-        // the expert line has a rhythm of its own: `lay_expert`
-        (Line::Expert, _) => unreachable!("the expert line is laid by lay_expert"),
     }
 }
 
@@ -352,14 +343,11 @@ fn lay_line(
     if line == Line::Expert {
         return lay_expert(a, b, section, dice);
     }
-    let style = style(section, line);
+    let style = style(section);
     let (amp, waves) = (dice.within(10, 13), dice.within(2, 3));
     let (low, high) = (a.y, a.y + 2);
     let z0 = a.centre.1;
-    let cell = match line {
-        Line::Normal => Cell::Step(section.min(3) as u8),
-        Line::Expert => Cell::Expert,
-    };
+    let cell = Cell::Step(section.min(3) as u8);
     let mut platforms: Vec<Platform> = Vec::new();
     let mut previous = *a;
     loop {
@@ -380,32 +368,25 @@ fn lay_line(
         // how far aside from the checkpoints' row: the normal line winds out and back in waves,
         // in close by its end, three blocks aside a jump at most
         let from = previous.centre.1 - z0;
-        let aside = match line {
-            Line::Normal => {
-                let at = previous.centre.0 + previous.half + 1 + gap + half;
-                let span = (b.centre.0 - a.centre.0 - 2 * SETTLE) as f32;
-                let t = ((at - a.centre.0 - SETTLE) as f32 / span).clamp(0.0, 1.0);
-                // a triangle wave: plain arithmetic, the same on every target (no `sin`)
-                let phase = t * waves as f32;
-                let wave = 1.0 - (2.0 * (phase - phase.floor()) - 1.0).abs();
-                let target =
-                    side * (DETOUR_MIN + ((amp - DETOUR_MIN) as f32 * wave).round() as i32);
-                let stepped = target.clamp(from - 3, from + 3);
-                if stepped * side < DETOUR_MIN {
-                    side * DETOUR_MIN
-                } else {
-                    stepped
-                }
+        let aside = {
+            let at = previous.centre.0 + previous.half + 1 + gap + half;
+            let span = (b.centre.0 - a.centre.0 - 2 * SETTLE) as f32;
+            let t = ((at - a.centre.0 - SETTLE) as f32 / span).clamp(0.0, 1.0);
+            // a triangle wave: plain arithmetic, the same on every target (no `sin`)
+            let phase = t * waves as f32;
+            let wave = 1.0 - (2.0 * (phase - phase.floor()) - 1.0).abs();
+            let target = side * (DETOUR_MIN + ((amp - DETOUR_MIN) as f32 * wave).round() as i32);
+            let stepped = target.clamp(from - 3, from + 3);
+            if stepped * side < DETOUR_MIN {
+                side * DETOUR_MIN
+            } else {
+                stepped
             }
-            Line::Expert => *dice.pick(&[-1, 0, 0, 1]).unwrap(),
         };
         // whether the platform may come a block nearer the previous one aside
         let nearer = |z: i32| {
             let step = z + (previous.centre.1 - z).signum();
-            match line {
-                Line::Normal => (step - z0) * side >= DETOUR_MIN && step != z,
-                Line::Expert => step != z,
-            }
+            (step - z0) * side >= DETOUR_MIN && step != z
         };
         let mut platform = Platform {
             centre: (
@@ -439,11 +420,10 @@ impl Course {
     /// Lays the course: its checkpoints, then both lines of each section, drawn from the seed
     /// until each line leads to its checkpoint.
     pub fn new() -> Self {
-        let z0 = 0;
         let checkpoint = |index: usize| {
             let end = index == 0 || index == FINISH;
             Platform {
-                centre: (START_X + index as i32 * SECTION_LEN, z0),
+                centre: (START_X + index as i32 * SECTION_LEN, 0),
                 y: START_Y + index as i32,
                 half: if end { START_HALF } else { CHECKPOINT_HALF },
                 cell: if end { Cell::Gold } else { Cell::Checkpoint },
@@ -486,7 +466,6 @@ impl Course {
             round(normal * 2.0),
         ]);
         Self {
-            z0,
             platforms,
             checkpoints,
             ideal_ms,
@@ -513,16 +492,6 @@ impl Course {
         self.platforms[self.checkpoints[index.min(FINISH)]]
     }
 
-    /// Where a player goes back to, its feet, once it reached the checkpoint `index` and fell.
-    pub fn respawn(&self, index: usize) -> [f32; 3] {
-        self.checkpoint(index).top()
-    }
-
-    /// The checkpoint whose zone the feet `at` are in, if any.
-    pub fn checkpoint_at(&self, at: [f32; 3]) -> Option<usize> {
-        (0..CHECKPOINTS).find(|&index| self.checkpoint(index).zone_holds(at))
-    }
-
     /// The height under which the feet of a player whose last checkpoint is `index` fell: some
     /// blocks under the lowest platform between it and the next one.
     pub fn fall_y(&self, index: usize) -> f32 {
@@ -537,11 +506,6 @@ impl Course {
             .min()
             .unwrap_or(START_Y);
         (lowest - FALL_MARGIN) as f32
-    }
-
-    /// Whether the feet `at` of a player whose last checkpoint is `index` fell off the course.
-    pub fn fallen(&self, at: [f32; 3], index: usize) -> bool {
-        at[1] < self.fall_y(index)
     }
 
     /// What the course holds at `(x, y, z)` (the box aside: [`Maze::cell`]).
@@ -576,23 +540,6 @@ impl Course {
         }
         (min, max)
     }
-
-    /// Where the `count` players of a round start, their feet: spread on the start, each in the
-    /// middle of a block, in rows across the way.
-    pub fn start_positions(&self, count: usize) -> Vec<[f32; 3]> {
-        let side = (2 * START_HALF + 1) as usize;
-        (0..count)
-            .map(|i| {
-                let row = (i / side % side) as i32;
-                let column = (i % side) as i32;
-                [
-                    (START_X - START_HALF + row) as f32 + 0.5,
-                    (START_Y + 1) as f32,
-                    (self.z0 - START_HALF + column) as f32 + 0.5,
-                ]
-            })
-            .collect()
-    }
 }
 
 /// The course as the race of the kit reads it.
@@ -602,20 +549,36 @@ impl Track for Course {
         GHOST_COURSE.to_string()
     }
 
+    /// The checkpoint whose zone the feet `at` are in, if any.
     fn checkpoint_at(&self, at: [f32; 3]) -> Option<usize> {
-        Course::checkpoint_at(self, at)
+        (0..CHECKPOINTS).find(|&index| self.checkpoint(index).zone_holds(at))
     }
 
-    fn fallen(&self, at: [f32; 3], checkpoint: usize) -> bool {
-        Course::fallen(self, at, checkpoint)
+    /// Whether the feet `at` of a player whose last checkpoint is `index` fell off the course.
+    fn fallen(&self, at: [f32; 3], index: usize) -> bool {
+        at[1] < self.fall_y(index)
     }
 
-    fn respawn(&self, checkpoint: usize) -> [f32; 3] {
-        Course::respawn(self, checkpoint)
+    /// Where a player goes back to, its feet, once it reached the checkpoint `index` and fell.
+    fn respawn(&self, index: usize) -> [f32; 3] {
+        self.checkpoint(index).top()
     }
 
+    /// Where the `count` players of a round start, their feet: spread on the start, each in the
+    /// middle of a block, in rows across the way.
     fn start_positions(&self, count: usize) -> Vec<[f32; 3]> {
-        Course::start_positions(self, count)
+        let side = (2 * START_HALF + 1) as usize;
+        (0..count)
+            .map(|i| {
+                let row = (i / side % side) as i32;
+                let column = (i % side) as i32;
+                [
+                    (START_X - START_HALF + row) as f32 + 0.5,
+                    (START_Y + 1) as f32,
+                    (column - START_HALF) as f32 + 0.5,
+                ]
+            })
+            .collect()
     }
 
     fn medals(&self) -> Medals {
@@ -624,21 +587,14 @@ impl Track for Course {
 }
 
 /// The box and the course: what the worldgen lays.
+#[derive(Default)]
 pub struct Maze {
     pub course: Course,
 }
 
-impl Default for Maze {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
 impl Maze {
     pub fn new() -> Self {
-        Self {
-            course: Course::new(),
-        }
+        Self::default()
     }
 
     /// The regions of the worldgen: the box and the course, so that only the chunks a player
@@ -733,9 +689,18 @@ pub fn can_jump(from: &Platform, to: &Platform) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use rustcraft_minigame_kit::race::Medal;
 
-    fn courses() -> Vec<Course> {
-        vec![Course::new()]
+    /// A block of the expert line at `(x, y, z)`.
+    fn platform(x: i32, y: i32, z: i32) -> Platform {
+        Platform {
+            centre: (x, z),
+            y,
+            half: 0,
+            cell: Cell::Expert,
+            section: 0,
+            line: Some(Line::Expert),
+        }
     }
 
     #[test]
@@ -746,14 +711,6 @@ mod tests {
         let flat = jump_reach(0).unwrap();
         assert!((3.7..3.8).contains(&flat), "{flat}");
         assert!(jump_reach(1).unwrap() < flat && flat < jump_reach(-1).unwrap());
-        let platform = |x: i32, y: i32, z: i32| Platform {
-            centre: (x, z),
-            y,
-            half: 0,
-            cell: Cell::Expert,
-            section: 0,
-            line: Some(Line::Expert),
-        };
         let from = platform(0, 64, 0);
         assert!(can_jump(&from, &platform(4, 64, 0)), "a gap of 3");
         assert!(!can_jump(&from, &platform(5, 65, 0)), "4 and up");
@@ -763,18 +720,17 @@ mod tests {
 
     #[test]
     fn every_jump_of_the_course_can_be_made() {
-        for course in courses() {
-            for section in 0..SECTIONS {
-                for line in [Line::Normal, Line::Expert] {
-                    let path = course.line(section, line);
-                    assert!(path.len() >= 4, "{section} {line:?}");
-                    for pair in path.windows(2) {
-                        let (from, to) = (&pair[0], &pair[1]);
-                        assert!(can_jump(from, to), "{from:?} to {to:?}");
-                        assert!(distance(from, to) >= 1.0, "a jump, not a step");
-                        assert!(to.y - from.y <= 1);
-                        assert!(to.centre.0 > from.centre.0, "always eastwards");
-                    }
+        let course = Course::new();
+        for section in 0..SECTIONS {
+            for line in [Line::Normal, Line::Expert] {
+                let path = course.line(section, line);
+                assert!(path.len() >= 4, "{section} {line:?}");
+                for pair in path.windows(2) {
+                    let (from, to) = (&pair[0], &pair[1]);
+                    assert!(can_jump(from, to), "{from:?} to {to:?}");
+                    assert!(distance(from, to) >= 1.0, "a jump, not a step");
+                    assert!(to.y - from.y <= 1);
+                    assert!(to.centre.0 > from.centre.0, "always eastwards");
                 }
             }
         }
@@ -790,59 +746,50 @@ mod tests {
                 .collect();
             gaps.iter().sum::<f32>() / gaps.len() as f32
         };
-        for course in courses() {
-            for section in 0..SECTIONS {
-                let normal = course.line(section, Line::Normal);
-                let expert = course.line(section, Line::Expert);
-                // its long jumps are longer than the normal line's
-                let longest =
-                    |path: &[Platform]| path.windows(2).map(|p| gap_x(&p[0], &p[1])).max().unwrap();
-                assert!(longest(&expert) >= longest(&normal), "{section}");
-                assert!(mean_gap(&expert) >= 1.5, "{section}");
-                assert!(normal[1..normal.len() - 1].iter().any(|p| p.half == 1));
-                assert!(expert[1..expert.len() - 1].iter().all(|p| p.half == 0));
-                assert!(
-                    expert[1..expert.len() - 1]
-                        .iter()
-                        .all(|p| (p.centre.1 - course.z0).abs() <= EXPERT_ASIDE),
-                    "near the row"
-                );
-                assert!(
-                    normal[1..normal.len() - 1]
-                        .iter()
-                        .all(|p| (p.centre.1 - course.z0).abs() >= DETOUR_MIN),
-                    "aside"
-                );
-            }
-            let [normal, expert] = course.ideal_ms;
+        let course = Course::new();
+        for section in 0..SECTIONS {
+            let normal = course.line(section, Line::Normal);
+            let expert = course.line(section, Line::Expert);
+            // its long jumps are longer than the normal line's
+            let longest =
+                |path: &[Platform]| path.windows(2).map(|p| gap_x(&p[0], &p[1])).max().unwrap();
+            assert!(longest(&expert) >= longest(&normal), "{section}");
+            assert!(mean_gap(&expert) >= 1.5, "{section}");
+            assert!(normal[1..normal.len() - 1].iter().any(|p| p.half == 1));
+            assert!(expert[1..expert.len() - 1].iter().all(|p| p.half == 0));
             assert!(
-                // its drops cost a little of what it saves: still the faster
-                normal as f32 >= expert as f32 * 1.05,
-                "{normal} against {expert}"
+                expert[1..expert.len() - 1]
+                    .iter()
+                    .all(|p| p.centre.1.abs() <= EXPERT_ASIDE),
+                "near the row"
             );
-            // the medals ask more and more, the maker's time a fair sprint
-            let times = course.medals.0;
-            assert!(times.windows(2).all(|t| t[0] < t[1]), "{times:?}");
-            assert!(times[0] > expert && times[0] % 500 == 0, "{times:?}");
-            assert!((15_000..60_000).contains(&times[0]), "{times:?}");
-            assert_eq!(course.medals.of(times[0]), Some(Medal::Ember));
-            assert_eq!(course.medals.of(times[1]), Some(Medal::Gold));
-            assert_eq!(course.medals.of(times[2] - 1), Some(Medal::Silver));
-            assert_eq!(course.medals.of(times[3]), Some(Medal::Bronze));
-            assert_eq!(course.medals.of(times[3] + 1), None);
+            assert!(
+                normal[1..normal.len() - 1]
+                    .iter()
+                    .all(|p| p.centre.1.abs() >= DETOUR_MIN),
+                "aside"
+            );
         }
+        let [normal, expert] = course.ideal_ms;
+        assert!(
+            // its drops cost a little of what it saves: still the faster
+            normal as f32 >= expert as f32 * 1.05,
+            "{normal} against {expert}"
+        );
+        // the medals ask more and more, the maker's time a fair sprint
+        let times = course.medals.0;
+        assert!(times.windows(2).all(|t| t[0] < t[1]), "{times:?}");
+        assert!(times[0] > expert && times[0] % 500 == 0, "{times:?}");
+        assert!((15_000..60_000).contains(&times[0]), "{times:?}");
+        assert_eq!(course.medals.of(times[0]), Some(Medal::Ember));
+        assert_eq!(course.medals.of(times[1]), Some(Medal::Gold));
+        assert_eq!(course.medals.of(times[2] - 1), Some(Medal::Silver));
+        assert_eq!(course.medals.of(times[3]), Some(Medal::Bronze));
+        assert_eq!(course.medals.of(times[3] + 1), None);
     }
 
     #[test]
     fn a_held_sprint_overshoots_a_short_drop_and_not_a_long_jump() {
-        let platform = |x: i32, y: i32, z: i32| Platform {
-            centre: (x, z),
-            y,
-            half: 0,
-            cell: Cell::Expert,
-            section: 0,
-            line: Some(Line::Expert),
-        };
         let from = platform(0, 65, 0);
         // a block down, the next column but one, a block aside: 4.4 blocks of flight for 2.2
         assert!(sprint_overshoots(&from, &platform(2, 64, 1)));
@@ -857,39 +804,38 @@ mod tests {
 
     #[test]
     fn the_expert_line_cannot_be_sprinted_straight_through() {
-        for course in courses() {
-            for section in 0..SECTIONS {
-                let expert = course.line(section, Line::Expert);
-                let hops: Vec<(&Platform, &Platform)> =
-                    expert.windows(2).map(|p| (&p[0], &p[1])).collect();
-                // drops where the sprint must be let go, at least two a section, each a block
-                // aside
-                let brakes: Vec<_> = hops
-                    .iter()
-                    .filter(|(from, to)| sprint_overshoots(from, to))
-                    .collect();
+        let course = Course::new();
+        for section in 0..SECTIONS {
+            let expert = course.line(section, Line::Expert);
+            let hops: Vec<(&Platform, &Platform)> =
+                expert.windows(2).map(|p| (&p[0], &p[1])).collect();
+            // drops where the sprint must be let go, at least two a section, each a block
+            // aside
+            let brakes: Vec<_> = hops
+                .iter()
+                .filter(|(from, to)| sprint_overshoots(from, to))
+                .collect();
+            assert!(
+                brakes.len() >= 2,
+                "section {section}: {} brakes",
+                brakes.len()
+            );
+            assert!(brakes
+                .iter()
+                .all(|(from, to)| (to.centre.1 - from.centre.1).abs() == 1));
+            // and long jumps aside between them: the line zigzags
+            let turns = hops
+                .iter()
+                .filter(|(from, to)| to.centre.1 != from.centre.1)
+                .count();
+            assert!(turns * 2 >= hops.len(), "{section}");
+            // no two drops in a row: a long jump, with its run, between them
+            for pair in hops.windows(2) {
                 assert!(
-                    brakes.len() >= 2,
-                    "section {section}: {} brakes",
-                    brakes.len()
+                    !(sprint_overshoots(pair[0].0, pair[0].1)
+                        && sprint_overshoots(pair[1].0, pair[1].1)),
+                    "{section}"
                 );
-                assert!(brakes
-                    .iter()
-                    .all(|(from, to)| (to.centre.1 - from.centre.1).abs() == 1));
-                // and long jumps aside between them: the line zigzags
-                let turns = hops
-                    .iter()
-                    .filter(|(from, to)| to.centre.1 != from.centre.1)
-                    .count();
-                assert!(turns * 2 >= hops.len(), "{section}");
-                // no two drops in a row: a long jump, with its run, between them
-                for pair in hops.windows(2) {
-                    assert!(
-                        !(sprint_overshoots(pair[0].0, pair[0].1)
-                            && sprint_overshoots(pair[1].0, pair[1].1)),
-                        "{section}"
-                    );
-                }
             }
         }
     }
@@ -903,56 +849,54 @@ mod tests {
 
     #[test]
     fn the_checkpoints_lead_from_the_start_to_the_finish() {
-        for course in courses() {
-            assert_eq!(course.checkpoints.len(), CHECKPOINTS);
-            assert_eq!(course.checkpoints[0], 0);
+        let course = Course::new();
+        assert_eq!(course.checkpoints.len(), CHECKPOINTS);
+        assert_eq!(course.checkpoints[0], 0);
+        assert_eq!(
+            *course.checkpoints.last().unwrap(),
+            course.platforms.len() - 1
+        );
+        assert_eq!(course.checkpoint(0).cell, Cell::Gold);
+        assert_eq!(course.checkpoint(FINISH).cell, Cell::Gold);
+        for index in 0..CHECKPOINTS {
+            let platform = course.checkpoint(index);
+            assert_eq!(platform.section, index);
+            assert_eq!(platform.centre.1, 0);
+            let feet = course.respawn(index);
+            assert_eq!(course.checkpoint_at(feet), Some(index), "{index}");
+            assert!(!course.fallen(feet, index));
+            let [x, y, z] = feet;
             assert_eq!(
-                *course.checkpoints.last().unwrap(),
-                course.platforms.len() - 1
+                course.cell(x.floor() as i32, y as i32 - 1, z.floor() as i32),
+                platform.cell
             );
-            assert_eq!(course.checkpoint(0).cell, Cell::Gold);
-            assert_eq!(course.checkpoint(FINISH).cell, Cell::Gold);
-            for index in 0..CHECKPOINTS {
-                let platform = course.checkpoint(index);
-                assert_eq!(platform.section, index);
-                assert_eq!(platform.centre.1, course.z0);
-                let feet = course.respawn(index);
-                assert_eq!(course.checkpoint_at(feet), Some(index), "{index}");
-                assert!(!course.fallen(feet, index));
-                let [x, y, z] = feet;
-                assert_eq!(
-                    course.cell(x.floor() as i32, y as i32 - 1, z.floor() as i32),
-                    platform.cell
-                );
-                // jumping on it, or at its edge, is still in its zone; the air beyond is not
-                let edge = platform.half as f32 + 0.7;
-                assert_eq!(course.checkpoint_at([x + edge, y + 1.2, z]), Some(index));
-                assert_eq!(course.checkpoint_at([x + edge + 0.5, y, z]), None);
-                assert_eq!(course.checkpoint_at([x, y + 4.0, z]), None);
-                assert_eq!(course.checkpoint_at([x, y - 2.0, z]), None);
-            }
-            // the platforms between two checkpoints are in no zone
-            for platform in course.platforms.iter().filter(|p| !p.checkpoint()) {
-                assert_eq!(course.checkpoint_at(platform.top()), None, "{platform:?}");
-            }
+            // jumping on it, or at its edge, is still in its zone; the air beyond is not
+            let edge = platform.half as f32 + 0.7;
+            assert_eq!(course.checkpoint_at([x + edge, y + 1.2, z]), Some(index));
+            assert_eq!(course.checkpoint_at([x + edge + 0.5, y, z]), None);
+            assert_eq!(course.checkpoint_at([x, y + 4.0, z]), None);
+            assert_eq!(course.checkpoint_at([x, y - 2.0, z]), None);
+        }
+        // the platforms between two checkpoints are in no zone
+        for platform in course.platforms.iter().filter(|p| !p.checkpoint()) {
+            assert_eq!(course.checkpoint_at(platform.top()), None, "{platform:?}");
         }
     }
 
     #[test]
     fn a_fall_is_under_the_section_of_the_last_checkpoint() {
-        for course in courses() {
-            for index in 0..CHECKPOINTS {
-                let fall = course.fall_y(index);
-                for platform in course.platforms.iter().filter(|p| p.section == index) {
-                    assert!(
-                        platform.y as f32 + 1.0 - fall >= FALL_MARGIN as f32,
-                        "{platform:?} over {fall}"
-                    );
-                    assert!(!course.fallen(platform.top(), index));
-                }
-                let [x, _, z] = course.respawn(index);
-                assert!(course.fallen([x, fall - 0.1, z], index));
+        let course = Course::new();
+        for index in 0..CHECKPOINTS {
+            let fall = course.fall_y(index);
+            for platform in course.platforms.iter().filter(|p| p.section == index) {
+                assert!(
+                    platform.y as f32 + 1.0 - fall >= FALL_MARGIN as f32,
+                    "{platform:?} over {fall}"
+                );
+                assert!(!course.fallen(platform.top(), index));
             }
+            let [x, _, z] = course.respawn(index);
+            assert!(course.fallen([x, fall - 0.1, z], index));
         }
     }
 
@@ -966,52 +910,48 @@ mod tests {
         assert_eq!(maze.cell(x as i32, y as i32 - 1, z as i32), Cell::Glass);
         assert_eq!(maze.surface(0, 0), Some(BOX_Y));
         assert_eq!(maze.surface(BOX_HALF, 0), Some(BOX_Y + BOX_WALL));
-        for course in [maze.course] {
-            let z0 = course.z0;
-            assert_eq!(course.cell(10, START_Y, z0), Cell::Gold, "the start");
-            assert_eq!(course.cell(10, START_Y - 1, z0), Cell::Air);
-            assert_eq!(course.surface(10, z0 + 2), Some(START_Y));
-            assert_eq!(course.surface(10, z0 + 12), None);
-            // the start is apart from the box, and no platform overlaps another
-            const { assert!(START_X - START_HALF > BOX_HALF + 1) };
-            for (i, a) in course.platforms.iter().enumerate() {
-                for b in &course.platforms[i + 1..] {
-                    assert!(distance(a, b) >= 1.0, "{a:?} {b:?}");
-                }
+        let course = maze.course;
+        assert_eq!(course.cell(10, START_Y, 0), Cell::Gold, "the start");
+        assert_eq!(course.cell(10, START_Y - 1, 0), Cell::Air);
+        assert_eq!(course.surface(10, 2), Some(START_Y));
+        assert_eq!(course.surface(10, 12), None);
+        // the start is apart from the box, and no platform overlaps another
+        const { assert!(START_X - START_HALF > BOX_HALF + 1) };
+        for (i, a) in course.platforms.iter().enumerate() {
+            for b in &course.platforms[i + 1..] {
+                assert!(distance(a, b) >= 1.0, "{a:?} {b:?}");
             }
-            let colours: Vec<Cell> = course.platforms.iter().map(|p| p.cell).collect();
-            for level in 0..4 {
-                assert!(colours.contains(&Cell::Step(level)), "{level}");
-            }
-            assert!(colours.contains(&Cell::Expert));
         }
+        let colours: Vec<Cell> = course.platforms.iter().map(|p| p.cell).collect();
+        for level in 0..4 {
+            assert!(colours.contains(&Cell::Step(level)), "{level}");
+        }
+        assert!(colours.contains(&Cell::Expert));
     }
 
     #[test]
     fn the_course_fits_its_region() {
         let maze = Maze::new();
-        for course in [&maze.course] {
-            let ([x0, y0, z0], [x1, y1, z1]) = course.region();
-            for x in x0 - 3..=x1 + 3 {
-                for z in z0 - 3..=z1 + 3 {
-                    for y in y0 - 3..=y1 + 3 {
-                        let inside = (x0..=x1).contains(&x)
-                            && (y0..=y1).contains(&y)
-                            && (z0..=z1).contains(&z);
-                        if !inside {
-                            assert_eq!(course.cell(x, y, z), Cell::Air, "({x}, {y}, {z})");
-                        }
-                        assert_eq!(maze.cell(x, y, z), course.cell(x, y, z));
+        let course = &maze.course;
+        let ([x0, y0, z0], [x1, y1, z1]) = course.region();
+        for x in x0 - 3..=x1 + 3 {
+            for z in z0 - 3..=z1 + 3 {
+                for y in y0 - 3..=y1 + 3 {
+                    let inside =
+                        (x0..=x1).contains(&x) && (y0..=y1).contains(&y) && (z0..=z1).contains(&z);
+                    if !inside {
+                        assert_eq!(course.cell(x, y, z), Cell::Air, "({x}, {y}, {z})");
                     }
+                    assert_eq!(maze.cell(x, y, z), course.cell(x, y, z));
                 }
             }
-            // a few chunks: those the players come near are made
-            assert!(
-                x1 - x0 < 16 * 12 && z1 - z0 < 16 * 2 && y1 - y0 < 16,
-                "{:?}",
-                course.region()
-            );
         }
+        // a few chunks: those the players come near are made
+        assert!(
+            x1 - x0 < 16 * 12 && z1 - z0 < 16 * 2 && y1 - y0 < 16,
+            "{:?}",
+            course.region()
+        );
         // the box fits its own region, and the course's is apart from it
         let regions = maze.regions();
         let ([x0, y0, z0], [x1, y1, z1]) = regions[0];
@@ -1032,18 +972,17 @@ mod tests {
 
     #[test]
     fn the_players_start_on_the_start() {
-        for course in courses() {
-            for count in 1..=16 {
-                let starts = course.start_positions(count);
-                assert_eq!(starts.len(), count);
-                for at in starts {
-                    assert_eq!(course.checkpoint_at(at), Some(0), "{count}: {at:?}");
-                    let [x, y, z] = at;
-                    assert_eq!(
-                        course.cell(x.floor() as i32, y as i32 - 1, z.floor() as i32),
-                        Cell::Gold
-                    );
-                }
+        let course = Course::new();
+        for count in 1..=16 {
+            let starts = course.start_positions(count);
+            assert_eq!(starts.len(), count);
+            for at in starts {
+                assert_eq!(course.checkpoint_at(at), Some(0), "{count}: {at:?}");
+                let [x, y, z] = at;
+                assert_eq!(
+                    course.cell(x.floor() as i32, y as i32 - 1, z.floor() as i32),
+                    Cell::Gold
+                );
             }
         }
     }

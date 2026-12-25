@@ -15,6 +15,7 @@
 use std::collections::BTreeMap;
 
 pub use rustcraft_habitants::rng::Rng;
+use rustcraft_minigame_kit::saved_map::Map;
 pub use rustcraft_minigame_kit::sidebar::lang;
 use serde::{Deserialize, Serialize};
 
@@ -671,48 +672,21 @@ pub fn marks() -> BTreeMap<String, [i32; 3]> {
 /// its palette in the order of the first cell of each block, its cells in runs over x, then z,
 /// then y, and its marks. Its liquids are sources (level 0), its blocks unturned.
 pub fn saved_map() -> String {
-    let mut palette: Vec<&str> = Vec::new();
-    let mut runs: Vec<(u32, usize)> = Vec::new();
-    for y in MAP_AT[1]..MAP_AT[1] + MAP_SIZE[1] {
-        for z in MAP_AT[2]..MAP_AT[2] + MAP_SIZE[2] {
-            for x in MAP_AT[0]..MAP_AT[0] + MAP_SIZE[0] {
-                let index = cell(x, y, z).map_or(0, |block| {
-                    match palette.iter().position(|&known| known == block) {
-                        Some(i) => i + 1,
-                        None => {
-                            palette.push(block);
-                            palette.len()
-                        }
-                    }
-                });
-                match runs.last_mut() {
-                    Some((count, last)) if *last == index => *count += 1,
-                    _ => runs.push((1, index)),
-                }
+    let mut map = Map::new(MAP_SIZE);
+    let [sx, sy, sz] = MAP_SIZE;
+    for y in 0..sy {
+        for z in 0..sz {
+            for x in 0..sx {
+                let block = cell(MAP_AT[0] + x, MAP_AT[1] + y, MAP_AT[2] + z);
+                map.set([x, y, z], block);
             }
         }
     }
-    let mut text = String::from(
+    map.marks = marks();
+    map.to_ron(
         "// The map of Skyblock, written by `common::saved_map` (`UPDATE_MAP=1 cargo test -p common`\n\
-         // in games/skyblock/mod), whose tests check that it is the map of `common`.\n(\n",
-    );
-    text.push_str("    version: 1,\n");
-    let [sx, sy, sz] = MAP_SIZE;
-    text.push_str(&format!("    size: ({sx}, {sy}, {sz}),\n    palette: [\n"));
-    for block in &palette {
-        text.push_str(&format!("        (block: \"{block}\"),\n"));
-    }
-    text.push_str("    ],\n    marks: {\n");
-    for (name, [x, y, z]) in marks() {
-        text.push_str(&format!("        \"{name}\": ({x}, {y}, {z}),\n"));
-    }
-    text.push_str("    },\n    cells: [\n");
-    for line in runs.chunks(12) {
-        let line: Vec<String> = line.iter().map(|(n, c)| format!("({n}, {c})")).collect();
-        text.push_str(&format!("        {},\n", line.join(", ")));
-    }
-    text.push_str("    ],\n)\n");
-    text
+         // in games/skyblock/mod), whose tests check that it is the map of `common`.\n",
+    )
 }
 
 /// The ores the forge turns the generator's cobblestone into, in the order of the columns of

@@ -7,7 +7,7 @@
 //! `TIME_LIMIT_SECS`. The hub gets each finisher's time (`time_ms`), the best one winning.
 //!
 //! A race of three players or more has gates: once the places of a checkpoint are taken, those
-//! still behind it are out (`common::gate_places`), the last gate leaving two for the end.
+//! still behind it are out (`race::gate_places`), the last gate leaving two for the end.
 //!
 //! Each run is recorded as a ghost (`docs/MINIGAMES.md`, "Ghosts"): a player's best is kept, on
 //! the hub too, and at the next start each player races the best ghost of another player (its
@@ -21,43 +21,21 @@ mod bots;
 use common::{Course, FINISH, TIME_LIMIT_SECS};
 use rustcraft_minigame_kit::race::{self, Moment, Race};
 use rustcraft_minigame_kit::{rule, Ctx, Game, MiniGame, ResultLine, Settings, Standing};
-use rustcraft_modapi::client::{CameraKey, CameraSubject, RoundHud};
+use rustcraft_modapi::client::{CameraSubject, RoundHud};
 use rustcraft_modapi::network::LoadedGhost;
 use rustcraft_modapi::prelude::*;
-
-/// How far from the box the checkpoints the intro flies over may be, in blocks: within the
-/// ground a client has around a player who waits there.
-const SHOT_REACH: f32 = 88.0;
-
-/// A course kept across a reload as the number of its layout, as when the months took turns on
-/// twelve, and laid again from `common` whatever the number.
-mod layout {
-    use common::Course;
-    use serde::{Deserialize, Deserializer, Serializer};
-
-    pub fn serialize<S: Serializer>(_: &Course, to: S) -> Result<S::Ok, S::Error> {
-        to.serialize_u64(0)
-    }
-
-    pub fn deserialize<'de, D: Deserializer<'de>>(from: D) -> Result<Course, D::Error> {
-        u64::deserialize(from)?;
-        Ok(Course::new())
-    }
-}
 
 /// The state of the round: the course, and the race on it (each player's progress, the ghosts
 /// and the gates). The course itself is laid again from `common` after a reload.
 #[derive(Serialize, Deserialize)]
 struct Maze {
-    #[serde(with = "layout", default)]
+    #[serde(skip)]
     course: Course,
     race: Race,
     /// The falls of each bot in each section, (bot, section, falls): after two, a bot leaves
     /// the expert line of the section for the normal one.
-    #[serde(default)]
     bot_falls: Vec<(PlayerId, usize, u32)>,
     /// The line each bot chose in each section it came to: whether the expert one.
-    #[serde(default)]
     bot_lines: Vec<(PlayerId, usize, bool)>,
 }
 
@@ -107,28 +85,10 @@ impl Game for Maze {
         settings
     }
 
-    /// From checkpoint to checkpoint of the course, beside and above them, looking at the next:
-    /// those within `SHOT_REACH` of the box alone, whose ground the players have.
+    /// From checkpoint to checkpoint of the course.
     fn intro_shot(&self, _: &Ctx) -> Option<CameraSubject> {
-        let [bx, _, bz] = common::WAITING_SPAWN;
-        let tops: Vec<[f32; 3]> = (0..common::CHECKPOINTS)
-            .map(|index| self.course.checkpoint(index).top())
-            .take_while(|[x, _, z]| (x - bx).hypot(z - bz) <= SHOT_REACH)
-            .collect();
-        if tops.len() < 2 {
-            return None;
-        }
-        let keys = tops
-            .windows(2)
-            .map(|pair| {
-                let [[x, y, z], next] = [pair[0], pair[1]];
-                CameraKey {
-                    at: vec3([x - 6.0, y + 6.0, z - 10.0]),
-                    look_at: vec3(next),
-                }
-            })
-            .collect();
-        Some(CameraSubject::Path(keys))
+        let tops = (0..common::CHECKPOINTS).map(|index| self.course.checkpoint(index).top());
+        race::intro_shot(common::WAITING_SPAWN, tops)
     }
 
     fn on_start(&mut self, ctx: &mut Ctx) {

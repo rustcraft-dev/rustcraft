@@ -56,6 +56,7 @@ mod kit;
 pub mod options;
 pub mod parties;
 pub mod race;
+pub mod saved_map;
 pub mod sidebar;
 
 #[cfg(test)]

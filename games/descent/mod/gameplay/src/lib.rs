@@ -21,15 +21,13 @@ use common::{Outcome, Row, LEVELS, LEVEL_DEFS, TICKS_PER_SECOND};
 use rustcraft_minigame_kit::hud::GOLD;
 use rustcraft_minigame_kit::sidebar::clock;
 use rustcraft_minigame_kit::{
-    rule, Arena, BarColour, BossFight, BossState, Ctx, Game, MiniGame, ModHost, ResultLine,
+    bot_ai, rule, Arena, BarColour, BossFight, BossState, Ctx, Game, MiniGame, ModHost, ResultLine,
     Settings, Standing,
 };
-use rustcraft_modapi::client::{BossBar, BossColour, HudEntry, RoundHud, Verdict};
+use rustcraft_modapi::client::{lang, BossBar, BossColour, HudEntry, RoundHud, Verdict};
 use rustcraft_modapi::players::Effect;
 use rustcraft_modapi::prelude::*;
 
-/// The height of a player, its position being the middle of its body.
-const PLAYER_HEIGHT: f32 = 1.8;
 /// How long an effect of the run lasts: the whole of it.
 const RUN_EFFECT_TICKS: u32 = 72_000;
 /// The ticks between two lines of the action bar that repeat.
@@ -41,13 +39,6 @@ fn vec3([x, y, z]: [f32; 3]) -> Vec3 {
 
 fn pos([x, y, z]: [i32; 3]) -> BlockPos {
     BlockPos { x, y, z }
-}
-
-fn lang(key: &str, args: &[String]) -> LangText {
-    LangText {
-        key: key.to_string(),
-        args: args.to_vec(),
-    }
 }
 
 fn no_text() -> LangText {
@@ -123,7 +114,6 @@ struct Descent {
     /// Whether the cordée was told its ember is dying.
     warned: bool,
     /// When the power of the guardian is expected again, once it struck: what the bots count.
-    #[serde(default)]
     power_ready: Option<u64>,
 }
 
@@ -160,9 +150,8 @@ impl Descent {
 
     /// The feet of `player` in the coordinates of the room of the level.
     fn local_feet(&self, ctx: &Ctx, player: PlayerId) -> Option<[f32; 3]> {
-        let at = ctx.host.position(player)?;
-        let feet = [at.x, at.y - PLAYER_HEIGHT / 2.0, at.z];
-        Some(common::local(self.level, feet))
+        let feet = bot_ai::feet(ctx, player)?;
+        Some(common::local(self.level, [feet.x, feet.y, feet.z]))
     }
 
     fn entry(&self, ctx: &Ctx) -> Vec3 {
@@ -202,13 +191,6 @@ impl Descent {
         ctx.host
             .add_effect(player, Effect::FireResistance, 1, RUN_EFFECT_TICKS);
         ctx.host.teleport_facing(player, cairn, 270.0, 0.0);
-    }
-
-    fn tell_all(&self, ctx: &mut Ctx, key: &str, args: &[String]) {
-        let text = lang(key, args);
-        for player in ctx.connected() {
-            ctx.host.tell_lang(player, &text);
-        }
     }
 
     fn title_all(&self, ctx: &mut Ctx, title: &LangText, subtitle: &LangText) {
@@ -261,7 +243,7 @@ impl Descent {
             }
         }
         let title = lang(&format!("descent.level.{}", level + 1), &[]);
-        let depth = lang("descent.depth", &[common::depth_m(level).to_string()]);
+        let depth = lang("descent.depth", &[&common::depth_m(level).to_string()]);
         self.title_all(ctx, &title, &depth);
         self.sound_all(ctx, "ui/depth", 1.0 - level as f32 * 0.08);
     }
@@ -296,7 +278,7 @@ impl Descent {
                     self.loot += def.relic;
                     let text = lang(
                         "descent.relic",
-                        &[def.relic.to_string(), self.loot.to_string()],
+                        &[&def.relic.to_string(), &self.loot.to_string()],
                     );
                     for other in ctx.connected() {
                         ctx.host.action_bar_lang(other, &text);
@@ -307,7 +289,7 @@ impl Descent {
                     self.warned = self.ember <= common::EMBER_LOW_SECS * TICKS_PER_SECOND;
                     let text = lang(
                         "descent.ember_found",
-                        &[common::EMBER_PICKUP_SECS.to_string()],
+                        &[&common::EMBER_PICKUP_SECS.to_string()],
                     );
                     for other in ctx.connected() {
                         ctx.host.action_bar_lang(other, &text);
@@ -352,10 +334,10 @@ impl Descent {
                 let left = (common::REVIVE_TICKS - held).div_ceil(TICKS_PER_SECOND);
                 let text = lang(
                     "descent.reviving",
-                    &[ctx.name(fallen), cost.to_string(), left.to_string()],
+                    &[&ctx.name(fallen), &cost.to_string(), &left.to_string()],
                 );
                 ctx.host.action_bar_lang(reviver, &text);
-                let text = lang("descent.being_revived", &[ctx.name(reviver)]);
+                let text = lang("descent.being_revived", &[&ctx.name(reviver)]);
                 ctx.host.action_bar_lang(fallen, &text);
             }
             return;
@@ -379,8 +361,9 @@ impl Descent {
         );
         ctx.host
             .show_title_lang(fallen, &lang("descent.back", &[]), &no_text());
-        let names = [ctx.name(reviver), ctx.name(fallen), cost.to_string()];
-        self.tell_all(ctx, "descent.revived", &names);
+        let (reviver, fallen) = (ctx.name(reviver), ctx.name(fallen));
+        let text = lang("descent.revived", &[&reviver, &fallen, &cost.to_string()]);
+        ctx.tell_all_lang(&text);
         self.sound_all(ctx, "player/level_up", 1.0);
     }
 
@@ -437,7 +420,7 @@ impl Descent {
         }
         let hoard = lang(
             "descent.hoard",
-            &[def.hoard.to_string(), self.loot.to_string()],
+            &[&def.hoard.to_string(), &self.loot.to_string()],
         );
         self.title_all(ctx, &lang("descent.beaten", &[]), &hoard);
         let key = if common::has_well(self.level) {
@@ -445,7 +428,7 @@ impl Descent {
         } else {
             "descent.choose_last"
         };
-        self.tell_all(ctx, key, &[self.loot.to_string()]);
+        ctx.tell_all_lang(&lang(key, &[&self.loot.to_string()]));
         self.sound_all(ctx, "ui/achievement", 1.0);
     }
 
@@ -487,10 +470,13 @@ impl Descent {
             let text = if common::has_well(self.level) {
                 lang(
                     "descent.choice",
-                    &[rope.to_string(), well.to_string(), all.to_string()],
+                    &[&rope.to_string(), &well.to_string(), &all.to_string()],
                 )
             } else {
-                lang("descent.choice_last", &[rope.to_string(), all.to_string()])
+                lang(
+                    "descent.choice_last",
+                    &[&rope.to_string(), &all.to_string()],
+                )
             };
             for &player in &standing {
                 ctx.host.action_bar_lang(player, &text);
@@ -539,7 +525,7 @@ impl Descent {
             "descent.lost" if self.loot == 0 => "descent.lost_none",
             other => other,
         };
-        self.title_all(ctx, &lang(title, &[]), &lang(subtitle, &[loot]));
+        self.title_all(ctx, &lang(title, &[]), &lang(subtitle, &[&loot]));
         self.sound_all(ctx, sound, 1.0);
     }
 
@@ -596,8 +582,7 @@ impl Game for Descent {
         // mob but the run's, no drop, no harm from a fall
         rules::peaceful();
         // laid at once, so that the players wait on the camp: their chunks get them as they load
-        let [x, y, z] = common::CAMP_AT;
-        let mut camp = Arena::new("camp", BlockPos { x, y, z }, 0);
+        let mut camp = Arena::new("camp", pos(common::CAMP_AT), 0);
         let mut rooms: Vec<Arena> = (0..LEVELS)
             .map(|level| {
                 let at = common::room_at(level);
@@ -672,7 +657,7 @@ impl Game for Descent {
             1 => "descent.chat.welcome.alone",
             _ => "descent.chat.welcome.together",
         };
-        ctx.tell_all_lang(&client::lang(welcome, &[]));
+        ctx.tell_all_lang(&lang(welcome, &[]));
         self.enter_level(ctx, 0);
     }
 
@@ -737,7 +722,7 @@ impl Game for Descent {
                 return;
             }
             let cost = common::revive_cost(self.loot).to_string();
-            self.tell_all(ctx, "descent.fell", &[ctx.name(player), cost]);
+            ctx.tell_all_lang(&lang("descent.fell", &[&ctx.name(player), &cost]));
             self.sound_all(ctx, "mob/ember_mother/cry2", 1.2);
         }
         ctx.host.respawn(player);
@@ -754,7 +739,7 @@ impl Game for Descent {
             ctx.host.show_title_lang(
                 player,
                 &lang("descent.down", &[]),
-                &lang("descent.down.wait", &[cost]),
+                &lang("descent.down.wait", &[&cost]),
             );
         }
     }
