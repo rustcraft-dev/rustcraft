@@ -93,7 +93,7 @@ enum Phase {
     /// Nothing plays, for `left` seconds more, before a piece of a mood of the kind `kind`.
     Silent { left: f32, kind: MoodKind },
     /// A piece of `mood` plays since `elapsed` seconds; it falls for `fading` seconds more
-    /// when cut short.
+    /// when cut short, fewer when a short piece waits for its place (`CUE_FADE`).
     Playing {
         mood: MusicMood,
         elapsed: f32,
@@ -197,7 +197,12 @@ impl MusicScheduler {
                 }
                 let fading = match fading {
                     Some(left) => {
-                        let left = left - seconds;
+                        // A short piece asked for while the piece falls makes it fall faster
+                        let pace = match self.cue {
+                            Some(_) => FADE_OUT / CUE_FADE,
+                            None => 1.0,
+                        };
+                        let left = left - seconds * pace;
                         if left <= 0.0 {
                             if let Some(cue) = self.cue.take() {
                                 return Some(self.start(cue, rng));
@@ -210,7 +215,7 @@ impl MusicScheduler {
                         }
                         Some(left)
                     }
-                    None if self.cue.is_some() => Some(CUE_FADE),
+                    None if self.cue.is_some() => Some(FADE_OUT),
                     None if kind != MoodKind::Jingle
                         && (kind != wanted.kind()
                             || (kind.follows_the_mood() && mood != wanted)) =>
@@ -218,11 +223,6 @@ impl MusicScheduler {
                         Some(FADE_OUT)
                     }
                     None => None,
-                };
-                // A short piece asked for while the piece falls makes it fall faster
-                let fading = match fading {
-                    Some(left) if self.cue.is_some() => Some(left.min(CUE_FADE)),
-                    other => other,
                 };
                 self.phase = Phase::Playing {
                     mood,
@@ -397,37 +397,53 @@ mod tests {
         assert_eq!(mood_of(false, false, fight, deep), MusicMood::Title);
     }
 
-    /// What the scheduler does over `seconds` while `wanted` is wanted, each piece lasting
-    /// `piece_seconds`: the times it starts and stops pieces, and whether it ever started one
-    /// while another played.
-    fn run(
-        scheduler: &mut MusicScheduler,
-        rng: &mut StdRng,
-        wanted: MusicMood,
-        seconds: f32,
-        piece_seconds: f32,
-        log: &mut Vec<(f32, MusicCommand)>,
-        now: &mut f32,
-    ) {
-        let end = *now + seconds;
-        let mut playing_since = log
-            .iter()
-            .rev()
-            .find(|(_, command)| matches!(command, MusicCommand::Start(_)))
-            .map(|(at, _)| *at);
-        while *now < end {
-            *now += STEP;
-            let finished =
-                scheduler.is_playing() && playing_since.is_some_and(|at| *now - at > piece_seconds);
-            if let Some(command) = scheduler.update(STEP, wanted, None, finished, rng) {
-                if let MusicCommand::Start(_) = command {
-                    let playing = log
-                        .last()
-                        .is_some_and(|(_, last)| matches!(last, MusicCommand::Start(_)));
-                    assert!(!playing, "two pieces at once at {now}: {log:?}");
-                    playing_since = Some(*now);
+    /// A scheduler, its chance and its clock, and the times it starts and stops pieces.
+    struct Evening {
+        rng: StdRng,
+        scheduler: MusicScheduler,
+        log: Vec<(f32, MusicCommand)>,
+        now: f32,
+    }
+
+    impl Evening {
+        fn new(seed: u64) -> Self {
+            Self {
+                rng: StdRng::seed_from_u64(seed),
+                scheduler: MusicScheduler::default(),
+                log: Vec::new(),
+                now: 0.0,
+            }
+        }
+
+        /// What the scheduler does over `seconds` while `wanted` is wanted, each piece lasting
+        /// `piece_seconds`: it never starts one while another plays.
+        fn run(&mut self, wanted: MusicMood, seconds: f32, piece_seconds: f32) {
+            let Self {
+                rng,
+                scheduler,
+                log,
+                now,
+            } = self;
+            let end = *now + seconds;
+            let mut playing_since = log
+                .iter()
+                .rev()
+                .find(|(_, command)| matches!(command, MusicCommand::Start(_)))
+                .map(|(at, _)| *at);
+            while *now < end {
+                *now += STEP;
+                let finished = scheduler.is_playing()
+                    && playing_since.is_some_and(|at| *now - at > piece_seconds);
+                if let Some(command) = scheduler.update(STEP, wanted, None, finished, rng) {
+                    if let MusicCommand::Start(_) = command {
+                        let playing = log
+                            .last()
+                            .is_some_and(|(_, last)| matches!(last, MusicCommand::Start(_)));
+                        assert!(!playing, "two pieces at once at {now}: {log:?}");
+                        playing_since = Some(*now);
+                    }
+                    log.push((*now, command));
                 }
-                log.push((*now, command));
             }
         }
     }
@@ -443,19 +459,9 @@ mod tests {
 
     #[test]
     fn pieces_in_the_world_come_one_at_a_time_minutes_apart() {
-        let mut rng = StdRng::seed_from_u64(1);
-        let mut scheduler = MusicScheduler::default();
-        let (mut log, mut now) = (Vec::new(), 0.0);
-        run(
-            &mut scheduler,
-            &mut rng,
-            PLAINS,
-            3600.0,
-            160.0,
-            &mut log,
-            &mut now,
-        );
-        let starts: Vec<f32> = starts(&log).into_iter().map(|(at, _)| at).collect();
+        let mut evening = Evening::new(1);
+        evening.run(PLAINS, 3600.0, 160.0);
+        let starts: Vec<f32> = starts(&evening.log).into_iter().map(|(at, _)| at).collect();
         // The first within a minute, then one every 160 s of piece and 3 to 6 minutes of silence
         assert!(starts[0] <= 60.5, "{starts:?}");
         for pair in starts.windows(2) {
@@ -464,31 +470,25 @@ mod tests {
             assert!(gap <= 161.0 + STEP + WORLD_SILENCE.end, "{gap}");
         }
         // Starts and stops alternate: never two pieces at once
-        for pair in log.windows(2) {
+        for pair in evening.log.windows(2) {
             assert_ne!(
                 matches!(pair[0].1, MusicCommand::Start(_)),
                 matches!(pair[1].1, MusicCommand::Start(_)),
-                "{log:?}"
+                "{:?}",
+                evening.log
             );
         }
     }
 
     #[test]
     fn a_biome_plays_its_own_piece_between_those_of_every_day_never_twice_in_a_row() {
-        let mut rng = StdRng::seed_from_u64(2);
-        let mut scheduler = MusicScheduler::default();
-        let (mut log, mut now) = (Vec::new(), 0.0);
+        let mut evening = Evening::new(2);
         let forests = MusicMood::Day(Region::Forests);
-        run(
-            &mut scheduler,
-            &mut rng,
-            forests,
-            20000.0,
-            150.0,
-            &mut log,
-            &mut now,
-        );
-        let played: Vec<&str> = starts(&log).into_iter().map(|(_, piece)| piece).collect();
+        evening.run(forests, 20000.0, 150.0);
+        let played: Vec<&str> = starts(&evening.log)
+            .into_iter()
+            .map(|(_, piece)| piece)
+            .collect();
         assert!(played.iter().all(|piece| forests.pieces().contains(piece)));
         for pair in played.windows(2) {
             assert_ne!(pair[0], pair[1]);
@@ -525,124 +525,89 @@ mod tests {
 
     #[test]
     fn leaving_the_menus_fades_the_title_out_and_the_world_waits_a_while() {
-        let mut rng = StdRng::seed_from_u64(4);
-        let mut scheduler = MusicScheduler::default();
-        let (mut log, mut now) = (Vec::new(), 0.0);
-        run(
-            &mut scheduler,
-            &mut rng,
-            MusicMood::Title,
-            30.0,
-            150.0,
-            &mut log,
-            &mut now,
-        );
-        assert!(scheduler.is_playing());
+        let mut evening = Evening::new(4);
+        evening.run(MusicMood::Title, 30.0, 150.0);
+        assert!(evening.scheduler.is_playing());
         // In the world, the title falls over FADE_OUT seconds, then stops
-        assert_eq!(scheduler.update(1.0, PLAINS, None, false, &mut rng), None);
-        assert_eq!(scheduler.gain(), 1.0);
-        scheduler.update(1.0, PLAINS, None, false, &mut rng);
-        assert!(scheduler.gain() < 1.0 && scheduler.gain() > 0.0);
+        assert_eq!(
+            evening
+                .scheduler
+                .update(1.0, PLAINS, None, false, &mut evening.rng),
+            None
+        );
+        assert_eq!(evening.scheduler.gain(), 1.0);
+        evening
+            .scheduler
+            .update(1.0, PLAINS, None, false, &mut evening.rng);
+        assert!(evening.scheduler.gain() < 1.0 && evening.scheduler.gain() > 0.0);
         let steps = (FADE_OUT / STEP) as usize + 4;
         let stop = (0..steps)
-            .map(|_| scheduler.update(STEP, PLAINS, None, false, &mut rng))
+            .map(|_| {
+                evening
+                    .scheduler
+                    .update(STEP, PLAINS, None, false, &mut evening.rng)
+            })
             .position(|command| command == Some(MusicCommand::Stop));
         assert!(stop.is_some(), "never stopped");
-        assert_eq!(scheduler.gain(), 0.0);
+        assert_eq!(evening.scheduler.gain(), 0.0);
         // Not a day piece at once: at least 20 s of silence
         for _ in 0..39 {
-            assert_eq!(scheduler.update(STEP, PLAINS, None, false, &mut rng), None);
+            assert_eq!(
+                evening
+                    .scheduler
+                    .update(STEP, PLAINS, None, false, &mut evening.rng),
+                None
+            );
         }
     }
 
     #[test]
     fn the_world_changing_mood_lets_the_piece_play_through() {
-        let mut rng = StdRng::seed_from_u64(5);
-        let mut scheduler = MusicScheduler::default();
-        let (mut log, mut now) = (Vec::new(), 0.0);
-        run(
-            &mut scheduler,
-            &mut rng,
-            PLAINS,
-            70.0,
-            150.0,
-            &mut log,
-            &mut now,
-        );
-        assert!(scheduler.is_playing());
+        let mut evening = Evening::new(5);
+        evening.run(PLAINS, 70.0, 150.0);
+        assert!(evening.scheduler.is_playing());
         for mood in [MusicMood::Night, MusicMood::Caves, MusicMood::Rain] {
             for _ in 0..20 {
-                assert_eq!(scheduler.update(STEP, mood, None, false, &mut rng), None);
-                assert_eq!(scheduler.gain(), 1.0);
+                assert_eq!(
+                    evening
+                        .scheduler
+                        .update(STEP, mood, None, false, &mut evening.rng),
+                    None
+                );
+                assert_eq!(evening.scheduler.gain(), 1.0);
             }
         }
     }
 
     #[test]
     fn a_fight_cuts_the_piece_short_and_its_music_comes_at_once_and_again() {
-        let mut rng = StdRng::seed_from_u64(6);
-        let mut scheduler = MusicScheduler::default();
-        let (mut log, mut now) = (Vec::new(), 0.0);
-        run(
-            &mut scheduler,
-            &mut rng,
-            PLAINS,
-            70.0,
-            150.0,
-            &mut log,
-            &mut now,
-        );
-        assert!(scheduler.is_playing());
-        let before = log.len();
+        let mut evening = Evening::new(6);
+        evening.run(PLAINS, 70.0, 150.0);
+        assert!(evening.scheduler.is_playing());
+        let before = evening.log.len();
         let fight = MusicMood::Fight(Fight::Guardians);
-        run(
-            &mut scheduler,
-            &mut rng,
-            fight,
-            400.0,
-            150.0,
-            &mut log,
-            &mut now,
-        );
-        let commands: Vec<MusicCommand> = log[before..].iter().map(|(_, c)| *c).collect();
+        evening.run(fight, 400.0, 150.0);
+        let commands: Vec<MusicCommand> = evening.log[before..].iter().map(|(_, c)| *c).collect();
         assert_eq!(commands[0], MusicCommand::Stop);
         assert_eq!(commands[1], MusicCommand::Start(fight.pieces()[0]));
         // Faded out in 4 s, then a second of silence
-        let (stopped, started) = (log[before].0, log[before + 1].0);
+        let (stopped, started) = (evening.log[before].0, evening.log[before + 1].0);
         assert!(stopped - 70.0 <= FADE_OUT + STEP, "{stopped}");
         assert!(started - stopped <= 1.0 + STEP, "{started} {stopped}");
         // Played through, it comes back within seconds
         assert_eq!(commands[3], MusicCommand::Start(fight.pieces()[0]));
-        assert!(log[before + 3].0 - log[before + 2].0 <= LOOP_SILENCE.end + STEP);
+        assert!(evening.log[before + 3].0 - evening.log[before + 2].0 <= LOOP_SILENCE.end + STEP);
     }
 
     #[test]
     fn the_ember_mother_s_fury_cuts_her_first_music_short() {
-        let mut rng = StdRng::seed_from_u64(7);
-        let mut scheduler = MusicScheduler::default();
-        let (mut log, mut now) = (Vec::new(), 0.0);
+        let mut evening = Evening::new(7);
         let calm = MusicMood::Fight(Fight::EmberMother);
         let fury = MusicMood::Fight(Fight::EmberMotherFury);
-        run(
-            &mut scheduler,
-            &mut rng,
-            calm,
-            30.0,
-            150.0,
-            &mut log,
-            &mut now,
-        );
-        let before = log.len();
-        run(
-            &mut scheduler,
-            &mut rng,
-            fury,
-            10.0,
-            150.0,
-            &mut log,
-            &mut now,
-        );
-        let commands: Vec<MusicCommand> = log[before..].iter().map(|(_, c)| *c).collect();
+        evening.run(calm, 30.0, 150.0);
+        let before = evening.log.len();
+        evening.run(fury, 10.0, 150.0);
+        let commands: Vec<MusicCommand> = evening.log[before..].iter().map(|(_, c)| *c).collect();
         assert_eq!(
             commands,
             [MusicCommand::Stop, MusicCommand::Start(fury.pieces()[0])]
@@ -651,20 +616,10 @@ mod tests {
 
     #[test]
     fn a_round_plays_its_piece_again_and_again_within_seconds() {
-        let mut rng = StdRng::seed_from_u64(8);
-        let mut scheduler = MusicScheduler::default();
-        let (mut log, mut now) = (Vec::new(), 0.0);
+        let mut evening = Evening::new(8);
         let round = MusicMood::Game(GameMusic::Race);
-        run(
-            &mut scheduler,
-            &mut rng,
-            round,
-            600.0,
-            120.0,
-            &mut log,
-            &mut now,
-        );
-        let starts = starts(&log);
+        evening.run(round, 600.0, 120.0);
+        let starts = starts(&evening.log);
         assert!(starts.len() >= 4, "{starts:?}");
         assert!(starts[0].0 <= 2.0 + STEP, "{starts:?}");
         for pair in starts.windows(2) {
@@ -674,29 +629,25 @@ mod tests {
 
     #[test]
     fn a_short_piece_cuts_in_once_and_the_moment_s_music_comes_back() {
-        let mut rng = StdRng::seed_from_u64(9);
-        let mut scheduler = MusicScheduler::default();
-        let (mut log, mut now) = (Vec::new(), 0.0);
+        let mut evening = Evening::new(9);
         let round = MusicMood::Game(GameMusic::Arena);
-        run(
-            &mut scheduler,
-            &mut rng,
-            round,
-            20.0,
-            120.0,
-            &mut log,
-            &mut now,
-        );
-        assert!(scheduler.is_playing());
+        evening.run(round, 20.0, 120.0);
+        assert!(evening.scheduler.is_playing());
         let victory = MusicMood::Jingle(Jingle::Victory);
         // The round's piece falls quickly, then the short piece starts in its place
         assert_eq!(
-            scheduler.update(STEP, round, Some(victory), false, &mut rng),
+            evening
+                .scheduler
+                .update(STEP, round, Some(victory), false, &mut evening.rng),
             None
         );
         let mut waited = STEP;
         let started = loop {
-            if let Some(command) = scheduler.update(STEP, round, None, false, &mut rng) {
+            if let Some(command) =
+                evening
+                    .scheduler
+                    .update(STEP, round, None, false, &mut evening.rng)
+            {
                 break command;
             }
             waited += STEP;
@@ -704,41 +655,75 @@ mod tests {
         };
         assert_eq!(started, MusicCommand::Start(victory.pieces()[0]));
         // Heard at once, whatever the moment wants meanwhile; another short piece waits
-        assert_eq!(scheduler.update(STEP, PLAINS, None, false, &mut rng), None);
-        assert!(scheduler.gain() > 0.9);
+        assert_eq!(
+            evening
+                .scheduler
+                .update(STEP, PLAINS, None, false, &mut evening.rng),
+            None
+        );
+        assert!(evening.scheduler.gain() > 0.9);
         let defeat = MusicMood::Jingle(Jingle::Defeat);
         assert_eq!(
-            scheduler.update(STEP, PLAINS, Some(defeat), false, &mut rng),
+            evening
+                .scheduler
+                .update(STEP, PLAINS, Some(defeat), false, &mut evening.rng),
             None
         );
         // Over, it stops, and the moment's music comes back after its own wait
         assert_eq!(
-            scheduler.update(STEP, round, None, true, &mut rng),
+            evening
+                .scheduler
+                .update(STEP, round, None, true, &mut evening.rng),
             Some(MusicCommand::Stop)
         );
         let back = (0..20)
-            .find_map(|_| scheduler.update(STEP, round, None, false, &mut rng))
+            .find_map(|_| {
+                evening
+                    .scheduler
+                    .update(STEP, round, None, false, &mut evening.rng)
+            })
             .expect("the round's music comes back");
         assert_eq!(back, MusicCommand::Start(round.pieces()[0]));
     }
 
     #[test]
+    fn the_piece_a_short_one_cuts_falls_without_a_jump_even_when_it_already_fell() {
+        let victory = Some(MusicMood::Jingle(Jingle::Victory));
+        let step = CUE_FADE / 20.0;
+        for wanted in [PLAINS, MusicMood::Title] {
+            let mut evening = Evening::new(11);
+            evening.run(PLAINS, 70.0, 150.0);
+            // The title fades the world's piece out already
+            evening
+                .scheduler
+                .update(step, wanted, None, false, &mut evening.rng);
+            let (mut cue, mut gain) = (victory, evening.scheduler.gain());
+            while evening
+                .scheduler
+                .update(step, wanted, cue.take(), false, &mut evening.rng)
+                .is_none()
+            {
+                let now = evening.scheduler.gain();
+                assert!(gain - now < 0.1, "from {gain} to {now}");
+                gain = now;
+            }
+            assert!(gain < 0.1, "{gain}");
+        }
+    }
+
+    #[test]
     fn a_piece_that_never_ends_is_taken_as_over() {
-        let mut rng = StdRng::seed_from_u64(10);
-        let mut scheduler = MusicScheduler::default();
-        let (mut log, mut now) = (Vec::new(), 0.0);
+        let mut evening = Evening::new(10);
         // The entity of the piece never despawns
-        run(
-            &mut scheduler,
-            &mut rng,
-            MusicMood::Title,
-            LONGEST_PIECE + 60.0,
-            f32::MAX,
-            &mut log,
-            &mut now,
+        evening.run(MusicMood::Title, LONGEST_PIECE + 60.0, f32::MAX);
+        assert!(
+            evening
+                .log
+                .contains(&(evening.log[1].0, MusicCommand::Stop)),
+            "{:?}",
+            evening.log
         );
-        assert!(log.contains(&(log[1].0, MusicCommand::Stop)), "{log:?}");
-        assert!(log[1].0 - log[0].0 <= LONGEST_PIECE + STEP);
+        assert!(evening.log[1].0 - evening.log[0].0 <= LONGEST_PIECE + STEP);
     }
 
     #[test]

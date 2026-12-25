@@ -320,6 +320,7 @@ pub fn furniture_cues(
     players: Query<&Player>,
     decorations: Res<crate::world::decor::ClientDecorations>,
     ears: Ears,
+    state: Res<State<GameState>>,
     mut seated: Local<HashSet<PlayerId>>,
     mut shown: Local<Option<HashMap<IVec3, shared::world::Shown>>>,
     mut sounds: MessageWriter<PlaySound>,
@@ -336,7 +337,10 @@ pub fn furniture_cues(
     *seated = now_seated;
     let now: HashMap<IVec3, shared::world::Shown> =
         decorations.decorations.displays.iter().copied().collect();
-    // what the frames showed when the player came is not heard
+    // what the frames showed when the player came, to this world and not the last, is not heard
+    if state.is_changed() {
+        *shown = None;
+    }
     if let Some(before) = shown.as_ref() {
         for (at, item) in &now {
             if before.get(at) != Some(item) {
@@ -613,8 +617,9 @@ pub fn alchemy_cues(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::world::decor::ClientDecorations;
     use bevy::ecs::system::RunSystemOnce;
-    use shared::world::ItemId;
+    use shared::world::{Decorations, Shown};
 
     fn suit(items: [Option<ItemId>; 4]) -> WornArmour {
         WornArmour(items)
@@ -677,15 +682,48 @@ mod tests {
             app.world_mut().write_message(ItemPickedUp { orb });
         }
         app.update();
-        let heard: Vec<_> = app
-            .world_mut()
-            .resource_mut::<Messages<PlaySound>>()
-            .drain()
-            .collect();
         assert_eq!(
-            heard,
+            crate::audio::heard(&mut app),
             [PlaySound::here(Sound::Orb), PlaySound::here(Sound::Pickup)]
         );
+    }
+
+    #[test]
+    fn the_frames_of_the_next_world_are_not_heard_turning_on_entering_it() {
+        let mut app = App::new();
+        app.add_plugins(bevy::state::app::StatesPlugin)
+            .init_state::<GameState>()
+            .add_message::<PlaySound>()
+            .init_resource::<ClientDecorations>()
+            .add_systems(Update, furniture_cues.run_if(in_state(GameState::Game)));
+        app.world_mut()
+            .spawn((Camera3d::default(), GlobalTransform::default()));
+        let go = |app: &mut App, state| {
+            app.world_mut()
+                .resource_mut::<NextState<GameState>>()
+                .set(state);
+            app.update();
+        };
+        let show = |app: &mut App, item| {
+            let mut decorations = Decorations::default();
+            decorations
+                .displays
+                .push((IVec3::ONE, Shown { item, turn: 0 }));
+            app.world_mut()
+                .resource_mut::<ClientDecorations>()
+                .set(decorations);
+        };
+        show(&mut app, ItemId::Dirt);
+        go(&mut app, GameState::Game);
+        assert!(crate::audio::heard(&mut app).is_empty());
+        go(&mut app, GameState::Menu);
+        show(&mut app, ItemId::Stone);
+        go(&mut app, GameState::Game);
+        assert!(crate::audio::heard(&mut app).is_empty());
+        show(&mut app, ItemId::Dirt);
+        app.update();
+        let heard = crate::audio::heard(&mut app);
+        assert!(matches!(heard[..], [turned] if turned.sound == Sound::FrameTurn));
     }
 
     #[test]
@@ -707,11 +745,7 @@ mod tests {
         let sound = app.world_mut().run_system_once(heard).unwrap();
         app.world_mut().write_message(sound.expect("it is near"));
         app.update();
-        let placed = (app.world_mut())
-            .resource_mut::<Messages<PlaySound>>()
-            .drain()
-            .next()
-            .unwrap();
+        let placed = crate::audio::heard(&mut app).remove(0);
         assert!(placed.at.unwrap().distance(beside) < 0.01, "{placed:?}");
     }
 }

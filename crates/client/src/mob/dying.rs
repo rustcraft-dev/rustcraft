@@ -10,6 +10,7 @@ use std::f32::consts::FRAC_PI_2;
 
 use bevy::prelude::*;
 use rand::Rng;
+use shared::world::MobKind;
 
 use super::{
     hurt::{dress, HurtMaterials, OwnMaterial},
@@ -29,10 +30,11 @@ pub const FALL_SECONDS: f32 = 0.625;
 /// The puffs of smoke a corpse vanishes in.
 const PUFFS: usize = 14;
 
-/// A killed mob drawn falling: where it stood, the middle of its hitbox, turned as it was, half
+/// A killed mob drawn falling: its kind, where it stood, the middle of its hitbox, turned as it was, half
 /// the height and half the width of its hitbox, and the time since it was killed.
 #[derive(Component, Debug, Clone, Copy)]
 pub struct Corpse {
+    pub kind: MobKind,
     centre: Vec3,
     rotation: Quat,
     half_height: f32,
@@ -44,13 +46,14 @@ pub struct Corpse {
 
 impl Corpse {
     /// The corpse of `mob`, drawn at `transform`, just killed.
-    fn of(mob: &Mob, transform: &Transform) -> Self {
+    pub fn of(mob: &Mob, transform: &Transform) -> Self {
         let size = mob.kind.size() * mob.scale;
         let lying = mob
             .giant
             .as_ref()
             .is_some_and(|giant| giant.pose == shared::world::giants::GiantPose::Fall);
         Self {
+            kind: mob.kind,
             centre: transform.translation,
             rotation: transform.rotation,
             half_height: size.y / 2.0,
@@ -226,11 +229,12 @@ fn puff(
 mod tests {
     use super::*;
     use bevy::ecs::system::RunSystemOnce;
-    use shared::world::{MobKind, ServerMob};
+    use shared::world::ServerMob;
     use web_time::Duration;
 
     fn corpse() -> Corpse {
         Corpse {
+            kind: MobKind::Pig,
             centre: Vec3::new(3.0, 10.45, -2.0),
             rotation: Quat::from_rotation_y(0.7),
             half_height: 0.45,

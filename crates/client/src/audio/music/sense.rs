@@ -12,14 +12,16 @@ use shared::world::cartography::PlaceKind;
 use shared::world::depths::DepthTier;
 use shared::world::hostiles::is_night;
 use shared::world::solar::Frame;
+use shared::world::MobKind;
 use shared::ActiveFeatures;
 
 use super::mood::{place_mood, AbyssLayer, GameMusic, Jingle, MusicMood, Planet, Senses};
 use crate::audio::ambience::under_a_roof;
 use crate::camera::eye_under_water;
-use crate::mob::Mob;
+use crate::mob::{dying::Corpse, Mob};
 use crate::player::CurrentPlayerMarker;
 use crate::portal::PortalCamera;
+use crate::state::GameState;
 use crate::ui::hud::boss::{ModBossBar, NearBoss};
 use crate::ui::hud::minimap::cartography::Cartography;
 use crate::ui::hud::progress::PlayerProgress;
@@ -266,32 +268,55 @@ pub fn results_cue(results: Res<RoundResults>, mut shown: Local<bool>, mut cue: 
     *shown = now.is_some();
 }
 
-/// How low a boss's gauge was when its bar went away for its fall to be told.
+/// How low the gauge of a mod's boss was when its bar went away for its fall to be told.
 const FALLEN: f32 = 0.1;
+/// How far apart the server may tell the death of a boss and the end of its bar, in seconds.
+const DEATH_AND_BAR: f32 = 1.0;
 
-/// A boss falls: its bar goes away nearly empty.
+/// The bars of the bosses and the mobs killed, as last seen in this stay in a world.
+#[derive(Default)]
+pub struct BossSeen {
+    /// What the bar of a mod showed.
+    modded: Option<f32>,
+    /// The boss of the bar of the game, and when it last showed.
+    shown: Option<(MobKind, f32)>,
+    /// The mob killed last, and when.
+    killed: Option<(MobKind, f32)>,
+}
+
+/// A boss falls: it is killed and its bar goes away; or, for a mod's, whose bar alone is known,
+/// it goes away nearly empty.
 pub fn boss_down_cue(
+    time: Res<Time>,
+    state: Res<State<GameState>>,
     near: Res<NearBoss>,
     modded: Res<ModBossBar>,
-    mut last: Local<Option<f32>>,
+    killed: Query<&Corpse, Added<Corpse>>,
+    mut seen: Local<BossSeen>,
     mut cue: ResMut<MusicCue>,
 ) {
-    if !near.is_changed() && !modded.is_changed() {
-        return;
+    if state.is_changed() {
+        *seen = BossSeen::default();
     }
-    let fight_bar = modded
-        .0
-        .as_ref()
-        .filter(|bar| bar.music)
-        .map(|bar| bar.fraction)
-        .or_else(|| {
-            near.0
-                .map(|bar| bar.health as f32 / bar.max_health.max(1) as f32)
-        });
-    if fight_bar.is_none() && last.is_some_and(|fraction| fraction <= FALLEN) {
+    let now = time.elapsed_secs();
+    let bar = modded.0.as_ref().filter(|bar| bar.music);
+    let bar = bar.map(|bar| bar.fraction);
+    let mut down = bar.is_none() && seen.modded.is_some_and(|fraction| fraction <= FALLEN);
+    seen.modded = bar;
+    if let Some(corpse) = killed.iter().last() {
+        seen.killed = Some((corpse.kind, now));
+    }
+    if let Some(bar) = near.0 {
+        seen.shown = Some((bar.kind, now));
+    } else if let (Some((boss, shown)), Some((dead, killed))) = (seen.shown, seen.killed) {
+        if boss == dead && (shown - killed).abs() <= DEATH_AND_BAR {
+            seen.shown = None;
+            down = true;
+        }
+    }
+    if down {
         cue.0 = Some(MusicMood::Jingle(Jingle::BossDown));
     }
-    *last = fight_bar;
 }
 
 /// The places found in this stay in a world, and the achievements known.
@@ -364,6 +389,66 @@ pub fn forget_senses(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use shared::messages::BossBar;
+    use shared::world::ServerMob;
+
+    /// The game with the bar of the Ember Mother nearly empty.
+    fn at_the_last_blow() -> App {
+        let mut app = App::new();
+        app.add_plugins(bevy::state::app::StatesPlugin)
+            .insert_state(GameState::Game)
+            .init_resource::<Time>()
+            .init_resource::<ModBossBar>()
+            .init_resource::<MusicCue>()
+            .insert_resource(NearBoss(Some(BossBar {
+                kind: MobKind::EmberMother,
+                health: 1,
+                max_health: 1000,
+                size: None,
+            })))
+            .add_systems(Update, boss_down_cue.run_if(in_state(GameState::Game)));
+        app.update();
+        app
+    }
+
+    fn cued(app: &mut App) -> bool {
+        app.update();
+        app.world().resource::<MusicCue>().0.is_some()
+    }
+
+    #[test]
+    fn a_boss_nearly_dead_left_behind_is_not_told_as_down() {
+        let mut app = at_the_last_blow();
+        app.insert_resource(NearBoss(None));
+        assert!(!cued(&mut app));
+        // nor in the next world, once left in the middle of the fight
+        let mut app = at_the_last_blow();
+        for state in [GameState::Menu, GameState::Game] {
+            app.insert_resource(NearBoss(None));
+            app.insert_resource(NextState::Pending(state));
+            assert!(!cued(&mut app));
+        }
+    }
+
+    #[test]
+    fn a_boss_killed_is_told_as_down_whichever_of_its_death_and_its_bar_comes_first() {
+        let kill = |app: &mut App| {
+            let mother = Mob::of(0, &ServerMob::new(MobKind::EmberMother, Vec3::ZERO));
+            app.world_mut()
+                .spawn(Corpse::of(&mother, &Transform::default()));
+        };
+        let mut app = at_the_last_blow();
+        kill(&mut app);
+        assert!(!cued(&mut app));
+        app.insert_resource(NearBoss(None));
+        assert!(cued(&mut app));
+
+        let mut app = at_the_last_blow();
+        app.insert_resource(NearBoss(None));
+        assert!(!cued(&mut app));
+        kill(&mut app);
+        assert!(cued(&mut app));
+    }
 
     #[test]
     fn the_game_is_read_from_the_title_of_its_kit() {
