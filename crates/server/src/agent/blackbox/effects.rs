@@ -133,8 +133,10 @@ impl Effects {
         let at = (pending.req, pending.thread);
         blackbox.record_in(Src::Tool, "effect", at, fields);
         match pending.tool {
-            "undo" => self.undone(blackbox, "claude", pending.thread),
-            "redo" | "undo_build" => {}
+            "undo" if matches!(news, EditNews::Done { .. }) => {
+                self.undone(blackbox, "claude", pending.thread)
+            }
+            "undo" | "redo" | "undo_build" => {}
             tool => {
                 let changed = match news {
                     EditNews::Done { changed, .. } => *changed,

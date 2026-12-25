@@ -12,13 +12,12 @@ use super::request::{fingerprint, Origin};
 use super::Src;
 
 /// The tools that change the world, by their edit (as the reader counts them).
-const WORLD_TOOLS: [&str; 9] = [
+const WORLD_TOOLS: [&str; 8] = [
     "build",
     "furnish",
     "terraform",
     "path",
     "scatter",
-    "copy_style",
     "undo",
     "undo_build",
     "redo",

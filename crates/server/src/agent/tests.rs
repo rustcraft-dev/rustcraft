@@ -3373,6 +3373,81 @@ mod bodies {
         assert_eq!(again.board, bodies.board);
     }
 
+    /// The bug caught: the memory, the board and the queues of the bodies were taken for saved
+    /// once a write had failed (a full disk), and lost unless they changed again.
+    #[test]
+    fn what_could_not_be_saved_is_saved_the_next_time() {
+        let mut desk = desk();
+        spawn(&mut desk);
+        desk.done(
+            MAIN_THREAD,
+            json!({ "op": "body_goal", "body": "claude", "reach_y": -20 }),
+        );
+        let mut bridge = desk.app.world_mut().resource_mut::<AgentBridge>();
+        let store = bridge.link.as_ref().unwrap().memory.as_ref().unwrap();
+        let dir = store.dir.clone();
+        let bodies = &mut bridge.bodies;
+        bodies.board.notes.push("the oaks are north".to_string());
+        // a file stands where the folder goes: nothing can be written
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.parent().unwrap()).unwrap();
+        std::fs::write(&dir, "").unwrap();
+        bodies.save_memory();
+        std::fs::remove_file(&dir).unwrap();
+        bodies.save_memory();
+        for file in [
+            super::super::body::TEAM_BOARD_FILE,
+            crate::agent::brain::memory::WORLD_MEMORY_FILE,
+            crate::agent::brain::saved::SAVED_QUEUES_FILE,
+        ] {
+            assert!(dir.join(file).exists(), "{file}");
+        }
+    }
+
+    /// The bug caught: the board of the team went on telling that agents were at work whose
+    /// bodies had left the world, or whose session had closed.
+    #[test]
+    fn the_team_board_forgets_an_agent_once_its_body_is_gone() {
+        let mut desk = desk();
+        let names: Vec<String> = (0..2)
+            .map(|_| {
+                let started = desk.done(
+                    MAIN_THREAD,
+                    json!({ "op": "start_agent", "title": "Wood", "task": "gather wood", "body": true }),
+                );
+                started["body"].as_str().unwrap().to_string()
+            })
+            .collect();
+        for _ in 0..3 {
+            desk.app.update();
+        }
+        let doing = |desk: &Desk| -> Vec<String> {
+            let bodies = &desk.app.world().resource::<AgentBridge>().bodies;
+            bodies.board.doing.keys().cloned().collect()
+        };
+        assert_eq!(doing(&desk), names);
+        {
+            let mut world_map = desk.app.world_mut().resource_mut::<ServerWorldMap>();
+            let id = *world_map
+                .players
+                .iter()
+                .find(|(_, player)| player.name == names[0])
+                .unwrap()
+                .0;
+            crate::bots::remove(&mut world_map, id);
+        }
+        desk.app.update();
+        assert_eq!(doing(&desk), names[1..]);
+        desk.app.world_mut().resource_scope(
+            |world, mut bridge: bevy::prelude::Mut<AgentBridge>| {
+                let mut world_map = world.resource_mut::<ServerWorldMap>();
+                let host = bridge.host();
+                bridge.bodies.close(&mut world_map, host);
+            },
+        );
+        assert!(doing(&desk).is_empty());
+    }
+
     /// The bug caught: the body of an agent appeared beside the player wherever its work was,
     /// or anywhere in survival. Started with a place of work, it appears near it in creative;
     /// in survival, one whose work is far from the player appears beside the player.

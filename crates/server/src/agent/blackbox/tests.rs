@@ -382,6 +382,15 @@ fn each_signal_of_a_request_is_raised_by_the_lines_that_tell_it() {
         TurnEnd::Done,
     );
     assert!(fine.is_empty(), "{fine:?}");
+    // a question answered by reading the style of a build, with nothing to lay
+    let read = signals_of(
+        |blackbox| {
+            call(blackbox, "copy_style", json!({}), true, "walls of oak");
+            blackbox.claude(0, &Event::Text("The house is made of oak.".into()), None);
+        },
+        TurnEnd::Done,
+    );
+    assert!(read.is_empty(), "{read:?}");
     // a different failure each time is no repeated error
     let varied = signals_of(
         |blackbox| {
@@ -602,54 +611,35 @@ fn nothing_is_written_while_no_session_is_open() {
     assert!(blackbox.session_dir().is_none());
 }
 
-/// Not a test of behaviour: what writing a busy request costs a tick, printed for the report
-/// of the lot (`--ignored --nocapture`). A tick of a request at work writes a few lines at most.
+/// The bug caught: an undo of Claude the world refused told as an edit undone, under a request
+/// whose edits still stand.
 #[test]
-#[ignore = "measure: prints the cost of writing"]
-fn measure_the_cost_of_writing_a_tick() {
+fn only_an_undo_that_was_done_marks_an_edit_undone() {
+    use shared::world::world_edit::{EditKind, EditNews, EditRefusal};
+
     let dir = tempfile::tempdir().unwrap();
     let blackbox = opened(dir.path());
-    let req = blackbox.begin(0, asked("build a tower")).unwrap();
-    let ticks = 20_000;
-    let answer = "y".repeat(1500);
-    for tick in 1..=ticks {
-        blackbox.clock(tick, tick as f64 / 24_000.0);
-        // a call and its answer every 20 ticks (a second), a body line every 5 s
-        if tick % 20 == 0 {
-            let called = Event::Called {
-                tool: "body_go".into(),
-                input: json!({ "to": [1, 2, 3] }),
-            };
-            blackbox.claude(0, &called, None);
-            let answered = Event::Answered {
-                ok: true,
-                text: answer.clone(),
-            };
-            blackbox.claude(0, &answered, Some(("body_go", 50)));
-        }
-        if tick % 100 == 0 {
-            blackbox.record(
-                Src::Body,
-                "state",
-                Some(0),
-                json!({ "life": 20, "at": [1, 2, 3] }),
-            );
-            blackbox.turn_end(0, TurnEnd::Done, true);
-        }
-    }
-    let cost = blackbox.cost().unwrap();
-    let request = std::fs::metadata(request_file(&blackbox, req, REQUEST_FILE)).unwrap();
-    let claude = std::fs::read_to_string(request_file(&blackbox, req, "claude.jsonl")).unwrap();
-    for line in claude.lines().take(2) {
-        println!("{}", cut_strings(serde_json::from_str(line).unwrap(), 80));
-    }
-    println!(
-        "ticks {} lines {} bytes {} spent {:?} ms/tick {:.4} request.json {} bytes",
-        cost.ticks,
-        cost.lines,
-        cost.bytes,
-        cost.spent,
-        cost.ms_per_tick(),
-        request.len()
-    );
+    blackbox.begin(0, asked("build a tower")).unwrap();
+    let mut effects = effects::Effects::default();
+    let done = |kind| EditNews::Done {
+        kind,
+        changed: 8,
+        undo: 1,
+        redo: 0,
+    };
+    let undone = || {
+        lines(&blackbox.session_dir().unwrap().join(TIMELINE_FILE))
+            .iter()
+            .filter(|line| line["ev"] == "edit_undone")
+            .count()
+    };
+    effects.ordered(&blackbox, (1, Some(0), "build"), (8, None), 1);
+    effects.ended(&blackbox, 1, &done(EditKind::Fill), 2);
+    effects.ordered(&blackbox, (2, Some(0), "undo"), (0, None), 3);
+    let refused = EditNews::Refused(EditRefusal::NothingToUndo);
+    effects.ended(&blackbox, 2, &refused, 4);
+    assert_eq!(undone(), 0);
+    effects.ordered(&blackbox, (3, Some(0), "undo"), (0, None), 5);
+    effects.ended(&blackbox, 3, &done(EditKind::Undo), 6);
+    assert_eq!(undone(), 1);
 }

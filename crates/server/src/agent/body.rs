@@ -697,22 +697,28 @@ impl Bodies {
             return;
         };
         if self.queues != self.queues_saved {
-            if let Err(err) = self.queues.save(dir) {
-                bevy::log::warn!("The queues of Claude's bodies could not be saved: {err}");
+            match self.queues.save(dir) {
+                Ok(()) => self.queues_saved = self.queues.clone(),
+                Err(err) => {
+                    bevy::log::warn!("The queues of Claude's bodies could not be saved: {err}")
+                }
             }
-            self.queues_saved = self.queues.clone();
         }
         if self.memory_changed {
-            if let Err(err) = self.memory.save(dir) {
-                bevy::log::warn!("The memory of Claude's bodies could not be saved: {err}");
+            match self.memory.save(dir) {
+                Ok(()) => self.memory_changed = false,
+                Err(err) => {
+                    bevy::log::warn!("The memory of Claude's bodies could not be saved: {err}")
+                }
             }
-            self.memory_changed = false;
         }
         if self.board != self.board_saved {
-            if let Err(err) = self.board.save(dir) {
-                bevy::log::warn!("The board of Claude's team could not be saved: {err}");
+            match self.board.save(dir) {
+                Ok(()) => self.board_saved = self.board.clone(),
+                Err(err) => {
+                    bevy::log::warn!("The board of Claude's team could not be saved: {err}")
+                }
             }
-            self.board_saved = self.board.clone();
         }
     }
 
@@ -919,6 +925,7 @@ impl Bodies {
         for (thread, agent) in std::mem::take(&mut self.agents) {
             bots::remove(world_map, agent.id);
             self.forget(Body::Agent(thread));
+            self.board.doing.remove(&agent_body_name(thread));
         }
         self.pending_agents.clear();
         self.save_memory();
@@ -1188,6 +1195,7 @@ impl Bodies {
         for thread in gone {
             self.agents.remove(&thread);
             self.forget(Body::Agent(thread));
+            self.board.doing.remove(&agent_body_name(thread));
         }
         for (body, id) in self.played(host) {
             self.watch(world_map, body, id);

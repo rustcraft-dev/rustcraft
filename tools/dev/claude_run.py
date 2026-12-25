@@ -67,7 +67,7 @@ SIGNALS = [
 # what request.json tells, in the names of the reports
 OUTCOME_NAMES = {"done": "succeeded", "interrupted": "abandoned"}
 # the tools that change the world, and those of the kinds
-WORLD_TOOLS = {"build", "furnish", "terraform", "path", "scatter", "copy_style", "undo", "undo_build", "redo"}
+WORLD_TOOLS = {"build", "furnish", "terraform", "path", "scatter", "undo", "undo_build", "redo"}
 PLAY_OPS = {"take_hand", "body_goal"}
 # the lines left out of a chronology: what each message used, what Claude read again (the
 # request's `asked` tells it), the periodic samples
