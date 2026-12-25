@@ -50,9 +50,6 @@ jobs:
     outputs:
       commit: ${{ steps.version.outputs.commit }}
       version: ${{ steps.version.outputs.version }}
-      protocol_id: ${{ steps.version.outputs.protocol_id }}
-      protocol_hash: ${{ steps.version.outputs.protocol_hash }}
-      world_format: ${{ steps.version.outputs.world_format }}
 
     steps:
     # The newest commit of main is rarely the one to take: its CI still runs, or never will (a run
@@ -136,18 +133,9 @@ jobs:
           fi
         fi
         cargo xtask notes > notes.md
-        read -r protocol_id protocol_hash <<< "$(cargo xtask protocol --print)"
-        world_format=$(sed -nE 's/^pub const FORMAT_VERSION: u32 = ([0-9]+);/\1/p' crates/shared/src/world/meta.rs)
-        if [ -z "$world_format" ]; then
-          echo "::error::No FORMAT_VERSION in crates/shared/src/world/meta.rs: say where it went here"
-          exit 1
-        fi
         {
           echo "commit=$CANDIDATE"
           echo "version=$version"
-          echo "protocol_id=$protocol_id"
-          echo "protocol_hash=$protocol_hash"
-          echo "world_format=$world_format"
         } >> "$GITHUB_OUTPUT"
         echo "### $version, from $(git rev-parse --short=7 HEAD)" >> "$GITHUB_STEP_SUMMARY"
 
@@ -267,9 +255,6 @@ jobs:
       env:
         COMMIT: ${{ needs.plan.outputs.commit }}
         VERSION: ${{ needs.plan.outputs.version }}
-        PROTOCOL_ID: ${{ needs.plan.outputs.protocol_id }}
-        PROTOCOL_HASH: ${{ needs.plan.outputs.protocol_hash }}
-        WORLD_FORMAT: ${{ needs.plan.outputs.world_format }}
         IOS: ${{ needs.ios.result }}
         ANDROID: ${{ needs.android.result }}
         LAUNCHER_VERSION: ${{ needs.archives.outputs.launcher_version }}
@@ -285,9 +270,9 @@ jobs:
         trap 'rm -f "$ssh_key" "$known"' EXIT
         (umask 077 && printf '%s\n' "$FORGE_SSH_KEY" > "$ssh_key" && printf '%s\n' "$FORGE_KNOWN_HOSTS" > "$known")
         unset FORGE_SSH_KEY
+        # the protocol and the world format are read from git at the commit
         cargo xtask ship stage --dist dist --out forge --version "$VERSION" --channel nightly \
-          --commit "$COMMIT" --notes notes.md --protocol-id "$PROTOCOL_ID" \
-          --protocol-hash "$PROTOCOL_HASH" --world-format "$WORLD_FORMAT" \
+          --commit "$COMMIT" --notes notes.md \
           --launcher-version "$LAUNCHER_VERSION" --forge-url "$FORGE_URL"
         # No --new: the channel exists since 0.29.0-nightly.20261215, and a wrong FORGE_URL must
         # fail here rather than start the channel again empty
