@@ -1074,6 +1074,7 @@
     "death.Poison": "Il veleno ti ha preso",
     "death.Shot": "Ti ha colpito una freccia",
     "death.Slain": "Ti ha ucciso un altro giocatore",
+    "death.Spellbound": "Ti ha ucciso un incantesimo",
     "death.Starvation": "Sei morto di fame",
     "death.Void": "Sei caduto fuori dal mondo",
     "death.mob.Arrow": "Ti ha ucciso una freccia",

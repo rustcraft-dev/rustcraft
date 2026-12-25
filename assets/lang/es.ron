@@ -1074,6 +1074,7 @@
     "death.Poison": "El veneno ha podido contigo",
     "death.Shot": "Te ha alcanzado una flecha",
     "death.Slain": "Te ha matado otro jugador",
+    "death.Spellbound": "Te ha matado un hechizo",
     "death.Starvation": "Te has muerto de hambre",
     "death.Void": "Te has caído del mundo",
     "death.mob.Arrow": "Te ha matado una flecha",

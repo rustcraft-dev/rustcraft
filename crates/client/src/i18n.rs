@@ -847,6 +847,7 @@ pub fn death_message(cause: DeathCause, shooter: Option<&str>) -> String {
         (DeathCause::Giant(_, blow), _) => tr_built(format!("death.giant.{blow:?}")).to_string(),
         (DeathCause::Shot(_), None) => tr("death.Shot").to_string(),
         (DeathCause::Slain(_), None) => tr("death.Slain").to_string(),
+        (DeathCause::Spellbound(_), _) => tr("death.Spellbound").to_string(),
         (cause, _) => tr_built(format!("death.{cause:?}")).to_string(),
     }
 }
@@ -1391,6 +1392,7 @@ mod tests {
         let causes: Vec<DeathCause> = mobs
             .flat_map(|kind| [DeathCause::Mob(kind), DeathCause::ThrownOff(kind)])
             .chain(GiantBlow::ALL.map(|blow| DeathCause::Giant(MobKind::Titan, blow)))
+            .chain([DeathCause::Spellbound(1)])
             .collect();
         for language in Language::all() {
             for &cause in &causes {

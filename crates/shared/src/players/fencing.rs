@@ -794,13 +794,14 @@ impl Fencing {
         let delta = hands.delta_ms.min(MAX_FRAME_DELTA_MS) as u16;
         let class = WeaponClass::of(hands.held);
         if self.weapon.is_some_and(|weapon| weapon != hands.held) {
-            // Another item starts the recharge and the chain again
+            // Another item starts the recharge, the chain and the charge again
             self.rest_ms = 0;
             self.recharge_ms = class.recharge_ms() as u16;
             self.chain = 0;
             self.pending = None;
             self.buffered = None;
             self.charge_ms = 0;
+            self.held_ms = 0;
             self.plunging = false;
         }
         self.weapon = Some(hands.held);
@@ -1847,5 +1848,17 @@ mod tests {
         click(&mut fencing, AXE, 10);
         assert_eq!(fencing.chain, 0);
         assert!(fencing.recharge(AXE) < 0.1);
+    }
+
+    #[test]
+    fn a_blow_held_with_an_item_is_not_charged_for_the_next_one() {
+        let mut fencing = Fencing::default();
+        run(&mut fencing, AXE, true, HOLD_MS + 2 * CHARGED_MS);
+        assert!(fencing.charged());
+        run(&mut fencing, SWORD, true, 10);
+        assert!(!fencing.charged());
+        // Still held, the new one charges from the change
+        run(&mut fencing, SWORD, true, HOLD_MS + CHARGED_MS);
+        assert!(fencing.charged());
     }
 }

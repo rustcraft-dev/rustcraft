@@ -1067,6 +1067,7 @@
     "death.Poison": "毒にやられた",
     "death.Shot": "矢にやられた",
     "death.Slain": "他のプレイヤーにやられた",
+    "death.Spellbound": "呪文にやられた",
     "death.Starvation": "餓死した",
     "death.Void": "世界の外に落ちた",
     "death.mob.Arrow": "矢にやられた",

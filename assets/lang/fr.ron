@@ -1074,6 +1074,7 @@
     "death.Poison": "Le poison t’a eu",
     "death.Shot": "Une flèche t’a eu",
     "death.Slain": "Un autre joueur t’a eu",
+    "death.Spellbound": "Un sort t’a eu",
     "death.Starvation": "Tu es mort de faim",
     "death.Void": "Tu es tombé hors du monde",
     "death.mob.Arrow": "Une flèche t’a eu",

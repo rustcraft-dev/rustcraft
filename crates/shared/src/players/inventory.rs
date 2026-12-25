@@ -1505,6 +1505,10 @@ fn swap_hands(
     if slot == OFFHAND_SLOT {
         return Ok(());
     }
+    // A leftover beyond the grid may only be taken out
+    if inventory.inner.contains_key(&OFFHAND_SLOT) && !is_usable(inventory, slot, size, lent) {
+        return Err(InventoryRefusal::NotTaken(slot));
+    }
     trade_places(inventory, slot, OFFHAND_SLOT, lent)
 }
 
@@ -2451,6 +2455,27 @@ mod tests {
             Err(InventoryRefusal::InvalidSlot(grid_slot(2, 2)))
         );
         assert!(inventory.inner.is_empty());
+    }
+
+    #[test]
+    fn the_key_of_the_hands_empties_a_cell_beyond_the_grid_but_puts_nothing_in_it() {
+        let mut inventory = inventory_with(grid_slot(2, 2), stack(ItemId::Cobblestone, 3));
+        let swap = InventoryAction::SwapHands(grid_slot(2, 2));
+        inventory
+            .inner
+            .insert(OFFHAND_SLOT, stack(ItemId::Torch, 1));
+        let before = inventory.clone();
+        assert_eq!(
+            try_apply(&mut inventory, swap),
+            Err(InventoryRefusal::NotTaken(grid_slot(2, 2)))
+        );
+        assert_eq!(inventory, before);
+        inventory.inner.remove(&OFFHAND_SLOT);
+        apply(&mut inventory, swap);
+        assert_eq!(
+            inventory,
+            inventory_with(OFFHAND_SLOT, stack(ItemId::Cobblestone, 3))
+        );
     }
 
     #[test]

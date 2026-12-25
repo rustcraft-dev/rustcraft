@@ -1067,6 +1067,7 @@
     "death.Poison": "毒药要了你的命",
     "death.Shot": "一支箭杀死了你",
     "death.Slain": "另一名玩家杀死了你",
+    "death.Spellbound": "一道法术杀死了你",
     "death.Starvation": "你饿死了",
     "death.Void": "你掉出了世界",
     "death.mob.Arrow": "箭杀死了你",

@@ -1076,6 +1076,7 @@
     "death.Poison": "The poison got you",
     "death.Shot": "An arrow got you",
     "death.Slain": "Another player got you",
+    "death.Spellbound": "A spell got you",
     "death.Starvation": "You starved to death",
     "death.Void": "You fell out of the world",
     "death.mob.Arrow": "A Arrow got you",

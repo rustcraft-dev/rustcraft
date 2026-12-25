@@ -1074,6 +1074,7 @@
     "death.Poison": "Das Gift hat dich erwischt",
     "death.Shot": "Ein Pfeil hat dich erwischt",
     "death.Slain": "Ein anderer Spieler hat dich erwischt",
+    "death.Spellbound": "Ein Zauber hat dich erwischt",
     "death.Starvation": "Du bist verhungert",
     "death.Void": "Du bist aus der Welt gefallen",
     "death.mob.Arrow": "Erwischt von: Pfeil",
