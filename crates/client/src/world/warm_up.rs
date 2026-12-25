@@ -23,7 +23,7 @@ use crate::world::chart::table_image;
 use crate::world::clouds::material::CloudMaterial;
 use crate::world::clouds::mesh::{quads_mesh, Quad};
 use crate::world::meshing::{liquid_mesh, packed_square, LiquidFaces};
-use crate::world::overcast::SkyTintMaterial;
+use crate::world::overcast::OvercastMaterial;
 use crate::world::render_scale::view_image;
 use crate::world::{
     ChunkMaterial, GlobalMaterial, GraphicsSettings, MaterialResource, Multisampling, ShaderQuality,
@@ -104,7 +104,7 @@ struct WarmUpAssets<'w> {
     images: ResMut<'w, Assets<Image>>,
     celestial: ResMut<'w, Assets<CelestialMaterial>>,
     clouds: ResMut<'w, Assets<CloudMaterial>>,
-    sky_tints: ResMut<'w, Assets<SkyTintMaterial>>,
+    overcasts: ResMut<'w, Assets<OvercastMaterial>>,
 }
 
 /// Draws the warm-up once the materials of the world and the pipelines of the menus are made,
@@ -252,8 +252,9 @@ fn spawn_warm_up(
     commands.spawn((
         warm_up(),
         Mesh3d(quad),
-        MeshMaterial3d(assets.sky_tints.add(SkyTintMaterial {
+        MeshMaterial3d(assets.overcasts.add(OvercastMaterial {
             weather: assets.materials.weather.clone(),
+            tint: true,
         })),
         NotShadowCaster,
         NotShadowReceiver,
@@ -300,7 +301,7 @@ mod tests {
             .init_asset::<ChunkMaterial>()
             .init_asset::<CelestialMaterial>()
             .init_asset::<CloudMaterial>()
-            .init_asset::<SkyTintMaterial>()
+            .init_asset::<OvercastMaterial>()
             .insert_state(GameState::Menu)
             .init_resource::<GraphicsSettings>()
             .init_resource::<ViewSettings>()

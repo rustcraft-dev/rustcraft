@@ -43,7 +43,7 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     return vec4(overcast_sky(dir), weather.overcast);
 }
 
-// The tint dome (`SkyTintMaterial` in `overcast.rs`): what the biomes around the camera multiply
+// The tint dome (`SkyTintDome` in `overcast.rs`): what the biomes around the camera multiply
 // the sky by, which its blend multiplies into what is drawn under it.
 @fragment
 fn tint_fragment(in: VertexOutput) -> @location(0) vec4<f32> {

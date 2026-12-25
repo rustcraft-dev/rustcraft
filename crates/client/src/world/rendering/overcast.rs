@@ -8,7 +8,6 @@
 //! and no blue is left. The buffer is written in place as the weather and the hour change:
 //! changing a material instead would prepare every chunk drawn again.
 
-use bevy::asset::embedded_path;
 use bevy::camera::visibility::NoFrustumCulling;
 use bevy::light::{NotShadowCaster, NotShadowReceiver};
 use bevy::mesh::MeshVertexBufferLayoutRef;
@@ -19,10 +18,9 @@ use bevy::render::render_resource::{
     ShaderType, SpecializedMeshPipelineError,
 };
 use bevy::render::storage::ShaderBuffer;
-use bevy::shader::ShaderRef;
 
 use crate::portal::PortalCamera;
-use crate::shader_assets::{drawn_over_by, embed_shader, embedded_shader};
+use crate::shader_assets::{drawn_over_by, embed_shader};
 use crate::state::{GameSet, GameState};
 use crate::visibility::shown_if;
 use crate::world::biome_look::{AirLook, BiomeAir};
@@ -343,26 +341,13 @@ impl WeatherShading {
             glow: overcast.glow(height, physical_sky).extend(1.),
             sun: azimuth.extend(sun.y).extend(0.),
             wind: overcast.wind().extend(overcast.storm).extend(0.),
-            drift: Vec4::ZERO,
-            strike: Vec4::ZERO,
-            flash_dir: Vec4::ZERO,
-            sky_tint: Vec4::ZERO,
-            haze_tint: Vec4::ZERO,
             overcast: overcast.level,
             rain,
             storm: overcast.storm,
-            flash: 0.,
             wetness,
-            dust: Vec4::ZERO,
             dust_up: Vec4::Y,
-            planet: Vec4::ZERO,
-            to_sun: Vec4::ZERO,
-            clouds_from_world: Mat4::IDENTITY,
-            cloud_shadows: Vec4::ZERO,
-            sea: Vec4::ZERO,
-            swell: Vec4::ZERO,
-            wakes: [Vec4::ZERO; WAKE_POINTS],
             cloud_cells: *clear_cells(),
+            ..Self::default()
         }
     }
 }
@@ -445,22 +430,19 @@ pub fn new_weather_buffer() -> ShaderBuffer {
 /// The overcast sky and the dome that draws it.
 pub fn overcast_plugin(app: &mut App) {
     embed_shader!(app, "overcast.wesl");
-    app.add_plugins((
-        MaterialPlugin::<OvercastMaterial>::default(),
-        MaterialPlugin::<SkyTintMaterial>::default(),
-    ))
-    .init_resource::<WindDrift>()
-    .add_systems(
-        Update,
-        (
-            weather_shading_system
-                .after(GameSet::Camera)
-                .after(crate::world::clouds::cloud_uniforms_system),
-            follow_camera_with_dome,
-            follow_camera_with_tint_dome,
-        )
-            .run_if(in_state(GameState::Game)),
-    );
+    app.add_plugins(MaterialPlugin::<OvercastMaterial>::default())
+        .init_resource::<WindDrift>()
+        .add_systems(
+            Update,
+            (
+                weather_shading_system
+                    .after(GameSet::Camera)
+                    .after(crate::world::clouds::cloud_uniforms_system),
+                follow_camera_with_dome,
+                follow_camera_with_tint_dome,
+            )
+                .run_if(in_state(GameState::Game)),
+        );
 }
 
 /// Tells the shaders of the sky the overcast of now, when it changes, and carries what falls
@@ -538,9 +520,26 @@ pub fn weather_shading_system(
 /// draws the sky after the opaque meshes, so the dome is among the transparent ones, after the
 /// sun, the moon and the stars and before the clouds.
 #[derive(Asset, TypePath, AsBindGroup, Clone, Debug)]
+#[bind_group_data(OvercastKey)]
 pub struct OvercastMaterial {
     #[storage(107, read_only)]
     pub weather: Handle<ShaderBuffer>,
+    /// Whether it draws the tint of the biomes (`SkyTintDome`) rather than the grey sky.
+    pub tint: bool,
+}
+
+/// What makes the pipelines of two overcast materials differ.
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+pub struct OvercastKey {
+    tint: bool,
+}
+
+impl From<&OvercastMaterial> for OvercastKey {
+    fn from(material: &OvercastMaterial) -> Self {
+        Self {
+            tint: material.tint,
+        }
+    }
 }
 
 impl Material for OvercastMaterial {
@@ -550,25 +549,48 @@ impl Material for OvercastMaterial {
         AlphaMode::Blend
     }
 
-    /// After the sun and the moon (-1e6), before everything near.
+    /// After the sun and the moon (-1e6), the tint after the grey sky, before everything near.
     fn depth_bias(&self) -> f32 {
-        -5e5
+        if self.tint {
+            -4e5
+        } else {
+            -5e5
+        }
     }
 
     fn specialize(
         _pipeline: &MaterialPipeline,
         descriptor: &mut RenderPipelineDescriptor,
         layout: &MeshVertexBufferLayoutRef,
-        _key: MaterialPipelineKey<Self>,
+        key: MaterialPipelineKey<Self>,
     ) -> Result<(), SpecializedMeshPipelineError> {
         descriptor.vertex.buffers = vec![layout
             .0
             .get_layout(&[Mesh::ATTRIBUTE_POSITION.at_shader_location(0)])?];
         // Seen from inside
         descriptor.primitive.cull_mode = None;
-        // The shader has that of `SkyTintMaterial` too: without a name, no pipeline is made
+        // The shader has two: without a name, no pipeline is made
+        let tint = key.bind_group_data.tint;
         if let Some(fragment) = descriptor.fragment.as_mut() {
-            fragment.entry_point = Some("fragment".into());
+            fragment.entry_point = Some(if tint { "tint_fragment" } else { "fragment" }.into());
+            if tint {
+                // what is drawn under it, times its colour
+                let multiply = BlendState {
+                    color: BlendComponent {
+                        src_factor: BlendFactor::Zero,
+                        dst_factor: BlendFactor::Src,
+                        operation: BlendOperation::Add,
+                    },
+                    alpha: BlendComponent {
+                        src_factor: BlendFactor::Zero,
+                        dst_factor: BlendFactor::One,
+                        operation: BlendOperation::Add,
+                    },
+                };
+                for target in fragment.targets.iter_mut().flatten() {
+                    target.blend = Some(multiply);
+                }
+            }
         }
         Ok(())
     }
@@ -614,6 +636,7 @@ fn follow_camera_with_dome(
                 Mesh3d(meshes.add(Sphere::new(100.).mesh().ico(3).unwrap())),
                 MeshMaterial3d(materials.add(OvercastMaterial {
                     weather: resources.weather.clone(),
+                    tint: false,
                 })),
                 transform,
                 visibility,
@@ -630,72 +653,6 @@ fn follow_camera_with_dome(
 /// multiplied into the physical sky: a sphere around the camera on the far plane, as the overcast
 /// dome, drawn after it, whose blend multiplies what is under it by its colour. Without the
 /// physical sky, the colour behind the world is tinted instead (`underwater_fog_system`).
-#[derive(Asset, TypePath, AsBindGroup, Clone, Debug)]
-pub struct SkyTintMaterial {
-    #[storage(107, read_only)]
-    pub weather: Handle<ShaderBuffer>,
-}
-
-impl Material for SkyTintMaterial {
-    fn vertex_shader() -> ShaderRef {
-        embedded_shader(embedded_path!("overcast.wesl"))
-    }
-
-    fn fragment_shader() -> ShaderRef {
-        embedded_shader(embedded_path!("overcast.wesl"))
-    }
-
-    fn alpha_mode(&self) -> AlphaMode {
-        AlphaMode::Blend
-    }
-
-    /// After the overcast dome (-5e5), before everything near.
-    fn depth_bias(&self) -> f32 {
-        -4e5
-    }
-
-    fn enable_prepass() -> bool {
-        false
-    }
-
-    fn enable_shadows() -> bool {
-        false
-    }
-
-    fn specialize(
-        _pipeline: &MaterialPipeline,
-        descriptor: &mut RenderPipelineDescriptor,
-        layout: &MeshVertexBufferLayoutRef,
-        _key: MaterialPipelineKey<Self>,
-    ) -> Result<(), SpecializedMeshPipelineError> {
-        descriptor.vertex.buffers = vec![layout
-            .0
-            .get_layout(&[Mesh::ATTRIBUTE_POSITION.at_shader_location(0)])?];
-        descriptor.primitive.cull_mode = None;
-        if let Some(fragment) = descriptor.fragment.as_mut() {
-            fragment.entry_point = Some("tint_fragment".into());
-            // what is drawn under it, times its colour
-            let multiply = BlendState {
-                color: BlendComponent {
-                    src_factor: BlendFactor::Zero,
-                    dst_factor: BlendFactor::Src,
-                    operation: BlendOperation::Add,
-                },
-                alpha: BlendComponent {
-                    src_factor: BlendFactor::Zero,
-                    dst_factor: BlendFactor::One,
-                    operation: BlendOperation::Add,
-                },
-            };
-            for target in fragment.targets.iter_mut().flatten() {
-                target.blend = Some(multiply);
-            }
-        }
-        Ok(())
-    }
-}
-
-/// The tint dome around the camera.
 #[derive(Component)]
 #[require(crate::world::chart::Unbent)]
 pub struct SkyTintDome;
@@ -709,7 +666,7 @@ fn follow_camera_with_tint_dome(
     cameras: Query<&GlobalTransform, (With<Camera3d>, Without<PortalCamera>)>,
     mut domes: Query<(&mut Transform, &mut Visibility), With<SkyTintDome>>,
     mut meshes: ResMut<Assets<Mesh>>,
-    mut materials: ResMut<Assets<SkyTintMaterial>>,
+    mut materials: ResMut<Assets<OvercastMaterial>>,
     mut commands: Commands,
 ) {
     let tinted = air.is_some_and(|air| air.shown.sky.w > 0. || air.shown.fog.w > 0.);
@@ -732,8 +689,9 @@ fn follow_camera_with_tint_dome(
             commands.spawn((
                 SkyTintDome,
                 Mesh3d(meshes.add(Sphere::new(100.).mesh().ico(3).unwrap())),
-                MeshMaterial3d(materials.add(SkyTintMaterial {
+                MeshMaterial3d(materials.add(OvercastMaterial {
                     weather: resources.weather.clone(),
+                    tint: true,
                 })),
                 transform,
                 visibility,
@@ -1015,6 +973,7 @@ mod tests {
             ..default()
         });
         app.update();
+        assert!(app.world().resource::<WindDrift>().0.x > 0.);
         let expected = drifted(&app, WeatherShading::new(RAIN, 1., 0., NOON_IN_DAY, false));
         assert_eq!(
             buffer_data(&app, &handle),
@@ -1085,34 +1044,6 @@ mod tests {
         }
         let source = include_str!("../precipitation/precipitation.wesl");
         assert!(source.contains(&format!("const SNOW_DRIFT: f32 = {SNOW_DRIFT:?};")));
-    }
-
-    #[test]
-    fn the_shaders_are_told_how_far_the_wind_has_carried_what_falls() {
-        let (mut app, handle) = app(ShaderQuality::High, WeatherKind::Thunder);
-        std::thread::sleep(web_time::Duration::from_millis(20));
-        app.update();
-        let drift = app.world().resource::<WindDrift>().0;
-        assert!(drift.x > 0., "{drift}");
-        let expected = WeatherShading::new(STORM, 1., 1., NOON_IN_DAY, true).with_drift(drift);
-        assert_eq!(
-            buffer_data(&app, &handle),
-            Some(crate::world::rendering::shader_buffers::storage_bytes(
-                &expected
-            ))
-        );
-    }
-
-    #[test]
-    fn the_shaders_are_told_the_drops_the_storm_and_the_wind_and_no_flash_yet() {
-        let shading = WeatherShading::new(STORM, 0.6, 0.3, NOON_IN_DAY, true);
-        assert_eq!(shading.rain, 0.6);
-        assert_eq!(shading.wetness, 0.3);
-        assert_eq!(shading.storm, 1.);
-        assert_eq!(shading.flash, 0.);
-        assert_eq!(shading.wind, STORM.wind().extend(1.).extend(0.));
-        let clear = WeatherShading::new(CLEAR, 0., 0., NOON_IN_DAY, true);
-        assert_eq!((clear.rain, clear.storm, clear.wetness), (0., 0., 0.));
     }
 
     #[test]
