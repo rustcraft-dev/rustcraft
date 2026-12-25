@@ -36,7 +36,6 @@
             name: (en: "Glowcap", fr: "Luisette", pt: "Cogumelo luminoso"),
             like: "mushroom",
             light: 7,
-            drops: [(1, "abyss_glowcap", 1)],
         ),
         // The Forêt renversée (docs/rfcs/inverted-forest.md). The light crystals of the
         // drowned caves, solid and in clusters: teal along the way, amber near an air bell,
@@ -91,12 +90,10 @@
             name: (en: "Umbral Log", fr: "Bûche ombreuse", pt: "Tronco de umbrácea"),
             like: "jungle_log",
             faces: (all: "AbyssUmbralLog", top: "AbyssUmbralLogTop", bottom: "AbyssUmbralLogTop"),
-            drops: [(1, "abyss_umbral_log", 1)],
         ),
         "abyss_umbral_leaves": (
             name: (en: "Umbral Leaves", fr: "Feuilles ombreuses", pt: "Folhas de umbrácea"),
             like: "jungle_leaves",
-            drops: [],
             // leaves for the engine, but holding no jungle sapling
             sapling: "abyss_umbral_leaves",
             tint: None,
@@ -125,7 +122,6 @@
             name: (en: "Glowmoss", fr: "Mousse luisante", pt: "Musgo luminoso"),
             like: "moss",
             light: 6,
-            drops: [(1, "abyss_glowmoss", 1)],
         ),
         // the waymarks of the drowned caves: lines of warm light with an arrow's head every few
         // blocks on their ceilings and floors, pointing the way on to la Salle du Seuil
@@ -148,7 +144,6 @@
         "abyss_blossom": (
             name: (en: "Deep Blossom", fr: "Fleurs des profondeurs", pt: "Flor das profundezas"),
             like: "oak_leaves",
-            drops: [],
             // leaves for the engine, but holding no oak sapling
             sapling: "abyss_blossom",
             tint: None,
@@ -164,7 +159,6 @@
         "abyss_hanging_leaves": (
             name: (en: "Hanging Leaves", fr: "Feuilles pendantes", pt: "Folhas pendentes"),
             like: "jungle_leaves",
-            drops: [],
             // leaves for the engine, but holding no jungle sapling: now and then a hanging leaf
             sapling: "abyss_hanging_leaves",
             tint: None,
@@ -172,12 +166,10 @@
         "abyss_liana": (
             name: (en: "Liana", fr: "Liane", pt: "Cipó"),
             like: "cave_vine",
-            drops: [(1, "abyss_liana", 1)],
         ),
         "abyss_hanging_roots": (
             name: (en: "Hanging Roots", fr: "Racines pendantes", pt: "Raízes pendentes"),
             like: "cave_vine",
-            drops: [(1, "abyss_hanging_roots", 1)],
         ),
         "abyss_amber": (
             name: (en: "Living Amber", fr: "Ambre vivant", pt: "Âmbar vivo"),
@@ -191,7 +183,6 @@
             like: "basalt",
             light: 10,
             faces: (all: "AbyssGlyph"),
-            drops: [(1, "abyss_glyph", 1)],
         ),
         // the chains under the broken arch
         "abyss_chain": (
@@ -199,7 +190,6 @@
             like: "cave_vine",
             tools: [Pickaxe],
             sway: None,
-            drops: [(1, "abyss_chain", 1)],
         ),
         // the life of the precipice (docs/rfcs/abyss-life.md)
         // a fungus shelf on the cliff: a landing on it takes no fall damage, its gills glow
@@ -210,14 +200,12 @@
             light: 5,
             cushion: true,
             faces: (all: "AbyssBracket", top: "AbyssBracketTop", bottom: "AbyssBracketBottom"),
-            drops: [(1, "abyss_bracket", 1)],
         ),
         // hanging lichen, climbed as a ladder
         "abyss_cliff_beard": (
             name: (en: "Cliff Beard", fr: "Barbe-de-falaise", pt: "Barba do penhasco"),
             like: "cave_vine",
             climb: true,
-            drops: [(1, "abyss_cliff_beard", 1)],
         ),
         "abyss_plume": (
             name: (en: "Windplume", fr: "Aigrette", pt: "Pluma do vento"),
@@ -231,19 +219,16 @@
             hardness: 2.0,
             tools: [Axe],
             faces: (top: "AbyssLeaningLogTop", bottom: "AbyssLeaningLogTop"),
-            drops: [(1, "abyss_leaning_log", 1)],
         ),
         "abyss_leaning_leaves": (
             name: (en: "Leaning Leaves", fr: "Feuilles de penchant", pt: "Folhas inclinadas"),
             like: "oak_leaves",
-            drops: [],
             sapling: "abyss_leaning_leaves",
             tint: None,
         ),
         "abyss_leaning_planks": (
             name: (en: "Leaning Planks", fr: "Planches de penchant", pt: "Tábuas de madeira inclinada"),
             like: "oak_planks",
-            drops: [(1, "abyss_leaning_planks", 1)],
         ),
         // a fruit hanging under the crown of a giant
         "abyss_lantern_fruit_pod": (
@@ -259,7 +244,6 @@
             hardness: 0.5,
             tools: [Axe],
             faces: (all: "AbyssNest", top: "AbyssNestTop", bottom: "AbyssNestTop"),
-            drops: [(1, "abyss_nest", 1)],
         ),
         "abyss_wyvern_egg": (
             name: (en: "Wyvern Egg", fr: "Œuf de vouivre", pt: "Ovo de serpe"),
@@ -267,7 +251,6 @@
             hardness: 3.0,
             collision: Aabb((min: (0.1875, 0, 0.1875), max: (0.8125, 0.75, 0.8125))),
             shape: Box,
-            drops: [(1, "abyss_wyvern_egg", 1)],
         ),
         // the creatures under the Veil (docs/rfcs/abyss-creatures.md)
         // laid by a garden tortoise on the grass beside it: broken, an egg to eat
@@ -277,7 +260,6 @@
             hardness: 0.5,
             collision: Aabb((min: (0.25, 0, 0.25), max: (0.75, 0.5, 0.75))),
             shape: Box,
-            drops: [(1, "abyss_tortoise_egg", 1)],
         ),
         // a weaver's web, strung between the roots: see-through, walked through and climbed
         // as a ladder (a fall into it is caught), it cushions a landing too; its outline is the
@@ -299,7 +281,6 @@
             look: Transparent,
             hardness: 0.3,
             cushion: true,
-            drops: [(1, "abyss_veil_jelly", 1)],
         ),
     },
     items: {
