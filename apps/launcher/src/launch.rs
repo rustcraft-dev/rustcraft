@@ -199,12 +199,21 @@ fn copy_binary(source: &Path, copy: &Path) -> io::Result<()> {
 }
 
 /// Puts `folder` of a version into `game_folder` under its name: a link, else a copy, never
-/// over something of the player's. A link or copy of before is left as it is.
-fn place_beside(folder: &Path, game_folder: &Path) -> io::Result<()> {
+/// over something of the player's. A link to another version of `versions` is replaced; one to
+/// this version, or a copy of before, is left as it is.
+fn place_beside(folder: &Path, game_folder: &Path, versions: &Path) -> io::Result<()> {
     let Some(name) = folder.file_name() else {
         return Ok(());
     };
     let target = game_folder.join(name);
+    if fs::read_link(&target).is_ok_and(|to| to != folder && to.starts_with(versions)) {
+        // On Windows a link to a folder is removed as a folder
+        if cfg!(windows) {
+            fs::remove_dir(&target)?;
+        } else {
+            fs::remove_file(&target)?;
+        }
+    }
     if target.symlink_metadata().is_ok() {
         return Ok(());
     }
@@ -258,14 +267,14 @@ pub fn launch(
         std::env::vars_os().map(|(name, _)| name),
     );
     for folder in &plan.beside {
-        place_beside(folder, game_folder)?;
+        place_beside(folder, game_folder, &layout.versions())?;
     }
     if let Some(source) = &plan.copied_from {
         copy_binary(source, &plan.program)?;
         // v0.4 and v0.5 look for their `assets/` beside the binary that runs
         if let (Some(bin), Some(beside_copy)) = (source.parent(), plan.program.parent()) {
             for folder in folders_of(bin) {
-                place_beside(&folder, beside_copy)?;
+                place_beside(&folder, beside_copy, &layout.versions())?;
             }
         }
     }
@@ -285,7 +294,6 @@ pub fn launch(
         .map_err(|e| io::Error::new(e.kind(), format!("{}: {e}", plan.program.display())))?;
     let (sender, finished) = mpsc::channel();
     let started = std::time::Instant::now();
-    let log_path = log;
     thread::spawn(move || {
         let status = child.wait();
         let (success, code) = match status {
@@ -295,7 +303,7 @@ pub fn launch(
         let _ = sender.send(Exit {
             success,
             code,
-            log: log_path,
+            log,
             seconds: started.elapsed().as_secs(),
             run,
         });
@@ -328,7 +336,8 @@ fn prune_logs(logs: &Path, installation_id: &str, keep: usize) {
         .filter(|p| {
             p.file_name()
                 .and_then(|n| n.to_str())
-                .is_some_and(|n| n.starts_with(&prefix) && n.ends_with(".log"))
+                .and_then(|n| n.strip_prefix(&prefix)?.strip_suffix(".log"))
+                .is_some_and(|time| time.bytes().all(|b| b.is_ascii_digit()))
         })
         .collect();
     found.sort();
@@ -465,6 +474,57 @@ mod tests {
             fs::read_to_string(default.join("keybindings.ron")).unwrap(),
             "jump: KeyJ"
         );
+    }
+
+    #[test]
+    fn pruning_the_logs_of_an_installation_keeps_those_of_another_whose_id_starts_the_same() {
+        let dir = tempfile::tempdir().unwrap();
+        let logs_of = |id: &str| -> Vec<PathBuf> {
+            (0..5)
+                .map(|n| dir.path().join(format!("{id}-{}.log", 1_700_000_000 + n)))
+                .collect()
+        };
+        let (own, other) = (logs_of("v0-28"), logs_of("v0-28-1"));
+        for log in own.iter().chain(&other) {
+            fs::write(log, "").unwrap();
+        }
+        prune_logs(dir.path(), "v0-28", 3);
+        assert!(other.iter().all(|log| log.exists()));
+        assert!(!own[0].exists(), "the oldest goes");
+        assert!(own[4].exists(), "the newest stays");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_folder_played_with_another_version_gets_the_data_of_that_version() {
+        let dir = tempfile::tempdir().unwrap();
+        let versions = dir.path().join("versions");
+        let game = dir.path().join("profile");
+        fs::create_dir_all(&game).unwrap();
+        for version in ["0.7.0", "0.6.0"] {
+            let data = versions.join(version).join("data");
+            fs::create_dir_all(&data).unwrap();
+            fs::write(data.join("version.txt"), version).unwrap();
+            place_beside(&data, &game, &versions).unwrap();
+            assert_eq!(
+                fs::read_to_string(game.join("data/version.txt")).unwrap(),
+                version
+            );
+        }
+
+        // the version it was played with last is gone
+        fs::remove_dir_all(versions.join("0.6.0")).unwrap();
+        let data = versions.join("0.7.0/data");
+        place_beside(&data, &game, &versions).unwrap();
+        assert!(game.join("data/version.txt").is_file());
+
+        // a link the player made is theirs
+        let theirs = dir.path().join("theirs");
+        fs::create_dir_all(&theirs).unwrap();
+        fs::remove_file(game.join("data")).unwrap();
+        std::os::unix::fs::symlink(&theirs, game.join("data")).unwrap();
+        place_beside(&data, &game, &versions).unwrap();
+        assert_eq!(fs::read_link(game.join("data")).unwrap(), theirs);
     }
 
     #[test]
