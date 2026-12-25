@@ -19,7 +19,7 @@ use server::mods::{
 };
 use server::PendingTransfers;
 use server::{ServerWorldMap, WorldGenerator};
-use shared::content::{install, Content};
+use shared::content::{content as installed, install, Content};
 use shared::messages::{
     AuthRegisterRequest, BossBarColour, CameraSubjectView, ChatMessageRequest,
     ClientToServerMessage, FilmStyle, GhostFrame, GhostStyle, InteractMark, LangText,
@@ -1162,7 +1162,10 @@ fn the_players_are_told_the_commands_of_the_mods_when_a_pack_is_disabled() {
 fn probe_and_world() -> (tempfile::TempDir, Mods, ServerWorldMap) {
     let (tmp, paths) = probe_folder();
     let content = paths.assets_folder_path.join("content");
-    let (loaded, ..) = Content::load_packs(&content.join("rustcraft"), None).unwrap();
+    // on the content of the process, as a server does: the blocks get the numbers they have in
+    // the servers of the other tests, which run at the same time
+    let base = content.join("rustcraft");
+    let (loaded, ..) = Content::load_packs(&base, Some(installed())).unwrap();
     install(loaded);
     let mods = Mods::start(Some(&content), Default::default());
     let mut world_map = ServerWorldMap {
