@@ -34,11 +34,7 @@ import tempfile
 from collections import Counter, defaultdict
 from datetime import datetime, timedelta, timezone
 from pathlib import PurePosixPath
-
-try:
-    from zoneinfo import ZoneInfo
-except ImportError:  # pragma: no cover
-    ZoneInfo = None
+from zoneinfo import ZoneInfo
 
 REPOSITORY_URL = "https://github.com/rustcraft-dev/rustcraft"
 
@@ -112,7 +108,7 @@ LOCK_FILES = {"Cargo.lock", "bun.lock", "bun.lockb", "package-lock.json", "uv.lo
 # A text file larger than this is data dumped by a tool, not something someone wrote.
 MAX_BYTES = 1_000_000
 # Bumped when what is counted changes, so that the caches are thrown away.
-CACHE_VERSION = 3
+CACHE_VERSION = 4
 
 
 def language_of(path: str) -> tuple[str, str] | None:
@@ -143,6 +139,30 @@ def git(repo: str, *args: str, input: bytes | None = None) -> bytes:
     ).stdout
 
 
+def tree_files(repo: str, rev: str):
+    """Each file of `rev`, links and submodules left out: its path, its blob, its size."""
+    for line in git(repo, "ls-tree", "-r", "-l", "-z", rev).split(b"\0"):
+        if not line:
+            continue
+        meta, path = line.split(b"\t", 1)
+        mode, kind, blob, size = meta.split()
+        if kind == b"blob" and mode != b"120000":
+            yield path.decode("utf-8", "replace"), blob.decode(), int(size)
+
+
+def read_blobs(repo: str, blobs: list[str]):
+    """Each of `blobs` with what it holds."""
+    if not blobs:
+        return
+    out = git(repo, "cat-file", "--batch", input="\n".join(blobs).encode() + b"\n")
+    pos = 0
+    for blob in blobs:
+        header_end = out.index(b"\n", pos)
+        size = int(out[pos:header_end].split()[2])
+        yield blob, out[header_end + 1 : header_end + 1 + size]
+        pos = header_end + 1 + size + 1
+
+
 # --- the tree ---------------------------------------------------------------------------------
 
 
@@ -157,29 +177,13 @@ def count_lines(data: bytes) -> int | None:
 
 def tree_stats(repo: str, rev: str, blob_cache: dict[str, int | None]) -> dict:
     entries = []  # (path, blob, language, kind)
-    for line in git(repo, "ls-tree", "-r", "-l", "-z", rev).split(b"\0"):
-        if not line:
-            continue
-        meta, path = line.split(b"\t", 1)
-        mode, kind, blob, size = meta.split()
-        path = path.decode("utf-8", "replace")
-        if kind != b"blob" or mode == b"120000":
-            continue
+    for path, blob, size in tree_files(repo, rev):
         lang = language_of(path)
-        if lang is None or size == b"-" or int(size) > MAX_BYTES:
-            continue
-        entries.append((path, blob.decode(), *lang))
+        if lang is not None and size <= MAX_BYTES:
+            entries.append((path, blob, *lang))
 
-    missing = sorted({blob for _, blob, _, _ in entries if blob not in blob_cache})
-    if missing:
-        out = git(repo, "cat-file", "--batch", input="\n".join(missing).encode() + b"\n")
-        pos = 0
-        for blob in missing:
-            header_end = out.index(b"\n", pos)
-            size = int(out[pos:header_end].split()[2])
-            data = out[header_end + 1 : header_end + 1 + size]
-            blob_cache[blob] = count_lines(data)
-            pos = header_end + 1 + size + 1
+    for blob, data in read_blobs(repo, sorted({blob for _, blob, _, _ in entries if blob not in blob_cache})):
+        blob_cache[blob] = count_lines(data)
 
     languages: dict[str, dict] = {}
     areas: dict[str, dict] = {}
@@ -227,6 +231,15 @@ def new_path(path: str) -> str:
     return path.split(" => ", 1)[1]
 
 
+def large_blobs(repo: str, blobs: set[str]) -> set[str]:
+    """Those of `blobs` over `MAX_BYTES`."""
+    out = git(repo, "cat-file", "--batch-check=%(objectname) %(objectsize)",
+              input="\n".join(sorted(blobs)).encode() + b"\n").decode()
+    # an id that is no blob here (none, before a file was added; a submodule) is said "missing"
+    sizes = (line.split() for line in out.splitlines())
+    return {blob for blob, size in sizes if size.isdigit() and int(size) > MAX_BYTES}
+
+
 def commit_stats(repo: str, rev: str, cache: dict[str, list]) -> list[dict]:
     """Every commit reachable from `rev` (merges included, without their numstat), newest
     first: sha, time, author, title, added, removed, files."""
@@ -236,21 +249,27 @@ def commit_stats(repo: str, rev: str, cache: dict[str, list]) -> list[dict]:
         # One `git log` over the commits not cached, and those only
         sep = "\x1e"
         out = git(
-            repo, "log", "--no-walk=unsorted", "--stdin", "--numstat", "-M",
+            repo, "log", "--no-walk=unsorted", "--stdin", "--raw", "--no-abbrev", "--numstat", "-M",
             f"--format={sep}%H%x00%ct%x00%P%x00%aN%x00%s",
             input="\n".join(unknown).encode() + b"\n",
         ).decode("utf-8", "replace")
+        # `:mode mode blob blob status<tab>path`, the blobs before and after
+        raw = {line: line.split()[2:4] for line in out.splitlines() if line.startswith(":")}
+        large = large_blobs(repo, {blob for blobs in raw.values() for blob in blobs})
         for chunk in out.split(sep)[1:]:
             head, _, body = chunk.partition("\n")
             sha, ct, parents, author, title = head.split("\0", 4)
             added = removed = files = code_added = code_removed = 0
             if len(parents.split()) <= 1:
-                for line in body.splitlines():
+                lines = body.splitlines()
+                dumped = {line.rsplit("\t", 1)[1] for line in lines if line in raw and large.intersection(raw[line])}
+                for line in lines:
                     fields = line.split("\t", 2)
-                    if len(fields) != 3 or fields[0] == "-":
+                    if line in raw or len(fields) != 3 or fields[0] == "-":
                         continue
-                    lang = language_of(new_path(fields[2]))
-                    if lang is None:
+                    path = new_path(fields[2])
+                    lang = language_of(path)
+                    if lang is None or path in dumped:
                         continue
                     added += int(fields[0])
                     removed += int(fields[1])
@@ -262,8 +281,6 @@ def commit_stats(repo: str, rev: str, cache: dict[str, list]) -> list[dict]:
                           code_added, code_removed]
     result = []
     for sha in shas:
-        if sha not in cache:  # pragma: no cover, a commit `git log` did not print
-            continue
         ct, author, title, added, removed, files, merge, code_added, code_removed = cache[sha]
         result.append(
             {"sha": sha, "time": ct, "author": author, "title": title, "added": added,
@@ -455,26 +472,11 @@ def scanned(path: str) -> bool:
 def inventory(repo: str, rev: str, facts: dict[str, list]) -> dict[str, int]:
     """What the tree holds: tests, functions, types, packages, dependencies, games, textures,
     sounds... Read from the files of `rev`; the counts of a file are kept in `facts`, by blob."""
-    entries = []
-    for line in git(repo, "ls-tree", "-r", "-l", "-z", rev).split(b"\0"):
-        if not line:
-            continue
-        meta, path = line.split(b"\t", 1)
-        mode, kind, blob, size = meta.split()
-        if kind != b"blob" or mode == b"120000":
-            continue
-        entries.append((path.decode("utf-8", "replace"), blob.decode(), int(size) if size != b"-" else 0))
-
+    entries = list(tree_files(repo, rev))
+    paths = {b: p for p, b, _ in entries}
     missing = sorted({b for p, b, size in entries if scanned(p) and size <= 4 * MAX_BYTES and b not in facts})
-    if missing:
-        paths = {b: p for p, b, _ in entries}
-        out = git(repo, "cat-file", "--batch", input="\n".join(missing).encode() + b"\n")
-        pos = 0
-        for blob in missing:
-            header_end = out.index(b"\n", pos)
-            size = int(out[pos:header_end].split()[2])
-            facts[blob] = scan(paths[blob], out[header_end + 1 : header_end + 1 + size])
-            pos = header_end + 1 + size + 1
+    for blob, data in read_blobs(repo, missing):
+        facts[blob] = scan(paths[blob], data)
 
     counts = Counter({k: 0 for k in ("tests", "rust_functions", "rust_types", "cargo_packages",
                                      "dependencies", "wit_functions", *PATHS)})
@@ -530,7 +532,7 @@ def save_json(path: str, value) -> None:
 
 
 def stats(repo: str, rev: str, cache_path: str | None, tz_name: str) -> dict:
-    tz = ZoneInfo(tz_name) if ZoneInfo else timezone.utc
+    tz = ZoneInfo(tz_name)
     cache = load_cache(cache_path)
     blob_cache = cache.setdefault("blobs", {})
     commit_cache = cache.setdefault("commits", {})
@@ -548,10 +550,7 @@ def stats(repo: str, rev: str, cache_path: str | None, tz_name: str) -> dict:
     if cache_path:
         cache["version"] = CACHE_VERSION
         # only the blobs of today's tree: the cache does not grow with every edit
-        live = set()
-        for line in git(repo, "ls-tree", "-r", "-z", head).split(b"\0"):
-            if line:
-                live.add(line.split(b"\t", 1)[0].split()[2].decode())
+        live = {blob for _, blob, _ in tree_files(repo, head)}
         cache["blobs"] = {k: v for k, v in blob_cache.items() if k in live}
         cache["facts"] = {k: v for k, v in facts.items() if k in live}
         known = {c["sha"] for c in commits}

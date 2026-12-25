@@ -105,15 +105,15 @@ RULES: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("tools/dev/test-site-update.sh", NONE),
     ("tools/dev/claude_run.py", NONE),
     ("tools/dev/test_claude_run.py", NONE),
+    ("tools/dev/codebase_stats.py", NONE),
+    ("tools/dev/test_codebase_stats.py", NONE),
     ("tools/dev/tests/**", NONE),
     # tools of a person's desk, that no job runs
     ("tools/dev/claude_traces.py", NONE),
-    ("tools/dev/codebase_stats.py", NONE),
     ("tools/dev/worldgen_preview.py", NONE),
     ("tools/dev/panorama.sh", NONE),
     ("tools/dev/mod-dev.sh", NONE),
     ("tools/dev/prepush.sh", NONE),
-    ("tools/dev/__pycache__/**", NONE),
     # the scripts the game's jobs run (build-mods.sh, cargo.sh, test-server-it.sh...)
     ("tools/dev/**", ("game",)),
     ("tools/assetgen/sound_master.py", ("audio",)),
