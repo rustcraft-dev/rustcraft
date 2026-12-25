@@ -356,3 +356,50 @@ pub fn display_trade(
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use bevy::ecs::system::RunSystemOnce;
+    use shared::world::trade::OwnOffer;
+    use shared::world::MobKind;
+
+    use super::*;
+
+    /// The bug caught: a merchant with fewer offers than there are buttons showed the others
+    /// empty, or with the offers of the villager before.
+    #[test]
+    fn a_merchant_shows_a_button_for_each_of_its_offers_only() {
+        let mut world = World::new();
+        world.init_resource::<Inventory>();
+        world.init_resource::<MaterialResource>();
+        let offer = OwnOffer {
+            cost: (ItemId::Dirt, 1),
+            goods: (ItemId::OakPlanks, 1),
+        };
+        world.insert_resource(OpenTrade(Some(TradeView {
+            mob: 1,
+            kind: MobKind::Farmer,
+            left: vec![1],
+            level: 1,
+            experience: 0,
+            opening: true,
+            own: vec![offer],
+        })));
+        for index in 0..MAX_OFFERS {
+            world
+                .spawn((
+                    TradeOffer(index),
+                    TabIndex(0),
+                    Tooltip::default(),
+                    AccessibleLabel::new(""),
+                    Node::default(),
+                ))
+                .with_child(());
+        }
+        world.run_system_once(display_trade).unwrap();
+        let mut buttons = world.query::<(&TradeOffer, &Node)>();
+        for (&TradeOffer(index), node) in buttons.iter(&world) {
+            assert_eq!(node.display != Display::None, index == 0, "offer {index}");
+        }
+    }
+}
