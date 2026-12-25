@@ -326,6 +326,7 @@ pub fn send_render_distance_system(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::storage::temp_paths;
     use crate::world::MAX_BIOME_BLEND;
     use bevy_renet::RenetServer;
     use shared::{get_shared_renet_config, payload_to_game_message, CTS_STANDARD_CHANNEL};
@@ -419,15 +420,6 @@ mod tests {
             assert_eq!(load_video_settings(&paths).3.vsync, vsync);
         }
         fs::remove_dir_all(&paths.game_folder_path).ok();
-    }
-
-    fn temp_paths(name: &str) -> GameFolderPaths {
-        let dir = std::env::temp_dir().join(format!("rustcraft-{name}-{}", std::process::id()));
-        fs::create_dir_all(&dir).unwrap();
-        GameFolderPaths {
-            game_folder_path: dir.clone(),
-            assets_folder_path: dir.join("assets"),
-        }
     }
 
     /// A page starts with shaders and shadows no heavier than the desktop's, and a distance within

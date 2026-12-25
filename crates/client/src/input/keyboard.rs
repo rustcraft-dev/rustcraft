@@ -299,6 +299,7 @@ pub fn write_keybindings(key_map: &KeyMap, paths: &GameFolderPaths) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::storage::temp_paths;
     use std::fs;
 
     #[test]
@@ -328,14 +329,8 @@ mod tests {
 
     #[test]
     fn saved_bindings_are_loaded_back_from_the_game_folder() {
-        let dir =
-            std::env::temp_dir().join(format!("rustcraft-keybindings-{}", std::process::id()));
-        fs::create_dir_all(&dir).unwrap();
-        let paths = GameFolderPaths {
-            game_folder_path: dir.clone(),
-            // Nothing is saved there: bindings must not be read from it
-            assets_folder_path: dir.join("assets"),
-        };
+        // Nothing is saved in the assets folder: bindings must not be read from it
+        let paths = temp_paths("keybindings");
 
         let mut key_map = get_bindings(&paths);
         key_map.map.insert(GameAction::Jump, vec![KeyCode::KeyJ]);
@@ -343,17 +338,8 @@ mod tests {
         write_keybindings(&key_map, &paths);
 
         let reloaded = get_bindings(&paths);
-        fs::remove_dir_all(&dir).unwrap();
+        fs::remove_dir_all(&paths.game_folder_path).unwrap();
         assert_eq!(reloaded.map[&GameAction::Jump], vec![KeyCode::KeyJ]);
-    }
-
-    fn temp_paths(name: &str) -> GameFolderPaths {
-        let dir = std::env::temp_dir().join(format!("rustcraft-{name}-{}", std::process::id()));
-        fs::create_dir_all(&dir).unwrap();
-        GameFolderPaths {
-            game_folder_path: dir.clone(),
-            assets_folder_path: dir.join("assets"),
-        }
     }
 
     #[test]

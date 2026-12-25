@@ -185,6 +185,7 @@ fn save(paths: &GameFolderPaths) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::storage::temp_paths;
     use crate::ui::menus::settings::controls::key_label;
 
     /// Starts a test with no names learned, and forgets those it learned when it ends, even when
@@ -254,12 +255,7 @@ mod tests {
     #[test]
     fn a_qwerty_name_is_forgotten_and_the_names_are_saved() {
         let _names = no_names();
-        let dir = std::env::temp_dir().join(format!("rustcraft-key-names-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let paths = GameFolderPaths {
-            game_folder_path: dir.clone(),
-            assets_folder_path: dir.join("assets"),
-        };
+        let paths = temp_paths("key-names");
         press_azerty();
         // the layout went back to QWERTY for that key
         assert!(learn(KeyCode::KeyW, &typed("w")));
@@ -267,7 +263,7 @@ mod tests {
         save(&paths);
         with_names(BTreeMap::clear);
         load(&paths);
-        std::fs::remove_dir_all(&dir).unwrap();
+        std::fs::remove_dir_all(&paths.game_folder_path).unwrap();
         assert_eq!(key_label(KeyCode::KeyW), "W");
         assert_eq!(key_label(KeyCode::KeyQ), "A");
         assert_eq!(layout_name(KeyCode::KeyE), None);

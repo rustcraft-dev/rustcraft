@@ -248,6 +248,17 @@ mod page {
     }
 }
 
+/// A game folder of the test `name`, in the temporary folder of the machine.
+#[cfg(test)]
+pub(crate) fn temp_paths(name: &str) -> shared::GameFolderPaths {
+    let dir = std::env::temp_dir().join(format!("rustcraft-{name}-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    shared::GameFolderPaths {
+        game_folder_path: dir.clone(),
+        assets_folder_path: dir.join("assets"),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::page::{self, Entries};

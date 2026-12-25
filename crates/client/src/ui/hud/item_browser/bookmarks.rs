@@ -241,16 +241,8 @@ pub fn bookmark_message(item: ItemId, added: bool) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::storage::temp_paths;
     use std::fs;
-
-    fn temp_paths(name: &str) -> GameFolderPaths {
-        let dir = std::env::temp_dir().join(format!("rustcraft-{name}-{}", std::process::id()));
-        fs::create_dir_all(&dir).unwrap();
-        GameFolderPaths {
-            game_folder_path: dir.clone(),
-            assets_folder_path: dir.join("assets"),
-        }
-    }
 
     fn world(name: &str) -> BookmarkKey {
         BookmarkKey::World(name.to_string())

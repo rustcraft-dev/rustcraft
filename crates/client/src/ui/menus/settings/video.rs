@@ -963,6 +963,7 @@ pub(super) fn show_target_fps_note(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::storage::temp_paths;
 
     /// While the target frame rate draws lower than the settings, a choice of the tab changes
     /// and saves the settings the player chose, never what is drawn.
@@ -971,12 +972,7 @@ mod tests {
         use crate::constants::VIDEO_SETTINGS_PATH;
         use crate::world::clouds::mesh::CloudStyle;
         use crate::world::{load_video_settings, GraphicsSettings, RenderDistance};
-        let dir = std::env::temp_dir().join(format!("rustcraft-video-tab-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let paths = GameFolderPaths {
-            game_folder_path: dir.clone(),
-            assets_folder_path: dir.join("assets"),
-        };
+        let paths = temp_paths("video-tab");
         let chosen = GraphicsSettings {
             shaders: ShaderQuality::Ultra,
             target_fps: TargetFps::Fps60,
@@ -1005,7 +1001,7 @@ mod tests {
             index: 1,
         });
         let (render_distance, clouds, _, graphics) = load_video_settings(&paths);
-        std::fs::remove_dir_all(&dir).ok();
+        std::fs::remove_dir_all(&paths.game_folder_path).ok();
         let expected = GraphicsSettings {
             shadows: false,
             ..chosen
@@ -1018,7 +1014,7 @@ mod tests {
             app.world().resource::<GraphicsSettings>().shaders,
             ShaderQuality::Low
         );
-        assert!(!dir.join(VIDEO_SETTINGS_PATH).exists());
+        assert!(!paths.game_folder_path.join(VIDEO_SETTINGS_PATH).exists());
     }
 
     #[test]

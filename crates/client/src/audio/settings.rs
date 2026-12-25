@@ -36,17 +36,13 @@ pub fn write_audio_settings(settings: &AudioSettings, paths: &GameFolderPaths) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::storage::temp_paths;
     use rc_audio::settings::{Channel, DEFAULT_MUSIC_VOLUME};
     use std::fs;
 
     #[test]
     fn saved_settings_are_loaded_back_from_the_game_folder() {
-        let dir = std::env::temp_dir().join(format!("rustcraft-audio-{}", std::process::id()));
-        fs::create_dir_all(&dir).unwrap();
-        let paths = GameFolderPaths {
-            game_folder_path: dir.clone(),
-            assets_folder_path: dir.join("assets"),
-        };
+        let paths = temp_paths("audio");
         assert_eq!(load_audio_settings(&paths), AudioSettings::default());
 
         let settings = AudioSettings {
@@ -59,21 +55,20 @@ mod tests {
         write_audio_settings(&settings, &paths);
 
         let reloaded = load_audio_settings(&paths);
-        fs::remove_dir_all(&dir).unwrap();
+        fs::remove_dir_all(&paths.game_folder_path).unwrap();
         assert_eq!(reloaded, settings);
     }
 
     #[test]
     fn an_old_audio_file_still_loads() {
-        let dir = std::env::temp_dir().join(format!("rustcraft-old-audio-{}", std::process::id()));
-        fs::create_dir_all(&dir).unwrap();
-        let paths = GameFolderPaths {
-            game_folder_path: dir.clone(),
-            assets_folder_path: dir.join("assets"),
-        };
-        fs::write(dir.join(AUDIO_SETTINGS_PATH), "(master: 0.7)").unwrap();
+        let paths = temp_paths("old-audio");
+        fs::write(
+            paths.game_folder_path.join(AUDIO_SETTINGS_PATH),
+            "(master: 0.7)",
+        )
+        .unwrap();
         let loaded = load_audio_settings(&paths);
-        fs::remove_dir_all(&dir).unwrap();
+        fs::remove_dir_all(&paths.game_folder_path).unwrap();
         assert_eq!(
             loaded,
             AudioSettings {
