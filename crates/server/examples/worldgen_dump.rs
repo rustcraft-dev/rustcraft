@@ -33,6 +33,7 @@ use std::io::Write;
 
 use bevy::prelude::*;
 use server::WorldGenerator;
+use shared::content::content;
 use shared::world::{
     BiomeSet, Biomes, BlockId, Chunk, TerrainNoises, WorldGenSettings, WorldPreset,
 };
@@ -52,10 +53,6 @@ fn is_ground(block: BlockId) -> bool {
             | BlockId::Ice
             | BlockId::OakLeaves
             | BlockId::OakLog
-            | BlockId::SpruceLeaves
-            | BlockId::SpruceLog
-            | BlockId::JungleLeaves
-            | BlockId::JungleLog
             | BlockId::Cactus
             | BlockId::Dandelion
             | BlockId::Poppy
@@ -63,7 +60,10 @@ fn is_ground(block: BlockId) -> bool {
             | BlockId::Fern
             | BlockId::Vine
             | BlockId::Cocoa
-    )
+    ) && !content()
+        .trees
+        .iter()
+        .any(|tree| tree.log == block || tree.leaves == block)
 }
 
 fn block_at(chunk: &Chunk, local: IVec3) -> Option<BlockId> {
