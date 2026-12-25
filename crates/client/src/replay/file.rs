@@ -278,12 +278,12 @@ pub fn list(game_folder: &Path) -> Vec<Listed> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::replay::tape::{Frame, Replica};
     use shared::messages::LangText;
 
-    fn a_replay() -> SavedReplay {
+    pub(crate) fn a_replay() -> SavedReplay {
         let frames = [3, 6, 9]
             .into_iter()
             .map(|tick| Frame {

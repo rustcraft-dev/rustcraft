@@ -21,6 +21,7 @@ use crate::ui::theme;
 use crate::ui::widgets::button::{button, ButtonVariant};
 use crate::ui::widgets::focus::ArrowNav;
 use crate::ui::widgets::hints::HINT_BAR_HEIGHT;
+use crate::ui::widgets::list::spawn_scroll_page;
 use crate::ui::widgets::toast::{show_toast, ToastKind};
 
 /// The title of the screen.
@@ -100,19 +101,9 @@ fn replays_setup(paths: Res<GameFolderPaths>, assets: Res<AssetServer>, mut comm
         text(tr("replays.intro"), theme::font_s(), theme::muted(), &font),
         ChildOf(content),
     ));
-    let list_node = commands
-        .spawn((
-            ArrowNav,
-            Node {
-                flex_direction: FlexDirection::Column,
-                row_gap: px(theme::space_s()),
-                flex_grow: 1.0,
-                overflow: Overflow::scroll_y(),
-                ..default()
-            },
-            ChildOf(content),
-        ))
-        .id();
+    let (frame, list_node) = spawn_scroll_page(&mut commands, theme::space_s());
+    commands.entity(frame).insert(ChildOf(content));
+    commands.entity(list_node).insert(ArrowNav);
     let replays = list(&paths.game_folder_path);
     if replays.is_empty() {
         commands.spawn((

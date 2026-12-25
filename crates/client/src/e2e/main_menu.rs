@@ -15,11 +15,13 @@ use crate::account::DEFAULT_PLAYER_NAME;
 use crate::constants::{INTERFACE_SETTINGS_PATH, PLAYER_NAME_PATH};
 use crate::network::CurrentPlayerProfile;
 use crate::player::skin::built_in_skin_path;
+use crate::replay::file::{tests::a_replay, write_to, EXTENSION, REPLAYS_FOLDER};
 use crate::ui::assets::TITLE_IMAGE_PATH;
 use crate::ui::credits::Credits;
 use crate::ui::menus::home::{current_build_label, version_label, VersionLabel, BENCH_LABEL};
 use crate::ui::menus::multi::SERVERS_TITLE;
 use crate::ui::menus::panorama::{Panorama, PanoramaBackground, PanoramaMaterial};
+use crate::ui::menus::replays::replay_label;
 use crate::ui::menus::settings::about::{AboutVersion, CREDITS_LABEL};
 use crate::ui::menus::settings::interface::DEVELOPER_MODE;
 use crate::ui::menus::settings::SettingsRoot;
@@ -35,6 +37,38 @@ use crate::ui::widgets::dialog::DialogRoot;
 use crate::ui::widgets::friends_button::{FriendsButton, FRIENDS_LABEL};
 use crate::ui::widgets::hints::HintBar;
 use crate::ui::widgets::web_link::{WebLink, DISCORD_INVITE, DISCORD_LINK};
+
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
+fn a_list_of_replays_longer_than_the_window_goes_down_to_the_oldest() {
+    let folder = GameFolder::new();
+    let replays = folder.path().join(REPLAYS_FOLDER);
+    std::fs::create_dir_all(&replays).unwrap();
+    let mut replay = a_replay();
+    for day in 0..60 {
+        replay.saved_at = day * 24 * 3600;
+        write_to(&replay, &replays.join(format!("{day:03}.{EXTENSION}"))).unwrap();
+    }
+    replay.saved_at = 0;
+    let oldest = L::role(Role::Button, &replay_label(&replay));
+    let mut h = main_menu_with(folder);
+    h.click(&L::role_lang(Role::Button, "home.replays"));
+    h.wait_for(&oldest, SCREEN);
+    h.frames(3);
+    let world = h.world_mut();
+    let window = world.query::<&Window>().single(world).unwrap();
+    let size = window.physical_size().as_vec2();
+    let shown = |h: &mut Harness| h.rect_of(&oldest).max.y <= size.y;
+    assert!(!shown(&mut h), "the list is longer than the window");
+    h.hover_at(size / 2.0);
+    h.scroll(-100.0);
+    h.frames(2);
+    assert!(shown(&mut h), "the wheel scrolls to the oldest");
+    h.scroll(100.0);
+    h.press_until(KeyCode::ArrowDown, &replay_label(&replay), 60);
+    h.frames(2);
+    assert!(shown(&mut h), "the arrows scroll to the oldest");
+}
 
 #[test]
 #[cfg_attr(not(target_os = "linux"), ignore = "needs lavapipe")]
