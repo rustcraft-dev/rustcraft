@@ -162,7 +162,7 @@ impl Piece {
         )
     }
 
-    /// Every cell of the piece but the cleared ones: `(x, y, z)` and the cell.
+    /// Every cell of the piece, air included: `(x, y, z)` and the cell.
     pub fn cells(&self) -> impl Iterator<Item = ((i32, i32, i32), Cell)> + '_ {
         self.layers.iter().enumerate().flat_map(|(y, layer)| {
             layer.iter().enumerate().flat_map(move |(z, row)| {

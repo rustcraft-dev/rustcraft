@@ -94,13 +94,8 @@ impl FarShots {
 
     /// Forgets everything of the players not `present` any more (`forget`).
     pub fn forget_absent(&mut self, present: impl Fn(PlayerId) -> bool) {
-        let gone: Vec<PlayerId> = (self.pending.iter().map(|pending| pending.shooter))
-            .chain(self.last_fired.keys().map(|(player, _)| *player))
-            .filter(|player| !present(*player))
-            .collect();
-        for player in gone {
-            self.forget(player);
-        }
+        self.pending.retain(|pending| present(pending.shooter));
+        self.last_fired.retain(|(player, _), _| present(*player));
     }
 
     /// Fires the far shot `trace` of `shooter` and `color` at the real-time tick `now`, in place
@@ -342,14 +337,12 @@ fn open(
 /// Lands the far shots arrived, at each world tick, once the blocks of the tick changed.
 pub fn land_far_shots_system(
     mut world_map: ResMut<ServerWorldMap>,
-    realtime: Option<Res<RealtimeTick>>,
-    (permissions, config, lobby): (
-        Option<Res<Permissions>>,
-        Option<Res<GameServerConfig>>,
-        Option<Res<ServerLobby>>,
-    ),
+    realtime: Res<RealtimeTick>,
+    permissions: Res<Permissions>,
+    config: Res<GameServerConfig>,
+    lobby: Res<ServerLobby>,
 ) {
-    let now = realtime.map_or(0, |tick| tick.0);
+    let now = realtime.0;
     let world_map = world_map.as_mut();
     if world_map.far_shots.pending.is_empty() {
         return;
@@ -357,12 +350,9 @@ pub fn land_far_shots_system(
     let players = &world_map.players;
     // the player of a solo world, and the operators of a server, as for their commands
     let operator = |id: PlayerId| {
-        config.as_ref().is_some_and(|config| config.is_owner(id))
-            || (permissions.as_ref())
-                .zip(lobby.as_ref().and_then(|lobby| lobby.players.get(&id)))
-                .is_some_and(|(permissions, player)| {
-                    permissions.is_operator(&player.name, player.account)
-                })
+        config.is_owner(id)
+            || (lobby.players.get(&id))
+                .is_some_and(|player| permissions.is_operator(&player.name, player.account))
     };
     let spawn = world_map.spawn;
     let protected = |id: PlayerId, cell: IVec3| {

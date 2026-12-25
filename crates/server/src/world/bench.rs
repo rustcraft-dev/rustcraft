@@ -730,7 +730,7 @@ fn bench_player_updates() {
         input_buffer_margin: 0,
         place_wait_ms: 0,
     };
-    let others = vec![super::player_states::motion(&player); PLAYER_MOTIONS_PER_SNAPSHOT];
+    let others = vec![shared::messages::PlayerMotion::of(&player); PLAYER_MOTIONS_PER_SNAPSHOT];
     let size = |message| game_message_to_payload(message).len();
     let own_only = size(ServerToClientMessage::PlayerSnapshot(PlayerSnapshot {
         tick: 0,

@@ -77,22 +77,22 @@ pub fn target(
 
 /// The coil at `coil`, ready, looks for a mob among `targets` and strikes it: the mob hurt and
 /// pushed away, the buffer spent, the arc sent. Struck or not, it looks again a
-/// `TESLA_PERIOD_TICKS` later. Whether it struck.
+/// `TESLA_PERIOD_TICKS` later.
 pub fn zap(
     map: &mut ServerWorldMap,
     server: &mut RenetServer,
     coil: IVec3,
     targets: &[(MobId, Vec3)],
     rng: &mut impl Rng,
-) -> bool {
+) {
     let Some(cell) = map.chunks.power_cell_mut(coil) else {
-        return false;
+        return;
     };
     cell.timer = TESLA_PERIOD_TICKS;
     // one a strike of this tick killed is no target any more
     let alive = |id: MobId| map.mobs.contains_key(&id);
     let Some((id, at)) = target(&map.chunks, coil, targets, alive) else {
-        return false;
+        return;
     };
     if let Some(cell) = map.chunks.power_cell_mut(coil) {
         cell.energy = 0;
@@ -113,5 +113,4 @@ pub fn zap(
         }
         Err(err) => error!("{err}"),
     }
-    true
 }

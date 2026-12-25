@@ -17,7 +17,7 @@ pub mod dungeon;
 mod jungle;
 pub mod ocean;
 mod ores;
-mod structure;
+pub(super) mod structure;
 mod trees;
 pub mod village;
 pub mod wonders;

@@ -368,13 +368,11 @@ pub(super) fn player_file(player: &Player) -> Result<String, ron::Error> {
     } else {
         player
     };
-    // RON Serialization config
     let pretty_config = PrettyConfig::new()
         .with_depth_limit(3)
         .with_separate_tuple_members(true)
         .with_enumerate_arrays(true);
 
-    // Serialize Complete player data
     ron::ser::to_string_pretty(player, pretty_config)
 }
 
@@ -445,6 +443,19 @@ mod tests {
             drop(app.world_mut().remove_resource::<WorldWriter>());
         }
 
+        /// Saves the world `map` in the folder `dir`, at the tick 10.
+        fn save_into(dir: &Path, map: ServerWorldMap) {
+            let mut app = app(map, WorldWriter::spawn(dir.into(), None).unwrap(), 10);
+            app.world_mut().write_message(SaveRequestEvent::World);
+            app.update();
+            flush(&mut app);
+        }
+
+        /// The metadata of the world saved in the folder `dir`.
+        fn meta_in(dir: &Path) -> WorldMeta {
+            ron::de::from_str(&std::fs::read_to_string(dir.join("world.ron")).unwrap()).unwrap()
+        }
+
         #[test]
         fn only_the_dirty_chunks_are_copied_and_a_second_save_does_not_copy_them_again() {
             let jobs = Arc::new(Mutex::new(Vec::new()));
@@ -457,31 +468,10 @@ mod tests {
             let mut map = world_map(3);
             map.dirty_chunks.extend([IVec3::ZERO, IVec3::X]);
 
-            queue_save(
-                &mut map,
-                (WorldSeed(1), Default::default()),
-                1,
-                CLEAR,
-                Vec::new(),
-                &mut writer,
-            );
-            queue_save(
-                &mut map,
-                (WorldSeed(1), Default::default()),
-                2,
-                CLEAR,
-                Vec::new(),
-                &mut writer,
-            );
+            save(&mut map, &mut writer);
+            save(&mut map, &mut writer);
             map.dirty_chunks.insert(IVec3::X);
-            queue_save(
-                &mut map,
-                (WorldSeed(1), Default::default()),
-                3,
-                CLEAR,
-                Vec::new(),
-                &mut writer,
-            );
+            save(&mut map, &mut writer);
             drop(writer);
 
             assert_eq!(*jobs.lock().unwrap(), vec![2, 0, 1]);
@@ -502,15 +492,7 @@ mod tests {
             map.mobs
                 .insert(2, ServerMob::new(MobKind::Ember, Vec3::splat(5.0)));
             map.dirty_chunks.insert(IVec3::ZERO);
-            let mut app = app(
-                map,
-                WorldWriter::spawn(tmp.path().into(), None).unwrap(),
-                10,
-            );
-            app.world_mut().write_message(SaveRequestEvent::World);
-
-            app.update();
-            flush(&mut app);
+            save_into(tmp.path(), map);
 
             let chunks = read_chunks(&tmp.path().join(CHUNKS_DIR)).unwrap();
             assert_eq!(chunks.len(), 1);
@@ -518,9 +500,7 @@ mod tests {
                 chunks[&IVec3::ZERO].get(IVec3::new(1, 2, 3)),
                 Some(&stone())
             );
-            let meta: WorldMeta =
-                ron::de::from_str(&std::fs::read_to_string(tmp.path().join("world.ron")).unwrap())
-                    .unwrap();
+            let meta = meta_in(tmp.path());
             assert_eq!(
                 (meta.name.as_str(), meta.time, meta.format_version),
                 ("w", 10, FORMAT_VERSION)
@@ -549,19 +529,9 @@ mod tests {
             let mut map = world_map(2);
             let line = PowerLine::new(IVec3::new(1, 2, 3), IVec3::new(20, 2, 3));
             map.chunks.power_lines_mut().insert(line);
-            let mut app = app(
-                map,
-                WorldWriter::spawn(tmp.path().into(), None).unwrap(),
-                10,
-            );
-            app.world_mut().write_message(SaveRequestEvent::World);
+            save_into(tmp.path(), map);
 
-            app.update();
-            flush(&mut app);
-
-            let meta: WorldMeta =
-                ron::de::from_str(&std::fs::read_to_string(tmp.path().join("world.ron")).unwrap())
-                    .unwrap();
+            let meta = meta_in(tmp.path());
             assert_eq!(meta.power_lines, vec![line]);
         }
 
@@ -582,19 +552,9 @@ mod tests {
             let (p, q) = (tracks.end_at(from, &globes), tracks.end_at(to, &globes));
             tracks.lay(p, q.opposite(), &globes).unwrap();
             let laid = tracks.to_map();
-            let mut app = app(
-                map,
-                WorldWriter::spawn(tmp.path().into(), None).unwrap(),
-                10,
-            );
-            app.world_mut().write_message(SaveRequestEvent::World);
+            save_into(tmp.path(), map);
 
-            app.update();
-            flush(&mut app);
-
-            let meta: WorldMeta =
-                ron::de::from_str(&std::fs::read_to_string(tmp.path().join("world.ron")).unwrap())
-                    .unwrap();
+            let meta = meta_in(tmp.path());
             let world = crate::world::format::WorldData::from(meta);
             let mut loaded = Tracks::default();
             loaded.replace(world.meta.tracks);
@@ -637,10 +597,7 @@ mod tests {
                 app.update();
                 flush(&mut app);
 
-                let meta: WorldMeta = ron::de::from_str(
-                    &std::fs::read_to_string(tmp.path().join("world.ron")).unwrap(),
-                )
-                .unwrap();
+                let meta = meta_in(tmp.path());
                 match manifest {
                     Some(manifest) => {
                         let saved = meta.manifest.expect("the manifest is saved");
@@ -665,15 +622,7 @@ mod tests {
                 .set_block(chest, BlockData::new(BlockId::Chest, BlockDirection::Front));
             map.chunks.insert_container(chest, Container::default());
             map.dirty_chunks.insert(IVec3::X);
-            let mut app = app(
-                map,
-                WorldWriter::spawn(tmp.path().into(), None).unwrap(),
-                10,
-            );
-            app.world_mut().write_message(SaveRequestEvent::World);
-
-            app.update();
-            flush(&mut app);
+            save_into(tmp.path(), map);
 
             let containers =
                 read_containers::<Container>(&tmp.path().join(CONTAINERS_DIR)).unwrap();
@@ -702,15 +651,7 @@ mod tests {
             };
             map.chunks.insert_furnace(furnace, burning.clone());
             map.dirty_chunks.insert(IVec3::X);
-            let mut app = app(
-                map,
-                WorldWriter::spawn(tmp.path().into(), None).unwrap(),
-                10,
-            );
-            app.world_mut().write_message(SaveRequestEvent::World);
-
-            app.update();
-            flush(&mut app);
+            save_into(tmp.path(), map);
 
             let furnaces = read_containers::<Furnace>(&tmp.path().join(FURNACES_DIR)).unwrap();
             assert_eq!(
@@ -883,14 +824,7 @@ mod tests {
             let mut writer = writer;
             writer.close_for_test();
 
-            queue_save(
-                &mut map,
-                (WorldSeed(1), Default::default()),
-                1,
-                CLEAR,
-                Vec::new(),
-                &mut writer,
-            );
+            save(&mut map, &mut writer);
 
             assert!(map.dirty_chunks.contains(&IVec3::ZERO));
         }

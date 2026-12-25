@@ -241,7 +241,7 @@ distance.
 **Terrain.** `movement::terrain_held_by(player) -> [IVec3; 2]` and
 `is_player_terrain_loaded(player, map)`: its own chunk and the one along its gravity, or, for a
 drifter, the one along the axis it goes fastest along (its own when still). Used by
-`move_player`, the client's `local_player_is_simulated` and the server's `held_by`.
+`move_player`, the client's `local_player_is_simulated` and the server's `make_near_chunks`.
 
 **Zones.** `ZoneGravity::Weightless` (shared), `zone-gravity.weightless` in
 `sdk/modapi/wit/modapi.wit` (API 0.3.0 kept, as the additions of `docs/MODS.md`'s rule;

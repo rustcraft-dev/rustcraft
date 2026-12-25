@@ -157,7 +157,7 @@ pub fn broadcast_player_states_system(
         .players
         .values()
         .filter(|player| !player.game_mode.is_spectator())
-        .map(|player| (player.id, player.position, motion(player)))
+        .map(|player| (player.id, player.position, PlayerMotion::of(player)))
         .collect();
     for player in world_map.players.values() {
         // a bot has no connection to send to
@@ -366,11 +366,6 @@ pub fn state_view(player: &Player) -> PlayerStateView {
         cape: player.inventory.cape(),
         off_hand: player.inventory.off_hand(),
     }
-}
-
-/// How the other clients draw `player` at this tick.
-pub fn motion(player: &Player) -> PlayerMotion {
-    PlayerMotion::of(player)
 }
 
 #[cfg(test)]

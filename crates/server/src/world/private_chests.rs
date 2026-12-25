@@ -45,7 +45,7 @@ pub fn ender_chest_in_reach(chunks: &ChunkMap, position: Vec3) -> bool {
 }
 
 /// Lends `player` its ender chest under `ENDER_CHEST_PACK`, when `input` opens it or it has it
-/// open, and an ender chest is within its reach. Whether it was lent, to `take_back_ender`.
+/// open, and an ender chest is within its reach. Whether it was lent.
 pub fn lend_ender(
     player: &Player,
     input: &PlayerFrameInput,
@@ -68,14 +68,10 @@ pub fn lend_ender(
 
 /// Takes back from `chunks` the ender chest lent to `player`, with what it put in or took.
 pub fn take_back_ender(
-    lent: bool,
     player: PlayerId,
     ender_chests: &mut HashMap<PlayerId, Container>,
     chunks: &mut ChunkMap,
 ) {
-    if !lent {
-        return;
-    }
     if let Some(contents) = chunks.packs.remove(&ENDER_CHEST_PACK) {
         ender_chests.insert(player, contents);
     }
@@ -176,13 +172,13 @@ mod tests {
         // Ann puts a diamond in hers
         assert!(lend_ender(&ann, &open, &ender_chests, &mut chunks));
         chunks.packs.get_mut(&ENDER_CHEST_PACK).unwrap().slots[0] = Some(stack(ItemId::Diamond, 1));
-        take_back_ender(true, ann.id, &mut ender_chests, &mut chunks);
+        take_back_ender(ann.id, &mut ender_chests, &mut chunks);
         assert!(chunks.packs.is_empty(), "taken back");
 
         // Bob, at the same ender chest, finds his own, empty
         assert!(lend_ender(&bob, &open, &ender_chests, &mut chunks));
         assert!(chunks.packs[&ENDER_CHEST_PACK].is_empty(), "not Ann's");
-        take_back_ender(true, bob.id, &mut ender_chests, &mut chunks);
+        take_back_ender(bob.id, &mut ender_chests, &mut chunks);
 
         // Ann finds her diamond at another ender chest, far from the first
         let other = IVec3::new(-20, 0, -20);
@@ -193,7 +189,7 @@ mod tests {
         let far = player(1, Vec3::new(-19.5, 1.0, -17.5));
         assert!(lend_ender(&far, &open, &ender_chests, &mut chunks));
         assert!(!chunks.packs[&ENDER_CHEST_PACK].is_empty(), "her diamond");
-        take_back_ender(true, far.id, &mut ender_chests, &mut chunks);
+        take_back_ender(far.id, &mut ender_chests, &mut chunks);
 
         // nowhere near an ender chest, nothing is lent
         let away = player(1, Vec3::new(10.5, 1.0, 10.5));

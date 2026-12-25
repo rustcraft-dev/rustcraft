@@ -32,6 +32,8 @@ use shared::world::{
     global_block_to_chunk_pos, BlockData, BlockDirection, ChunkMap, PalettedCells,
 };
 
+use super::generation::structure::rotate_direction;
+
 /// The version of the format `to_ron` writes and `parse` reads.
 pub const VERSION: u32 = 1;
 /// The most cells a saved map holds: a box of 128 blocks on each side.
@@ -388,8 +390,7 @@ impl Placement {
     /// `block` of the map, turned with it.
     pub fn turn(&self, block: BlockData) -> BlockData {
         BlockData {
-            direction: BlockDirection::ALL
-                [(block.direction as usize + usize::from(self.turns)) % 4],
+            direction: rotate_direction(block.direction, usize::from(self.turns)),
             ..block
         }
     }
@@ -416,9 +417,6 @@ pub fn lay_chunk(
     chunks: &mut ChunkMap,
     chunk: IVec3,
 ) -> u32 {
-    if !chunks.is_chunk_loaded(chunk) {
-        return 0;
-    }
     let (min, max) = placement.bounds();
     let corner = chunk * shared::CHUNK_SIZE;
     let low = min.max(corner);

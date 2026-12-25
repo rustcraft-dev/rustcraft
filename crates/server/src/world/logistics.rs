@@ -31,8 +31,6 @@ pub struct Logistics {
     funnels: BTreeSet<[i32; 3]>,
     conveyors: BTreeSet<[i32; 3]>,
     tick: u64,
-    /// The moves of items of the last tick.
-    pub transfers: usize,
 }
 
 fn is_logistic(id: BlockId) -> bool {
@@ -105,11 +103,7 @@ pub fn logistics_system(mut logistics: ResMut<Logistics>, mut world_map: ResMut<
     if !logistics.conveyors.is_empty() {
         carry(map, shared::WORLD_TICK_SECS);
     }
-    logistics.transfers = if logistics.funnels.is_empty() {
-        0
-    } else {
-        pass_on(logistics, map)
-    };
+    pass_on(logistics, map);
 }
 
 /// The conveyors carry the items lying on them, drawn to the middle of the belt, and the mobs
@@ -158,8 +152,8 @@ fn carry(map: &mut ServerWorldMap, delta: f32) {
 }
 
 /// The funnels whose turn it is take in the items lying on them, then pass one on and take one
-/// from above (`step_funnel`). Returns the moves made.
-fn pass_on(logistics: &Logistics, map: &mut ServerWorldMap) -> usize {
+/// from above (`step_funnel`).
+fn pass_on(logistics: &Logistics, map: &mut ServerWorldMap) {
     let acting: Vec<IVec3> = logistics
         .funnels
         .iter()
@@ -167,7 +161,7 @@ fn pass_on(logistics: &Logistics, map: &mut ServerWorldMap) -> usize {
         .map(|pos| IVec3::from_array(*pos))
         .collect();
     if acting.is_empty() {
-        return 0;
+        return;
     }
     // The items by the cell they lie in, in the order of their ids
     let mut lying: HashMap<IVec3, Vec<DroppedItemId>> = HashMap::new();
@@ -211,7 +205,6 @@ fn pass_on(logistics: &Logistics, map: &mut ServerWorldMap) -> usize {
         }
         moves += step_funnel(&mut map.chunks, pos);
     }
-    moves
 }
 
 #[cfg(test)]

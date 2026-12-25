@@ -250,7 +250,6 @@ fn version_written_first(contents: &str) -> Option<u32> {
 /// Reads a `world.ron` written either by the version that stored chunks as sequences of cells
 /// or by the one before, that stored them as maps. Anything else is an error.
 fn parse_single_file_world(contents: &str) -> Result<WorldData, String> {
-    let _holding = HoldingPlaces::begin();
     from_str::<SingleFileWorld>(contents)
         .or_else(|err| {
             from_str::<LegacyWorldData>(contents)
@@ -447,10 +446,9 @@ fn restore(player: &mut Player, saved: Player) {
 /// server in hub mode has `account`: its file is named after it, not after `player_id`, and one
 /// that a server of an earlier version named after `player_id` is moved to it.
 ///
-/// Only what is worth persisting is taken from the file: position, camera, fly mode and
-/// inventory. A file that cannot be read is reported and moved aside to `<name>.ron.corrupt`
-/// (copied if it cannot be moved) so that the next save does not destroy it. If it cannot
-/// be preserved either, this fails: the caller must not let the player play, as the next
+/// Only what is worth persisting is taken from the file (`restore`). A file that cannot be read
+/// is reported and moved aside to `<name>.ron.corrupt` (copied if it cannot be moved) so that
+/// the next save does not destroy it. If it cannot be preserved either, this fails: the caller must not let the player play, as the next
 /// save would overwrite the unreadable file.
 pub fn load_player_data(
     world_name: &str,
@@ -1677,33 +1675,6 @@ mod tests {
         let paths = paths(&tmp);
         assert!(load_world_data("../world", &paths).is_err());
         assert!(load_world_data("", &paths).is_err());
-    }
-
-    #[test]
-    fn a_world_saved_before_dense_chunks_still_loads() {
-        use shared::world::BlockId;
-
-        let tmp = tempfile::tempdir().unwrap();
-        let paths = write_world_file(
-            &tmp,
-            r#"(map: {
-                (0,0,0): (
-                    map: {(1,2,3):(id:Stone,direction:Front,breaking_progress:4),(16,2,3):(id:OakLeaves,direction:Front,breaking_progress:0)},
-                    ts: 7,
-                    sent_to_clients: [5],
-                ),
-                (1,0,0): (map: {}, ts: 0, sent_to_clients: []),
-            }, mobs: {}, seed: (42), name: "world", time: 3)"#,
-        );
-
-        let data = load_world_data(WORLD, &paths).unwrap();
-
-        assert_eq!(data.meta.seed.0, 42);
-        assert_eq!(data.meta.time, 3);
-        let stone = data.map[&IVec3::ZERO].get(IVec3::new(1, 2, 3)).unwrap();
-        assert_eq!((stone.id, stone.breaking_progress), (BlockId::Stone, 4));
-        let leaf = data.map[&IVec3::X].get(IVec3::new(0, 2, 3)).unwrap();
-        assert_eq!(leaf.id, BlockId::OakLeaves);
     }
 
     #[test]

@@ -26,16 +26,9 @@ pub fn rules_of(rules: Option<&WorldRules>) -> WorldRules {
 /// mobs die of anything.
 pub fn apply_rules_system(mut world_map: ResMut<ServerWorldMap>, rules: Option<Res<WorldRules>>) {
     let rules = rules_of(rules.as_deref());
-    let off = !rules.item_drops;
-    if world_map.dropped_items.off != off {
-        world_map.dropped_items.off = off;
-    }
-    if world_map.dropped_items.keep_inventory != rules.keep_inventory {
-        world_map.dropped_items.keep_inventory = rules.keep_inventory;
-    }
-    if world_map.duels.pvp != rules.pvp {
-        world_map.duels.pvp = rules.pvp;
-    }
+    world_map.dropped_items.off = !rules.item_drops;
+    world_map.dropped_items.keep_inventory = rules.keep_inventory;
+    world_map.duels.pvp = rules.pvp;
 }
 
 /// The first tick from `now` on whose time of day is that of `tick`: where the day goes on

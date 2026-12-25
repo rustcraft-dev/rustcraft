@@ -260,16 +260,14 @@ fn bench_unload_saved_chunks() {
             return;
         };
         map.dirty_chunks.clear();
-        // what a flight leaves in the logs of the blocks changed and not sent
         let loaded = map.chunks.chunk_positions().count();
         let positions: Vec<IVec3> = map.chunks.chunk_positions().collect();
         let min_x = positions.iter().map(|p| p.x).min().unwrap();
         let max_x = positions.iter().map(|p| p.x).max().unwrap();
         // the player keeps the band of the last 8 columns of chunks along x
         let id = PlayerId::default();
-        let at = Vec3::new(((max_x + 32 - 8) * 16) as f32, 80.0, 0.0);
         let z = positions.iter().map(|p| p.z).sum::<i32>() / positions.len() as i32;
-        let at = Vec3::new(at.x, 80.0, (z * 16) as f32);
+        let at = Vec3::new(((max_x + 32 - 8) * 16) as f32, 80.0, (z * 16) as f32);
         map.players.insert(
             id,
             Player::new(id, "bench".into(), at, Transform::default()),

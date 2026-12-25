@@ -128,8 +128,8 @@ pub fn power_system(
     mut world_map: ResMut<ServerWorldMap>,
     time: Res<ServerTime>,
     weather: Res<ServerWeather>,
-    mut signal: Option<ResMut<Signal>>,
-    rules: Option<Res<WorldRules>>,
+    mut signal: ResMut<Signal>,
+    rules: Res<WorldRules>,
     mut server: ResMut<RenetServer>,
 ) {
     shared::perf_scope!("server.power");
@@ -138,7 +138,9 @@ pub fn power_system(
     let power = &mut *power;
     let sim = &mut power.sim;
     // A world just loaded: its chunks loaded so far are looked at, those to come as they come
-    if !chunks.keeps_power_loaded_chunks() {
+    let loaded = if chunks.keeps_power_loaded_chunks() {
+        chunks.take_power_loaded_chunks()
+    } else {
         *sim = PowerSim::default();
         power.pulls.clear();
         power.vehicles.clear();
@@ -146,12 +148,8 @@ pub fn power_system(
         chunks.keep_power_loaded_chunks();
         let mut loaded: Vec<IVec3> = chunks.chunk_positions().collect();
         loaded.sort_by_key(|c| (c.x, c.y, c.z));
-        lines::drop_loose_power_lines(chunks, &loaded);
-        for chunk_pos in loaded {
-            sim.load_chunk(chunks, chunk_pos);
-        }
-    }
-    let loaded = chunks.take_power_loaded_chunks();
+        loaded
+    };
     lines::drop_loose_power_lines(chunks, &loaded);
     for chunk_pos in loaded {
         sim.load_chunk(chunks, chunk_pos);
@@ -169,13 +167,12 @@ pub fn power_system(
     }
     sim.rebuild(chunks);
     // a drill digs no more than a blast breaks: nothing while blasts break nothing
-    let shields = if rules.as_ref().is_none_or(|rules| rules.blast_breaking) {
+    let shields = if rules.blast_breaking {
         map.tnt.shields.clone()
     } else {
         vec![(IVec3::MIN, IVec3::MAX)]
     };
-    let drilling = rules.is_none_or(|rules| rules.drilling);
-    let mut context = context(map, &time, &weather, shields, drilling);
+    let mut context = context(map, &time, &weather, shields, rules.drilling);
     // the ship plugs resting against a shore socket: each socket asks for the room of its plug's
     // buffer, and what it is delivered goes there, for the vehicles' step right after
     power.links = plug::links(&map.chunks, &power.vehicles, &power.links);
@@ -183,18 +180,14 @@ pub fn power_system(
     let effects = power.sim.step(&mut map.chunks, &context);
     plug::deliver(&mut map.chunks, &power.links, &effects.socketed);
     let chunks = &mut map.chunks;
-    if let Some(signal) = signal.as_mut() {
-        for &pos in &effects.gauges {
-            signal.sim.notify_container(chunks, pos);
-        }
+    for &pos in &effects.gauges {
+        signal.sim.notify_container(chunks, pos);
     }
     for dug in &effects.dug {
         drill::deliver(map, dug);
         // the drill filled its containers after the signal read those of the tick
-        if let Some(signal) = signal.as_mut() {
-            for step in shared::world::power::drill::OUTPUTS {
-                signal.sim.notify_container(&map.chunks, dug.drill + step);
-            }
+        for step in shared::world::power::drill::OUTPUTS {
+            signal.sim.notify_container(&map.chunks, dug.drill + step);
         }
     }
     let mut pulls = std::mem::take(&mut power.pulls);
@@ -212,10 +205,8 @@ pub fn power_system(
     }
     // The signal ran before it, and the blocks changed are broadcast and forgotten at the end of
     // the tick: what it changed (a cell dug, pipe laid or taken away, a device lit) is told to it
-    if let Some(signal) = signal.as_mut() {
-        for pos in map.chunks.power_changed_blocks() {
-            signal.sim.notify(&map.chunks, pos);
-        }
+    for pos in map.chunks.power_changed_blocks() {
+        signal.sim.notify(&map.chunks, pos);
     }
     answer_probes(power, map, &mut server);
     answer_ship_probes(power, map, &mut server);

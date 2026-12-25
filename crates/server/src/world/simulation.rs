@@ -12,7 +12,7 @@ use shared::{
         fire::{body_in_fire, body_in_lava, is_doused, stands_on_magma},
         game_mode::{impact_damage, landing_damage, DamageSource, REGENERATION_TICKS},
         melee::StruckKind,
-        movement::fall_limit,
+        movement::{fall_limit, terrain_held_by},
         progress::Achievement,
         simulation::start_player_actions,
         Player,
@@ -255,13 +255,6 @@ pub(super) fn generate_missing_chunks<'a>(
     }
 }
 
-/// The chunks a player's simulation waits for (`movement::terrain_held_by`): its own and the
-/// one its gravity pulls it toward, or the one a drifter goes toward, by its weight in its last
-/// input.
-fn held_by(player: &Player) -> [IVec3; 2] {
-    shared::players::movement::terrain_held_by(player)
-}
-
 /// Loads the chunks next to each of `players` (a radius of 1) that are missing, which a player
 /// who joined or came into another chunk is to have at once, but those `loader` is making
 /// already, in the background: those come with the next ticks.
@@ -271,7 +264,7 @@ fn held_by(player: &Player) -> [IVec3; 2] {
 /// lower priority in an integrated server, and a chunk spawned on it waited behind them (and
 /// the tick ran some of them as it waited): a tick of a flight crossing a chunk border took 15
 /// to 46 ms, mostly to make again chunks that were in flight. Then only a player's own chunk and
-/// the one it falls toward (`held_by`), which its simulation waits for, are made at once, on
+/// the one it falls toward (`terrain_held_by`), which its simulation waits for, are made at once, on
 /// the calling thread, even if in flight (the loader's copy is dropped when it comes,
 /// `ChunkLoader::insert_wanted`); the loader is given the others, past its limit.
 ///
@@ -285,7 +278,10 @@ fn make_near_chunks<'a>(
     saved: Saved<'_>,
 ) {
     let players: Vec<(&PlayerId, &Player)> = players.into_iter().collect();
-    let held: Vec<IVec3> = players.iter().flat_map(|(_, p)| held_by(p)).collect();
+    let held: Vec<IVec3> = players
+        .iter()
+        .flat_map(|(_, p)| terrain_held_by(p))
+        .collect();
     let mut missing: Vec<IVec3> =
         active_chunks(players.iter().copied(), |_| 1, &Default::default())
             .chain(held.iter().copied())
@@ -1061,12 +1057,7 @@ pub fn handle_player_inputs_system(
         // The chest on the back of a donkey the player uses is lent to the map meanwhile
         let pack = crate::mob::pack::lend(player, input, mob_world.mobs, mob_world.chunks);
         // and so is its own ender chest; a chest kept for another team does not open
-        let ender = super::private_chests::lend_ender(
-            player,
-            input,
-            &world_map.ender_chests,
-            mob_world.chunks,
-        );
+        super::private_chests::lend_ender(player, input, &world_map.ender_chests, mob_world.chunks);
         let guarded = super::private_chests::guard_chests(
             player,
             input,
@@ -1187,12 +1178,7 @@ pub fn handle_player_inputs_system(
             &mut world_map.changed_mobs,
             chunks,
         );
-        super::private_chests::take_back_ender(
-            ender,
-            player.id,
-            &mut world_map.ender_chests,
-            chunks,
-        );
+        super::private_chests::take_back_ender(player.id, &mut world_map.ender_chests, chunks);
         let home = &mut world_map.home;
         home.read
             .extend(outcome.signs.iter().map(|&pos| (ev.client_id, pos)));
@@ -1736,9 +1722,6 @@ pub fn metabolism_system(
     }
 }
 
-/// Sends every player's state to every client, once the tick has simulated the inputs and
-/// given the players the items they picked up. A player is sent its own inventory and open
-/// chest or furnace; the others only see it move.
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2045,16 +2028,7 @@ mod tests {
         world_map.players.insert(2, at(2, high, survival));
         world_map.players.insert(3, at(3, high, creative));
         let mut suited = at(4, high, survival);
-        for item_id in [
-            ItemId::SpaceHelmet,
-            ItemId::SpaceSuit,
-            ItemId::SpaceTrousers,
-            ItemId::SpaceBoots,
-        ] {
-            let slot = item_id.worn_piece().unwrap().slot();
-            let stack = shared::world::stack(item_id, 1);
-            suited.inventory.inner.insert(slot, stack);
-        }
+        wear_space_suit(&mut suited);
         world_map.players.insert(4, suited);
         let mut app = App::new();
         app.insert_resource(world_map)
@@ -2064,6 +2038,20 @@ mod tests {
             app.update();
         }
         app.world_mut().remove_resource::<ServerWorldMap>().unwrap()
+    }
+
+    /// Puts the four pieces of the space suit on `player`.
+    fn wear_space_suit(player: &mut Player) {
+        for item_id in [
+            ItemId::SpaceHelmet,
+            ItemId::SpaceSuit,
+            ItemId::SpaceTrousers,
+            ItemId::SpaceBoots,
+        ] {
+            let slot = item_id.worn_piece().unwrap().slot();
+            let stack = shared::world::stack(item_id, 1);
+            player.inventory.inner.insert(slot, stack);
+        }
     }
 
     #[test]
@@ -2111,20 +2099,7 @@ mod tests {
                 game_mode: shared::players::game_mode::GameMode::Survival,
                 ..Default::default()
             };
-            for item_id in [
-                ItemId::SpaceHelmet,
-                ItemId::SpaceSuit,
-                ItemId::SpaceTrousers,
-                ItemId::SpaceBoots,
-            ] {
-                let slot = item_id.worn_piece().unwrap().slot();
-                let stack = shared::world::ItemStack {
-                    item_id,
-                    item_type: item_id.get_default_type(),
-                    nb: 1,
-                };
-                pilot.inventory.inner.insert(slot, stack);
-            }
+            wear_space_suit(&mut pilot);
             pilot.bottle = MAX_BOTTLE / 2;
             assert!(shared::players::sitting::sit(
                 &mut pilot,
@@ -2194,25 +2169,29 @@ mod tests {
         assert!(player.air > short);
     }
 
+    /// A stone floor with one `block` on it, and the player 1 standing in it.
+    fn a_player_in(block: BlockId) -> ServerWorldMap {
+        let mut world_map = ServerWorldMap {
+            chunks: ChunkMap::with_loaded_region(IVec3::ZERO, IVec3::splat(15)),
+            ..Default::default()
+        };
+        world_map
+            .chunks
+            .fill_box(IVec3::ZERO, IVec3::new(15, 0, 15), BlockId::Stone);
+        world_map.chunks.fill_box(IVec3::ONE, IVec3::ONE, block);
+        let player = Player {
+            id: 1,
+            position: Vec3::new(1.5, 1.0 + PLAYER_HEIGHT / 2.0, 1.5),
+            ..Default::default()
+        };
+        world_map.players.insert(1, player);
+        world_map
+    }
+
     #[test]
     fn a_player_standing_in_a_fire_burns_unless_it_rains_on_it() {
         for (kind, burns) in [(WeatherKind::Clear, true), (WeatherKind::Rain, false)] {
-            let mut world_map = ServerWorldMap {
-                chunks: ChunkMap::with_loaded_region(IVec3::ZERO, IVec3::splat(15)),
-                ..Default::default()
-            };
-            world_map
-                .chunks
-                .fill_box(IVec3::ZERO, IVec3::new(15, 0, 15), BlockId::Stone);
-            world_map
-                .chunks
-                .fill_box(IVec3::new(1, 1, 1), IVec3::new(1, 1, 1), BlockId::Fire);
-            let player = Player {
-                id: 1,
-                position: Vec3::new(1.5, 1.0 + PLAYER_HEIGHT / 2.0, 1.5),
-                ..Default::default()
-            };
-            world_map.players.insert(1, player);
+            let world_map = a_player_in(BlockId::Fire);
             let mut weather = ServerWeather::new(&mut shared::dice::rng());
             weather.kind = kind;
             let mut app = App::new();
@@ -2232,22 +2211,7 @@ mod tests {
 
     #[test]
     fn a_player_in_lava_burns_even_in_the_rain_and_takes_four_every_ten_ticks() {
-        let mut world_map = ServerWorldMap {
-            chunks: ChunkMap::with_loaded_region(IVec3::ZERO, IVec3::splat(15)),
-            ..Default::default()
-        };
-        world_map
-            .chunks
-            .fill_box(IVec3::ZERO, IVec3::new(15, 0, 15), BlockId::Stone);
-        world_map
-            .chunks
-            .fill_box(IVec3::new(1, 1, 1), IVec3::new(1, 1, 1), BlockId::Lava);
-        let player = Player {
-            id: 1,
-            position: Vec3::new(1.5, 1.0 + PLAYER_HEIGHT / 2.0, 1.5),
-            ..Default::default()
-        };
-        world_map.players.insert(1, player);
+        let world_map = a_player_in(BlockId::Lava);
         let mut weather = ServerWeather::new(&mut shared::dice::rng());
         weather.kind = WeatherKind::Rain;
         let mut app = App::new();
@@ -2265,19 +2229,7 @@ mod tests {
 
     #[test]
     fn a_player_put_in_lava_by_its_join_is_left_alone_until_the_mods_are_told_of_it() {
-        let mut world_map = ServerWorldMap {
-            chunks: ChunkMap::with_loaded_region(IVec3::ZERO, IVec3::splat(15)),
-            ..Default::default()
-        };
-        world_map
-            .chunks
-            .fill_box(IVec3::new(1, 1, 1), IVec3::new(1, 2, 1), BlockId::Lava);
-        let player = Player {
-            id: 1,
-            position: Vec3::new(1.5, 1.0 + PLAYER_HEIGHT / 2.0, 1.5),
-            ..Default::default()
-        };
-        world_map.players.insert(1, player);
+        let mut world_map = a_player_in(BlockId::Lava);
         world_map.mod_events.players = true;
         world_map.mod_events.push(ModEvent::Joined(1));
         let mut app = App::new();
@@ -2425,11 +2377,7 @@ mod tests {
 
     #[test]
     fn generated_chunks_are_dirty_and_existing_ones_and_the_uniform_ones_are_not() {
-        let mut players = bevy::platform::collections::HashMap::new();
-        players.insert(
-            1,
-            Player::new(1, "p".into(), Vec3::new(8., 8., 8.), Transform::default()),
-        );
+        let mut players = player_at_the_origin();
         // and one high in the air
         let air = IVec3::new(0, 20, 0);
         players.insert(
@@ -2497,10 +2445,10 @@ mod tests {
         );
     }
 
-    #[test]
-    fn the_animals_of_far_chunks_are_born_once_a_player_comes_near_and_once_only() {
+    /// A generator, a column of chunks where herds live, the world generated around it for a
+    /// player 43 chunks away from the origin, and its chunks whose animals are not born.
+    fn land_of_herds() -> (WorldGenerator, IVec2, ServerWorldMap, Vec<IVec3>) {
         let generator = WorldGenerator::flat(42);
-        // A player 43 chunks away, its render distance generating the land of herds
         let land = IVec2::new(-16, 40);
         let mut generating = ServerWorldMap::default();
         one_player_at(&mut generating, land);
@@ -2516,6 +2464,12 @@ mod tests {
         );
         let unborn = world_map.unborn.to_saved();
         assert!(!unborn.is_empty(), "herds on the land of seed 42");
+        (generator, land, world_map, unborn)
+    }
+
+    #[test]
+    fn the_animals_of_far_chunks_are_born_once_a_player_comes_near_and_once_only() {
+        let (generator, land, mut world_map, unborn) = land_of_herds();
         let animals: usize = unborn
             .iter()
             .map(|&chunk| generator.chunk_animals(chunk).len())
@@ -2556,22 +2510,7 @@ mod tests {
 
     #[test]
     fn the_animals_kept_from_the_generation_of_a_chunk_are_those_its_generator_makes_again() {
-        let generator = WorldGenerator::flat(42);
-        let land = IVec2::new(-16, 40);
-        let mut generating = ServerWorldMap::default();
-        one_player_at(&mut generating, land);
-        let mut world_map = ServerWorldMap::default();
-        generate_missing_chunks(
-            &generating.players,
-            |_| 2,
-            &mut world_map.chunks,
-            &mut world_map.dirty_chunks,
-            &mut world_map.unborn,
-            None,
-            &generator,
-        );
-        let unborn = world_map.unborn.to_saved();
-        assert!(!unborn.is_empty(), "herds on the land of seed 42");
+        let (generator, land, mut world_map, unborn) = land_of_herds();
         // what the tick made them from before it kept them
         let made: Vec<String> = unborn
             .iter()
@@ -2592,22 +2531,7 @@ mod tests {
     #[test]
     fn the_unborn_chunks_read_from_their_files_are_born_with_the_animals_their_generator_makes() {
         use crate::world::chunk_files::write_chunk;
-        let generator = WorldGenerator::flat(42);
-        let land = IVec2::new(-16, 40);
-        let mut generating = ServerWorldMap::default();
-        one_player_at(&mut generating, land);
-        let mut generated = ServerWorldMap::default();
-        generate_missing_chunks(
-            &generating.players,
-            |_| 2,
-            &mut generated.chunks,
-            &mut generated.dirty_chunks,
-            &mut generated.unborn,
-            None,
-            &generator,
-        );
-        let unborn = generated.unborn.to_saved();
-        assert!(!unborn.is_empty(), "herds on the land of seed 42");
+        let (generator, land, generated, unborn) = land_of_herds();
         // saved, then read back by the loader of a world started again
         let dir = tempfile::tempdir().unwrap();
         let chunks_dir = dir.path().join(CHUNKS_DIR);
@@ -3001,11 +2925,7 @@ mod tests {
         )
         .unwrap();
 
-        let mut players = bevy::platform::collections::HashMap::new();
-        players.insert(
-            1,
-            Player::new(1, "p".into(), Vec3::new(8., 8., 8.), Transform::default()),
-        );
+        let players = player_at_the_origin();
         let mut chunks = ChunkMap::default();
         let mut dirty = bevy::platform::collections::HashSet::new();
         generate_missing_chunks(

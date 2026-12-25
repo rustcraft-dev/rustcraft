@@ -70,7 +70,7 @@ pub fn is_terrain_loaded_toward(position: Vec3, gravity: Gravity, world_map: &Ch
 /// The chunks the simulation of `player` waits for (`is_player_terrain_loaded`): its own, and
 /// the one it falls toward along its gravity; or, for a drifter (`Player::drifts`), which falls
 /// toward nothing, the one along the axis it goes fastest along (its own again while still).
-/// The server makes them at once (`held_by`).
+/// The server makes them at once (`make_near_chunks`).
 pub fn terrain_held_by(player: &Player) -> [IVec3; 2] {
     let chunk = world_position_to_chunk_position(player.position);
     let toward = if player.drifts() {

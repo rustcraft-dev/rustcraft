@@ -39,14 +39,13 @@ pub fn all_movers(chunks: &ChunkMap) -> Option<ServerToClientMessage> {
 pub fn broadcast_movers_system(
     mut server: ResMut<RenetServer>,
     mut world_map: ResMut<ServerWorldMap>,
-    realtime: Option<Res<RealtimeTick>>,
+    realtime: Res<RealtimeTick>,
 ) {
-    if let Some(now) = realtime.map(|tick| tick.0) {
-        world_map.chunks.movers_mut().prune(now);
-        world_map
-            .squeezes
-            .retain(|squeeze| squeeze.tick + SQUEEZE_KEPT_TICKS > now);
-    }
+    let now = realtime.0;
+    world_map.chunks.movers_mut().prune(now);
+    world_map
+        .squeezes
+        .retain(|squeeze| squeeze.tick + SQUEEZE_KEPT_TICKS > now);
     let Some(message) = world_map
         .chunks
         .movers_mut()

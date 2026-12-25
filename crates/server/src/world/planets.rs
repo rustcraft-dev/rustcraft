@@ -34,7 +34,7 @@ pub fn planet_clock_system(
     time: Res<ServerTime>,
     tick: Res<RealtimeTick>,
     lobby: Res<ServerLobby>,
-    server: Option<ResMut<RenetServer>>,
+    mut server: ResMut<RenetServer>,
     mut told: Local<HashSet<PlayerId>>,
 ) {
     if world_map.chunks.solar().is_none() {
@@ -46,7 +46,6 @@ pub fn planet_clock_system(
         told.clear();
     }
     told.retain(|id| lobby.players.contains_key(id));
-    let Some(mut server) = server else { return };
     for &id in lobby.players.keys() {
         if told.insert(id) {
             server.send_game_message(id, ServerToClientMessage::PlanetClock(clock));
