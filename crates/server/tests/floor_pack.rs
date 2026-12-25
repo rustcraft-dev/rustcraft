@@ -5,6 +5,7 @@
 //! hub of the tests. The players stand where a client would have put them; a fall is a drop of
 //! their feet. Its mods are built by `just build-mods floor`.
 
+use std::collections::HashSet;
 use std::path::Path;
 
 use bevy::math::{IVec3, Vec3};
@@ -189,8 +190,8 @@ fn a_game_of_collapse_from_the_waiting_to_the_lobby() {
             assert_eq!(block_at(&world_map, under), Some(snow), "{id} on snow");
             starts.push(under);
         }
-        starts.dedup();
-        assert_eq!(starts.len(), 3, "each its own place: {starts:?}");
+        let places: HashSet<_> = starts.iter().collect();
+        assert_eq!(places.len(), 3, "each its own place: {starts:?}");
         clock.tick(3 * 20, &mut mods, &mut world_map);
         for id in 1..=3 {
             assert_eq!(world_map.players[&id].game_mode, GameMode::Survival, "{id}");
@@ -269,29 +270,8 @@ fn a_game_of_collapse_from_the_waiting_to_the_lobby() {
         "sent everyone to the lobby",
         |transfers| transfers.pending().len() == 3,
     );
-    let mut sent: Vec<u64> = transfers
-        .pending()
-        .iter()
-        .map(|transfer| {
-            assert_eq!(transfer.address, "203.0.113.7:25000");
-            transfer.client
-        })
-        .collect();
-    sent.sort();
-    assert_eq!(sent, [1, 2, 3]);
-    let phases: Vec<String> = bodies(&hub, "PUT /v1/network/phase")
-        .iter()
-        .map(|body| {
-            let body: serde_json::Value = serde_json::from_str(body).unwrap();
-            body["phase"].as_str().unwrap().to_string()
-        })
-        .collect();
-    for phase in ["waiting", "playing", "ending"] {
-        assert!(
-            phases.iter().any(|told| told == phase),
-            "{phase}: {phases:?}"
-        );
-    }
+    assert_eq!(sent_to_the_lobby(&transfers), [1, 2, 3]);
+    assert_phases(&hub);
 }
 
 #[test]

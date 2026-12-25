@@ -63,25 +63,7 @@ impl Game {
             }
             self.mods.tick(self.now, &mut self.world_map);
             self.mods.end_tick();
-            self.skip_the_replay();
-        }
-    }
-
-    /// Every player saw enough of the replay of a round as soon as it is sent (`/replayed`): the
-    /// round goes on at the next tick.
-    fn skip_the_replay(&mut self) {
-        let sent = self.mods.take_replays();
-        let starts = |(_, view): &(_, Option<shared::messages::ReplayView>)| {
-            view.as_ref().is_some_and(|view| view.votes == 0)
-        };
-        if !sent.iter().any(starts) {
-            return;
-        }
-        self.replays += 1;
-        let players: Vec<u64> = self.world_map.players.keys().copied().collect();
-        for player in players {
-            self.mods
-                .run_command("replayed", player, &mut self.world_map);
+            self.replays += usize::from(skip_the_replay(&mut self.mods, &mut self.world_map));
         }
     }
 
@@ -272,19 +254,7 @@ fn a_duel_on_the_wall_from_the_waiting_end_in_the_lobby() {
         "the results show"
     );
     game.end_in_the_lobby(2);
-    let phases: Vec<String> = bodies(&hub, "PUT /v1/network/phase")
-        .iter()
-        .map(|body| {
-            let body: serde_json::Value = serde_json::from_str(body).unwrap();
-            body["phase"].as_str().unwrap().to_string()
-        })
-        .collect();
-    for phase in ["waiting", "playing", "ending"] {
-        assert!(
-            phases.iter().any(|told| told == phase),
-            "{phase}: {phases:?}"
-        );
-    }
+    assert_phases(&hub);
 }
 
 /// Alone, `/start` starts the game after the intro: an endless round, scored by the walls passed, that

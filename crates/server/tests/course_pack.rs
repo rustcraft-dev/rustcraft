@@ -305,31 +305,10 @@ fn a_round_of_the_maze_from_the_start_to_the_finish() {
         "sent everyone to the lobby",
         |transfers| transfers.pending().len() == 2,
     );
-    let mut sent: Vec<u64> = transfers
-        .pending()
-        .iter()
-        .map(|transfer| {
-            assert_eq!(transfer.address, "203.0.113.7:25000");
-            transfer.client
-        })
-        .collect();
-    sent.sort();
-    assert_eq!(sent, [1, 2]);
+    assert_eq!(sent_to_the_lobby(&transfers), [1, 2]);
     assert!(!world_map.ghosts.is_recording(2), "Bob's run let go");
     assert_eq!(hub.requests("POST /v1/network/results").len(), 1, "once");
-    let phases: Vec<String> = bodies(&hub, "PUT /v1/network/phase")
-        .iter()
-        .map(|body| {
-            let body: serde_json::Value = serde_json::from_str(body).unwrap();
-            body["phase"].as_str().unwrap().to_string()
-        })
-        .collect();
-    for phase in ["waiting", "playing", "ending"] {
-        assert!(
-            phases.iter().any(|told| told == phase),
-            "{phase}: {phases:?}"
-        );
-    }
+    assert_phases(&hub);
 }
 
 #[test]

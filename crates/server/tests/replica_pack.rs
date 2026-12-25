@@ -85,17 +85,7 @@ fn ended(mods: &mut Mods, world_map: &mut ServerWorldMap) -> bool {
 fn one_tick(now: u64, mods: &mut Mods, world_map: &mut ServerWorldMap) -> usize {
     mods.tick(now, world_map);
     mods.end_tick();
-    let sent = mods.take_replays();
-    let starts = sent
-        .iter()
-        .any(|(_, view)| view.as_ref().is_some_and(|view| view.votes == 0));
-    if starts {
-        let players: Vec<u64> = world_map.players.keys().copied().collect();
-        for player in players {
-            mods.run_command("replayed", player, world_map);
-        }
-    }
-    usize::from(starts)
+    usize::from(skip_the_replay(mods, world_map))
 }
 
 /// A server of Replica reporting to `hub`, the content in `content`, with the chunks of the box
@@ -316,19 +306,7 @@ fn a_game_of_replica_from_the_waiting_to_the_lobby() {
         "sent everyone to the lobby",
         |transfers| transfers.pending().len() == 2,
     );
-    let phases: Vec<String> = bodies(&hub, "PUT /v1/network/phase")
-        .iter()
-        .map(|body| {
-            let body: serde_json::Value = serde_json::from_str(body).unwrap();
-            body["phase"].as_str().unwrap().to_string()
-        })
-        .collect();
-    for phase in ["waiting", "playing", "ending"] {
-        assert!(
-            phases.iter().any(|told| told == phase),
-            "{phase}: {phases:?}"
-        );
-    }
+    assert_phases(&hub);
 }
 
 /// Alone, `/start` starts the game 3 s later, after the intro: five rounds of practice, which win

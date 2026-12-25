@@ -82,16 +82,12 @@ impl Game {
         self.world_map.players[&player].position - Vec3::Y * PLAYER_HEIGHT / 2.0
     }
 
-    /// The boss: the only Stumpling of the world, and its damage.
-    fn boss(&mut self) -> Option<(&mut ServerMob, Vec3)> {
+    /// The boss: the only Stumpling of the world.
+    fn boss(&mut self) -> Option<&mut ServerMob> {
         self.world_map
             .mobs
             .values_mut()
             .find(|mob| mob.kind == MobKind::Stumpling)
-            .map(|mob| {
-                let at = mob.position;
-                (mob, at)
-            })
     }
 
     /// The results the hub got, once: (placement, won) of each player.
@@ -145,19 +141,19 @@ fn the_room_stands_its_boss_falls_and_playing_again_puts_it_back() {
         assert_eq!(swords, 1, "{id} has its sword");
     }
     let lair = AT.as_vec3() + room.marks["boss"].as_vec3() + Vec3::new(0.5, 0.0, 0.5);
-    let (_, at) = game.boss().expect("the boss came");
+    let at = game.boss().expect("the boss came").position;
     assert!(at.distance(lair) < 1.0, "the boss stands at its mark: {at}");
 
     // a fight: a block of the room broken, the boss hurt, then slain
     let pillar = AT + IVec3::new(0, 1, 0);
     let pillar_block = game.block(pillar).expect("a corner of the wall");
     game.world_map.chunks.remove_block(pillar);
-    let (boss, _) = game.boss().unwrap();
+    let boss = game.boss().unwrap();
     boss.damage = boss.max_health() / 2;
     game.tick(1);
     assert!(game.boss().is_some(), "half hurt, it stands");
     assert!(game.mods.take_notices().is_empty(), "the pack still runs");
-    let (boss, _) = game.boss().unwrap();
+    let boss = game.boss().unwrap();
     boss.damage = boss.max_health();
     let results = game.results(&hub);
     assert_eq!(results, vec![(1, true), (1, true)], "both beat it");

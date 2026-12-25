@@ -5,7 +5,6 @@
 //! the pack's. Its mods are built by `just build-mods bombercraft`.
 
 use std::path::Path;
-use std::thread;
 
 use bevy::math::{IVec3, Vec3};
 use server::mods::{testing, Mods};
@@ -149,7 +148,6 @@ impl Game {
         body.position = at + Vec3::Y * PLAYER_HEIGHT / 2.0;
     }
 
-    /// `player` right-clicks with its bombs, as its client would have told the server.
     /// `player` right-clicks with its bombs aiming at nothing within reach, as its client would
     /// have told the server: the bomb goes at its feet.
     fn drop_bomb(&mut self, player: u64) {
@@ -522,26 +520,14 @@ fn on_the_bench_a_right_click_drops_a_bomb_that_blows_and_loses_the_arcade() {
         game_folder_path: tmp.path().to_path_buf(),
         assets_folder_path: data,
     };
-    let socket = server::acquire_local_ephemeral_udp_socket(std::net::IpAddr::V4(
-        std::net::Ipv4Addr::LOCALHOST,
-    ))
-    .unwrap();
-    let addr = socket.local_addr().unwrap();
-    server::testing::generation_at_full_priority();
     let config = shared::GameServerConfig {
-        world_name: "solo".to_string(),
-        is_solo: true,
-        solo_host: None,
-        saves: None,
-        max_render_distance: 2,
-        max_players: shared::MAX_PLAYERS,
-        new_world: Default::default(),
-        auth: Default::default(),
         content: shared::ContentSource::WatchedFiles,
         mods: shared::ModSource::Packs,
+        ..pack_harness::solo_config("solo")
     };
-    let server =
-        thread::spawn(move || server::bench::run(socket, config, paths, "bombercraft").unwrap());
+    let (addr, server) = pack_harness::serve_with(&paths, config, |socket, config, paths| {
+        server::bench::run(socket, config, paths, "bombercraft").unwrap()
+    });
     let mut client = pack_harness::TestClient::join(addr, "ann");
     client.chat("/start");
     // the arcade's bar, once the intro is over

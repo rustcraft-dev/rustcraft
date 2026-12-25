@@ -580,16 +580,7 @@ fn a_round_of_the_skyway_with_its_kit_from_the_start_to_the_finish() {
     game.wait_hub(&mut transfers, "sent everyone to the lobby", |transfers| {
         transfers.pending().len() == 2
     });
-    let mut sent: Vec<u64> = transfers
-        .pending()
-        .iter()
-        .map(|transfer| {
-            assert_eq!(transfer.address, "203.0.113.7:25000");
-            transfer.client
-        })
-        .collect();
-    sent.sort();
-    assert_eq!(sent, [1, 2]);
+    assert_eq!(sent_to_the_lobby(&transfers), [1, 2]);
     assert_eq!(hub.requests("POST /v1/network/results").len(), 1, "once");
 }
 

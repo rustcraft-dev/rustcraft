@@ -176,9 +176,11 @@ fn fill_and_start(app: &mut App, bots_choice: &str, expected: usize) {
     assert_eq!(command(app, "start"), Some(String::new()));
 }
 
-/// Each game of the network with bots, as a lone player joins it: the chunks around its waiting
-/// spawn, and that spawn.
-const WAITING_ROOMS: [(&str, (IVec3, IVec3), Vec3); 7] = [
+/// A game, the chunks around its waiting spawn, and that spawn.
+type Room = (&'static str, (IVec3, IVec3), Vec3);
+
+/// Each game of the network with bots, as a lone player joins it.
+const WAITING_ROOMS: [Room; 7] = [
     (
         "floor",
         (IVec3::new(-1, 0, -1), IVec3::new(0, 4, 0)),
@@ -218,7 +220,7 @@ const WAITING_ROOMS: [(&str, (IVec3, IVec3), Vec3); 7] = [
 
 /// The other games with bots, whose waiting rooms the first tick after Ann does not fill, or
 /// whose most players depend on the options.
-const OTHER_ROOMS: [(&str, (IVec3, IVec3), Vec3); 3] = [
+const OTHER_ROOMS: [Room; 3] = [
     (
         "pit",
         (IVec3::new(-1, 9, -1), IVec3::new(0, 11, 1)),
@@ -237,11 +239,32 @@ const OTHER_ROOMS: [(&str, (IVec3, IVec3), Vec3); 3] = [
 ];
 
 /// The waiting room of Bed Wars.
-const BEDWARS_ROOM: (&str, (IVec3, IVec3), Vec3) = (
+const BEDWARS_ROOM: Room = (
     "bedwars",
     (IVec3::new(-4, 3, -4), IVec3::new(3, 6, 3)),
     Vec3::new(0.5, 101.0, 0.5),
 );
+
+/// The waiting room of Skyblock with the islands around it.
+const SKYBLOCK_ISLANDS: Room = (
+    "skyblock",
+    (IVec3::new(-5, 2, -5), IVec3::new(4, 5, 4)),
+    Vec3::new(0.5, 65.0, 0.5),
+);
+
+fn room(pack: &str) -> Room {
+    let rooms = WAITING_ROOMS.into_iter().chain(OTHER_ROOMS);
+    let mut rooms = rooms.chain([BEDWARS_ROOM]);
+    rooms.find(|(name, ..)| *name == pack).expect("a room")
+}
+
+/// A server of the game of `room` (`game_server`) with Ann in it, after the folder of its content
+/// and its hub, which last as long as it.
+fn alone_in((pack, chunks, spawn): Room) -> (tempfile::TempDir, testing::FakeHub, App) {
+    let (content, hub) = (content(), hub());
+    let app = game_server(pack, content.path(), &hub, chunks, spawn);
+    (content, hub, app)
+}
 
 /// A player who joins a game finds its round full of habitants at once, up to the most players
 /// the hub's catalogue gives the game (the pack and the catalogue agree). Then the option Bots
@@ -330,15 +353,7 @@ fn a_habitant_answers_the_chat_in_every_game_with_bots() {
 
 #[test]
 fn collapse_alone_with_a_bot() {
-    let content = content();
-    let hub = hub();
-    let mut app = game_server(
-        "floor",
-        content.path(),
-        &hub,
-        (IVec3::new(-1, 0, -1), IVec3::new(0, 4, 0)),
-        Vec3::new(0.5, 65.0, 0.5),
-    );
+    let (_content, hub, mut app) = alone_in(room("floor"));
     fill_and_start(&mut app, "min", 1);
     let bot = bots(&app)[0];
     // the countdown of the vote and the intro: the bot on the top floor, a shovel in hand
@@ -367,14 +382,7 @@ fn collapse_alone_with_a_bot() {
         feet(&app, bot)
     );
     // three rounds, the bot taking each: the results go to the hub, without it
-    until(&mut app, 120 * 20, "the results", |_| {
-        !results(&hub).is_empty()
-    });
-    ann_lost(&hub);
-    // the results over, the bot goes
-    until(&mut app, 30 * 20, "the bot gone", |app| {
-        bots(app).is_empty()
-    });
+    ann_loses(&mut app, &hub, 120 * 20);
     assert!(!map(&app).players.contains_key(&bot));
 }
 
@@ -389,17 +397,16 @@ fn ann_lost(hub: &testing::FakeHub) {
     assert_eq!((*placement, *won), (2, false), "the bots won");
 }
 
+/// Ann loses the game within `most` ticks, and the bots go once its results are over.
+fn ann_loses(app: &mut App, hub: &testing::FakeHub, most: u64) {
+    until(app, most, "the results", |_| !results(hub).is_empty());
+    ann_lost(hub);
+    until(app, 30 * 20, "the bots gone", |app| bots(app).is_empty());
+}
+
 #[test]
 fn cage_alone_with_a_bot() {
-    let content = content();
-    let hub = hub();
-    let mut app = game_server(
-        "arena",
-        content.path(),
-        &hub,
-        (IVec3::new(-1, 3, -1), IVec3::new(0, 4, 1)),
-        Vec3::new(0.5, 73.0, 16.5),
-    );
+    let (_content, hub, mut app) = alone_in(room("arena"));
     assert_eq!(
         command(&mut app, "option length short"),
         Some(String::new())
@@ -411,13 +418,7 @@ fn cage_alone_with_a_bot() {
         map(app).players[&bot].game_mode == GameMode::Adventure && feet(app, bot).y < 70.0
     });
     // the fights: it goes after Ann, who does nothing, and knocks her off the cage, twice
-    until(&mut app, 240 * 20, "the results", |_| {
-        !results(&hub).is_empty()
-    });
-    ann_lost(&hub);
-    until(&mut app, 30 * 20, "the bot gone", |app| {
-        bots(app).is_empty()
-    });
+    ann_loses(&mut app, &hub, 240 * 20);
 }
 
 /// Whatever the kit, a bot knows what to do with it: put on each pedestal in turn, it beats Ann,
@@ -425,15 +426,10 @@ fn cage_alone_with_a_bot() {
 #[test]
 fn a_bot_of_the_cage_wins_with_each_kit() {
     let content = content();
+    let (_, chunks, spawn) = room("arena");
     for pedestal in 0..5 {
         let hub = hub();
-        let mut app = game_server(
-            "arena",
-            content.path(),
-            &hub,
-            (IVec3::new(-1, 3, -1), IVec3::new(0, 4, 1)),
-            Vec3::new(0.5, 73.0, 16.5),
-        );
+        let mut app = game_server("arena", content.path(), &hub, chunks, spawn);
         assert_eq!(
             command(&mut app, "option length short"),
             Some(String::new())
@@ -470,15 +466,7 @@ fn a_bot_of_the_cage_wins_with_each_kit() {
 
 #[test]
 fn wall_alone_with_a_bot() {
-    let content = content();
-    let hub = hub();
-    let mut app = game_server(
-        "wall",
-        content.path(),
-        &hub,
-        (IVec3::new(-1, 3, -1), IVec3::new(1, 4, 0)),
-        Vec3::new(15.5, 68.0, 0.5),
-    );
+    let (_content, hub, mut app) = alone_in(room("wall"));
     fill_and_start(&mut app, "min", 1);
     let bot = bots(&app)[0];
     until(&mut app, 20 * 20, "the bot on the platform", |app| {
@@ -486,26 +474,12 @@ fn wall_alone_with_a_bot() {
     });
     // the walls push Ann, who does nothing, off the platform; the bot goes through their holes
     // and takes the three rounds
-    until(&mut app, 400 * 20, "the results", |_| {
-        !results(&hub).is_empty()
-    });
-    ann_lost(&hub);
-    until(&mut app, 30 * 20, "the bot gone", |app| {
-        bots(app).is_empty()
-    });
+    ann_loses(&mut app, &hub, 400 * 20);
 }
 
 #[test]
 fn maze_alone_with_a_bot() {
-    let content = content();
-    let hub = hub();
-    let mut app = game_server(
-        "course",
-        content.path(),
-        &hub,
-        (IVec3::new(-1, 4, -1), IVec3::new(0, 4, 0)),
-        Vec3::new(0.5, 65.0, 0.5),
-    );
+    let (_content, hub, mut app) = alone_in(room("course"));
     fill_and_start(&mut app, "min", 1);
     let bot = bots(&app)[0];
     // the round begins on the start of the course, its row along x at z0
@@ -523,50 +497,22 @@ fn maze_alone_with_a_bot() {
     until(&mut app, 300 * 20, "the bot at the finish", |app| {
         feet(app, bot).x > 167.5
     });
-    until(&mut app, 330 * 20, "the results", |_| {
-        !results(&hub).is_empty()
-    });
-    ann_lost(&hub);
-    until(&mut app, 30 * 20, "the bot gone", |app| {
-        bots(app).is_empty()
-    });
+    ann_loses(&mut app, &hub, 330 * 20);
 }
 
 #[test]
 fn pass_alone_with_a_bot() {
-    let content = content();
-    let hub = hub();
-    let mut app = game_server(
-        "pass",
-        content.path(),
-        &hub,
-        (IVec3::new(-2, 3, -1), IVec3::new(1, 5, 1)),
-        Vec3::new(0.5, 93.0, 16.5),
-    );
+    let (_content, hub, mut app) = alone_in(room("pass"));
     fill_and_start(&mut app, "min", 1);
     // the bot bridges the corridor and drops into Ann's goal, five times
-    until(&mut app, 600 * 20, "the results", |_| {
-        !results(&hub).is_empty()
-    });
-    ann_lost(&hub);
-    until(&mut app, 30 * 20, "the bot gone", |app| {
-        bots(app).is_empty()
-    });
+    ann_loses(&mut app, &hub, 600 * 20);
 }
 
 /// Breach, the variant of the waiting room: the bot crosses with half the wool, over the wider
 /// keystone, and scores as in Classic.
 #[test]
 fn pass_breach_alone_with_a_bot() {
-    let content = content();
-    let hub = hub();
-    let mut app = game_server(
-        "pass",
-        content.path(),
-        &hub,
-        (IVec3::new(-2, 3, -1), IVec3::new(1, 5, 1)),
-        Vec3::new(0.5, 93.0, 16.5),
-    );
+    let (_content, hub, mut app) = alone_in(room("pass"));
     assert!(command(&mut app, "option variant breach").is_some());
     fill_and_start(&mut app, "min", 1);
     until(&mut app, 600 * 20, "the results", |_| {
@@ -578,15 +524,7 @@ fn pass_breach_alone_with_a_bot() {
 /// Footprints: the bot runs the road of snow, which falls behind it, and scores as in Classic.
 #[test]
 fn pass_footprints_alone_with_a_bot() {
-    let content = content();
-    let hub = hub();
-    let mut app = game_server(
-        "pass",
-        content.path(),
-        &hub,
-        (IVec3::new(-2, 3, -1), IVec3::new(1, 5, 1)),
-        Vec3::new(0.5, 93.0, 16.5),
-    );
+    let (_content, hub, mut app) = alone_in(room("pass"));
     assert!(command(&mut app, "option variant footprints").is_some());
     fill_and_start(&mut app, "min", 1);
     until(&mut app, 300 * 20, "the results", |_| {
@@ -610,15 +548,7 @@ fn a_bot_of_footprints_breaks_through_walls_of_wool_across_the_road() {
 }
 
 fn breaks_through_walls(variant: &str) {
-    let content = content();
-    let hub = hub();
-    let mut app = game_server(
-        "pass",
-        content.path(),
-        &hub,
-        (IVec3::new(-2, 3, -1), IVec3::new(1, 5, 1)),
-        Vec3::new(0.5, 93.0, 16.5),
-    );
+    let (_content, _hub, mut app) = alone_in(room("pass"));
     assert!(command(&mut app, &format!("option variant {variant}")).is_some());
     fill_and_start(&mut app, "min", 1);
     let bot = bots(&app)[0];
@@ -650,15 +580,7 @@ fn breaks_through_walls(variant: &str) {
 /// Breach: a bot throws a fireball at a foe out on the corridor, rather than go to meet it.
 #[test]
 fn a_bot_of_breach_throws_a_fireball_at_a_foe_out_on_the_corridor() {
-    let content = content();
-    let hub = hub();
-    let mut app = game_server(
-        "pass",
-        content.path(),
-        &hub,
-        (IVec3::new(-2, 3, -1), IVec3::new(1, 5, 1)),
-        Vec3::new(0.5, 93.0, 16.5),
-    );
+    let (_content, _hub, mut app) = alone_in(room("pass"));
     assert!(command(&mut app, "option variant breach").is_some());
     fill_and_start(&mut app, "min", 1);
     let bot = bots(&app)[0];
@@ -691,15 +613,7 @@ fn a_bot_of_breach_throws_a_fireball_at_a_foe_out_on_the_corridor() {
 /// its bridge is broken, so that it cannot walk in.
 #[test]
 fn a_bot_of_the_pass_shoots_at_a_foe_on_a_bridge_and_cuts_it() {
-    let content = content();
-    let hub = hub();
-    let mut app = game_server(
-        "pass",
-        content.path(),
-        &hub,
-        (IVec3::new(-2, 3, -1), IVec3::new(1, 5, 1)),
-        Vec3::new(0.5, 93.0, 16.5),
-    );
+    let (_content, _hub, mut app) = alone_in(room("pass"));
     fill_and_start(&mut app, "min", 1);
     let bot = bots(&app)[0];
     let arrow = ItemId::from_name("arrow").unwrap();
@@ -743,37 +657,15 @@ fn a_bot_of_the_pass_shoots_at_a_foe_on_a_bridge_and_cuts_it() {
 
 #[test]
 fn replica_alone_with_a_bot() {
-    let content = content();
-    let hub = hub();
-    let mut app = game_server(
-        "replica",
-        content.path(),
-        &hub,
-        (IVec3::new(-1, 3, -1), IVec3::new(0, 4, 1)),
-        Vec3::new(0.5, 65.0, 0.5),
-    );
+    let (_content, hub, mut app) = alone_in(room("replica"));
     fill_and_start(&mut app, "min", 1);
     // the bot copies the five models, Ann none
-    until(&mut app, 900 * 20, "the results", |_| {
-        !results(&hub).is_empty()
-    });
-    ann_lost(&hub);
-    until(&mut app, 30 * 20, "the bot gone", |app| {
-        bots(app).is_empty()
-    });
+    ann_loses(&mut app, &hub, 900 * 20);
 }
 
 #[test]
 fn descent_alone_with_a_bot() {
-    let content = content();
-    let hub = hub();
-    let mut app = game_server(
-        "descent",
-        content.path(),
-        &hub,
-        (IVec3::new(-1, 1, -2), IVec3::new(0, 6, 1)),
-        Vec3::new(0.5, 97.0, 5.5),
-    );
+    let (_content, _hub, mut app) = alone_in(room("descent"));
     fill_and_start(&mut app, "min", 1);
     let bot = bots(&app)[0];
     // the cordée goes down into the first hall: the bot goes for its mobs (Ann does nothing,
@@ -799,15 +691,7 @@ fn descent_alone_with_a_bot() {
 /// the brazier and brings it back, Ann doing nothing.
 #[test]
 fn a_bot_of_the_descent_brings_a_fallen_partner_back() {
-    let content = content();
-    let hub = hub();
-    let mut app = game_server(
-        "descent",
-        content.path(),
-        &hub,
-        (IVec3::new(-1, 1, -2), IVec3::new(0, 6, 1)),
-        Vec3::new(0.5, 97.0, 5.5),
-    );
+    let (_content, _hub, mut app) = alone_in(room("descent"));
     fill_and_start(&mut app, "max", 3);
     let fallen = bots(&app)[0];
     until(&mut app, 20 * 20, "the cordée in the hall", |app| {
@@ -861,15 +745,7 @@ fn a_bot_of_the_pit_comes_to_the_bottom() {
 /// her accessories taken.
 #[test]
 fn a_bot_of_the_room_without_up_freezes_a_still_foe() {
-    let content = content();
-    let hub = hub();
-    let mut app = game_server(
-        "weightless",
-        content.path(),
-        &hub,
-        (IVec3::new(-3, 3, -3), IVec3::new(2, 8, 2)),
-        Vec3::new(0.0, 65.0, 0.0),
-    );
+    let (_content, _hub, mut app) = alone_in(room("weightless"));
     // a duel: with more, a side may win before Ann is hit
     fill_and_start(&mut app, "min", 1);
     let armed = |app: &App| {
@@ -885,15 +761,7 @@ fn a_bot_of_the_room_without_up_freezes_a_still_foe() {
 /// all sides of the room: they do not stay where the match put them.
 #[test]
 fn the_bots_of_the_room_without_up_fly_all_over_it() {
-    let content = content();
-    let hub = hub();
-    let mut app = game_server(
-        "weightless",
-        content.path(),
-        &hub,
-        (IVec3::new(-3, 3, -3), IVec3::new(2, 8, 2)),
-        Vec3::new(0.0, 65.0, 0.0),
-    );
+    let (_content, _hub, mut app) = alone_in(room("weightless"));
     fill_and_start(&mut app, "min", 1);
     let bot = bots(&app)[0];
     // in the room, over the gallery it waited in
@@ -917,15 +785,7 @@ fn the_bots_of_the_room_without_up_fly_all_over_it() {
 
 #[test]
 fn bedwars_alone_with_a_bot() {
-    let content = content();
-    let hub = hub();
-    let mut app = game_server(
-        "bedwars",
-        content.path(),
-        &hub,
-        (IVec3::new(-4, 3, -4), IVec3::new(3, 6, 3)),
-        Vec3::new(0.5, 101.0, 0.5),
-    );
+    let (_content, hub, mut app) = alone_in(room("bedwars"));
     // on The Forge, whose saved map gives the cells of the bases
     assert!(command(&mut app, "option map forge").is_some());
     // one a team, so that the least the round waits for is Ann and one bot: a duel
@@ -958,13 +818,7 @@ fn bedwars_alone_with_a_bot() {
         at(app, away_bed).is_none()
     });
     // and puts her out: the game over, the results go to the hub, without the bot
-    until(&mut app, 6 * 60 * 20, "the results", |_| {
-        !results(&hub).is_empty()
-    });
-    ann_lost(&hub);
-    until(&mut app, 30 * 20, "the bot gone", |app| {
-        bots(app).is_empty()
-    });
+    ann_loses(&mut app, &hub, 6 * 60 * 20);
 }
 
 /// A whole round of Bed Wars full of bots, Ann standing at her base: what its bots do, minute by
@@ -988,15 +842,7 @@ fn bedwars_round_measured() {
         choice("BEDWARS_SIZE", "duo"),
         choice("BEDWARS_MAP", "forge"),
     );
-    let content = content();
-    let hub = hub();
-    let mut app = game_server(
-        "bedwars",
-        content.path(),
-        &hub,
-        (IVec3::new(-4, 3, -4), IVec3::new(3, 6, 3)),
-        Vec3::new(0.5, 101.0, 0.5),
-    );
+    let (_content, hub, mut app) = alone_in(room("bedwars"));
     assert!(command(&mut app, &format!("option map {laid}")).is_some());
     assert!(command(&mut app, &format!("option team_size {size}")).is_some());
     assert_eq!(command(&mut app, "seats max"), Some(String::new()));
@@ -1116,15 +962,7 @@ fn ann_does(
 /// her in nowhere and leaves her a share of the forge; and nobody breaks her bed meanwhile.
 #[test]
 fn a_bot_of_bed_wars_leaves_its_teammate_her_blocks_her_way_and_her_share() {
-    let content = content();
-    let hub = hub();
-    let mut app = game_server(
-        "bedwars",
-        content.path(),
-        &hub,
-        (IVec3::new(-4, 3, -4), IVec3::new(3, 6, 3)),
-        Vec3::new(0.5, 101.0, 0.5),
-    );
+    let (_content, _hub, mut app) = alone_in(room("bedwars"));
     for option in ["map forge", "team_size duo", "difficulty relaxed"] {
         assert!(command(&mut app, &format!("option {option}")).is_some());
     }
@@ -1270,15 +1108,7 @@ fn a_bot_of_bed_wars_leaves_its_teammate_her_blocks_her_way_and_her_share() {
 
 #[test]
 fn skyblock_alone_with_a_bot() {
-    let content = content();
-    let hub = hub();
-    let mut app = game_server(
-        "skyblock",
-        content.path(),
-        &hub,
-        (IVec3::new(-5, 2, -5), IVec3::new(4, 5, 4)),
-        Vec3::new(0.5, 65.0, 0.5),
-    );
+    let (_content, _hub, mut app) = alone_in(SKYBLOCK_ISLANDS);
     // a short round, an island each: Ann's east, the bot's west
     assert!(command(&mut app, "option length short").is_some());
     fill_and_start(&mut app, "min", 1);
@@ -1339,15 +1169,7 @@ fn skyblock_alone_with_a_bot() {
 /// island for each bot, some of them farm.
 #[test]
 fn a_farmer_of_skyblock_sows_reaps_and_sells() {
-    let content = content();
-    let hub = hub();
-    let mut app = game_server(
-        "skyblock",
-        content.path(),
-        &hub,
-        (IVec3::new(-5, 2, -5), IVec3::new(4, 5, 4)),
-        Vec3::new(0.5, 65.0, 0.5),
-    );
+    let (_content, _hub, mut app) = alone_in(SKYBLOCK_ISLANDS);
     let playing = |app: &App| map(app).players[&ANN].game_mode == GameMode::Survival;
     assert_eq!(command(&mut app, "seats max"), Some(String::new()));
     until(&mut app, 60 * 20, "the habitants", |app| {
@@ -1429,15 +1251,7 @@ fn skyblock_tick_times() {
             .try_init();
     }
     shared::perf::set_enabled(true);
-    let content = content();
-    let hub = hub();
-    let mut app = game_server(
-        "skyblock",
-        content.path(),
-        &hub,
-        (IVec3::new(-5, 2, -5), IVec3::new(4, 5, 4)),
-        Vec3::new(0.5, 65.0, 0.5),
-    );
+    let (_content, hub, mut app) = alone_in(SKYBLOCK_ISLANDS);
     let length = std::env::var("SKYBLOCK_LENGTH").unwrap_or_else(|_| "short".into());
     assert!(command(&mut app, &format!("option length {length}")).is_some());
     // an island for each habitant: the round starts by itself once they fill most of them

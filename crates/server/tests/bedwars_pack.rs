@@ -41,13 +41,9 @@ fn saved_map(name: &str) -> SavedMap {
 
 /// The kind of mob `name`, of the game or of a pack.
 fn kind(name: &str) -> MobKind {
-    let content = installed();
-    let index = content
-        .mob_names
-        .iter()
-        .position(|n| n == name)
-        .unwrap_or_else(|| panic!("a mob {name}"));
-    content.mob_kind(index).unwrap()
+    installed()
+        .mob_named(name)
+        .unwrap_or_else(|| panic!("a mob {name}"))
 }
 
 struct Game {

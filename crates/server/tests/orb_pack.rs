@@ -61,25 +61,7 @@ impl Game {
     fn tick(&mut self, ticks: u64) {
         for _ in 0..ticks {
             mods_tick(&mut self.mods, &mut self.world_map, &mut self.now);
-            self.skip_the_replay();
-        }
-    }
-
-    /// Every player saw enough of the replay of a round as soon as it is sent (`/replayed`): the
-    /// round goes on at the next tick.
-    fn skip_the_replay(&mut self) {
-        let sent = self.mods.take_replays();
-        let starts = |(_, view): &(_, Option<shared::messages::ReplayView>)| {
-            view.as_ref().is_some_and(|view| view.votes == 0)
-        };
-        if !sent.iter().any(starts) {
-            return;
-        }
-        self.replays += 1;
-        let players: Vec<u64> = self.world_map.players.keys().copied().collect();
-        for player in players {
-            self.mods
-                .run_command("replayed", player, &mut self.world_map);
+            self.replays += usize::from(skip_the_replay(&mut self.mods, &mut self.world_map));
         }
     }
 

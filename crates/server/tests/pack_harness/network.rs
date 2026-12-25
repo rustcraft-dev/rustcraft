@@ -178,6 +178,20 @@ pub fn mods_tick(mods: &mut Mods, world_map: &mut ServerWorldMap, now: &mut u64)
     mods.end_tick();
 }
 
+/// Every player saw enough of the replay of a round as soon as it is sent (`/replayed`), and the
+/// round goes on at the next tick: whether one was sent.
+pub fn skip_the_replay(mods: &mut Mods, world_map: &mut ServerWorldMap) -> bool {
+    let sent = (mods.take_replays().iter())
+        .any(|(_, view)| view.as_ref().is_some_and(|view| view.votes == 0));
+    if sent {
+        let players: Vec<u64> = world_map.players.keys().copied().collect();
+        for player in players {
+            mods.run_command("replayed", player, world_map);
+        }
+    }
+    sent
+}
+
 pub fn item(name: &str) -> ItemId {
     ItemId::from_name(name).unwrap_or_else(|| panic!("the item {name}"))
 }
@@ -278,4 +292,37 @@ pub fn stats(hub: &testing::FakeHub) -> Vec<serde_json::Value> {
     let results = results_of(hub);
     let stats = results.iter().map(|result| &result.stats);
     stats.map(|stats| serde_json::json!(stats)).collect()
+}
+
+/// Checks that the hub was told that its realm waits, plays and ends.
+#[track_caller]
+pub fn assert_phases(hub: &testing::FakeHub) {
+    let phases: Vec<String> = bodies(hub, "PUT /v1/network/phase")
+        .iter()
+        .map(|body| {
+            let body: serde_json::Value = serde_json::from_str(body).unwrap();
+            body["phase"].as_str().unwrap().to_string()
+        })
+        .collect();
+    for phase in ["waiting", "playing", "ending"] {
+        assert!(
+            phases.iter().any(|told| told == phase),
+            "{phase}: {phases:?}"
+        );
+    }
+}
+
+/// The players sent to the lobby the hub (`hub`) gave.
+#[track_caller]
+pub fn sent_to_the_lobby(transfers: &PendingTransfers) -> Vec<u64> {
+    let mut sent: Vec<u64> = transfers
+        .pending()
+        .iter()
+        .map(|transfer| {
+            assert_eq!(transfer.address, "203.0.113.7:25000");
+            transfer.client
+        })
+        .collect();
+    sent.sort();
+    sent
 }
