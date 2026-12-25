@@ -1005,6 +1005,10 @@ impl world::Host for HostState {
         Some((wit_vec3(primed.centre()), primed.fuse))
     }
 
+    fn remove_primed_tnt(&mut self, id: u32) -> bool {
+        self.world.tnt.primed.remove(&id).is_some()
+    }
+
     fn set_blast_shields(&mut self, zones: Vec<Region>) {
         self.world.tnt.shields = zones
             .into_iter()

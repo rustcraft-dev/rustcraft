@@ -15,7 +15,7 @@ How to write one: [MODS.md](../MODS.md). The Rust side of a mod uses the binding
 | [`content`](#interface-content) | 6 | The numbers of the content's names; they stay the same while the process lives. |
 | [`terrain`](#interface-terrain) | 8 | The ground of the world: pure functions of its seed. |
 | [`registry`](#interface-registry) | 14 | What the mod handles; callable during `init` only. |
-| [`world`](#interface-world) | 23 | The blocks of the world. |
+| [`world`](#interface-world) | 24 | The blocks of the world. |
 | [`players`](#interface-players) | 59 | The players of the server. |
 | [`bots`](#interface-bots) | 15 | The bots: players with no connection, which the mod adds to fill a game. |
 | [`mobs`](#interface-mobs) | 17 | The mobs of the world. |
@@ -158,6 +158,7 @@ The blocks of the world. (`world` is a keyword of WIT: `%world` names the interf
 - `set-chest-team: func(pos: block-pos, team: option<string>) -> bool;` — Keeps the chest at `pos` for `team` (`players.set-team`): a player of another team, or of none, no longer opens it; none gives it back to everyone. False, and nothing changes, for a cell that holds no chest, barrel or other block that holds items, or past 256 chests kept at once. Kept until the server stops, never saved.
 - `prime-tnt: func(pos: block-pos, fuse: u32, blast: bool) -> option<u32>;` — Lights the TNT block at `pos`, as a flint and steel does: it becomes a primed TNT, drawn blinking on the clients, whose fuse burns `fuse` ticks (at most 1200). With `blast`, it then blows up as any TNT; without, it vanishes then, for the mod to blow it up itself (`explode`, where `primed-tnt` says it is). Its id; none where there is no TNT.
 - `primed-tnt: func(id: u32) -> option<tuple<vec3, u32>>;` — Where the primed TNT `id` is, the centre of its box, and the ticks its fuse has left; none once it is gone.
+- `remove-primed-tnt: func(id: u32) -> bool;` — Takes the primed TNT `id` out of the world before its fuse runs out: no blast. False when it was gone already.
 
 ## interface players
 

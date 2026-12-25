@@ -261,11 +261,6 @@ impl Arena {
             .map_or(Tile::Wall, |index| self.tiles[index])
     }
 
-    /// The power-up the crate of `cell` hides.
-    pub fn hidden(&self, cell: Cell) -> Option<PowerUp> {
-        self.index(cell).and_then(|index| self.hidden[index])
-    }
-
     /// Breaks the crate of `cell`: free floor from now on; the power-up it hid, if any.
     pub fn break_crate(&mut self, cell: Cell) -> Option<PowerUp> {
         let index = self.index(cell)?;
@@ -285,27 +280,9 @@ impl Arena {
         }
     }
 
-    /// Opens `cell` where a mob of the arcade must stand: its crate goes with what it hid.
-    pub fn clear(&mut self, cell: Cell) {
-        if let Some(index) = self.index(cell) {
-            if self.tiles[index] == Tile::Crate {
-                self.tiles[index] = Tile::Open;
-                self.hidden[index] = None;
-            }
-        }
-    }
-
     /// Every cell, row after row.
     pub fn cells(&self) -> impl Iterator<Item = Cell> + '_ {
         (0..self.size).flat_map(move |j| (0..self.size).map(move |i| (i, j)))
-    }
-
-    /// How many crates stand.
-    pub fn crates(&self) -> usize {
-        self.tiles
-            .iter()
-            .filter(|&&tile| tile == Tile::Crate)
-            .count()
     }
 
     /// The world's x and z of `cell`: the arena is centred on the origin.
@@ -423,26 +400,6 @@ pub fn safe_zone(size: i32, start: Cell) -> Vec<Cell> {
     zone
 }
 
-/// The cells a bomb of `range` at `from` would burn in an arena with nothing but its walls,
-/// pillars and crates: the cross [`detonate`] lays, without the chains.
-pub fn cross(arena: &Arena, from: Cell, range: i32) -> Vec<Cell> {
-    let mut cells = vec![from];
-    for (di, dj) in AXES {
-        for step in 1..=range {
-            let cell = (from.0 + di * step, from.1 + dj * step);
-            match arena.tile(cell) {
-                Tile::Wall | Tile::Pillar => break,
-                Tile::Crate => {
-                    cells.push(cell);
-                    break;
-                }
-                Tile::Open => cells.push(cell),
-            }
-        }
-    }
-    cells
-}
-
 /// What a sapper holds: its bombs at once, the range of their blasts, its speed and its shield.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Kit {
@@ -493,6 +450,8 @@ pub struct Bomb {
     pub owner: u64,
     pub range: i32,
     pub blows_at: u64,
+    /// The primed TNT that shows it in the world.
+    pub primed: u32,
 }
 
 /// What a detonation did: the bombs that blew up (the first, then those it set off), the cells
@@ -513,9 +472,6 @@ pub struct Blast {
 /// bombs that blew up leave `bombs`.
 pub fn detonate(arena: &Arena, bombs: &mut Vec<Bomb>, first: usize, power_ups: &[Cell]) -> Blast {
     let mut blast = Blast::default();
-    if first >= bombs.len() {
-        return blast;
-    }
     let mut queue = vec![bombs.remove(first)];
     fn burn(blast: &mut Blast, cell: Cell, owner: u64) {
         if !blast.flames.iter().any(|&(other, _)| other == cell) {
@@ -576,9 +532,6 @@ pub fn shrink_order(size: i32) -> Vec<Cell> {
     let mut order = Vec::new();
     for ring in 1..=mid {
         let (low, high) = (ring, size - 1 - ring);
-        if low > high {
-            break;
-        }
         let mut cells = Vec::new();
         for i in low..=high {
             cells.push((i, low));
@@ -595,7 +548,7 @@ pub fn shrink_order(size: i32) -> Vec<Cell> {
         for cell in cells {
             let spared =
                 (cell.0 - mid).abs() <= SHRINK_SPARED && (cell.1 - mid).abs() <= SHRINK_SPARED;
-            if !spared && layout(size, cell) == Tile::Open && !order.contains(&cell) {
+            if !spared && layout(size, cell) == Tile::Open {
                 order.push(cell);
             }
         }

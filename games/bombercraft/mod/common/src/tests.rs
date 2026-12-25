@@ -17,11 +17,17 @@ fn bomb(cell: Cell, owner: u64, range: i32) -> Bomb {
         owner,
         range,
         blows_at: 0,
+        primed: 0,
     }
 }
 
 fn cells_of(blast: &Blast) -> Vec<Cell> {
     blast.flames.iter().map(|&(cell, _)| cell).collect()
+}
+
+/// The cells a lone bomb of `range` at `from` burns.
+fn burnt_by(arena: &Arena, from: Cell, range: i32) -> Vec<Cell> {
+    cells_of(&detonate(arena, &mut vec![bomb(from, 1, range)], 0, &[]))
 }
 
 /// The cells of `zone` that `from` reaches walking through `zone` alone.
@@ -57,11 +63,14 @@ fn every_arena_is_walled_with_pillars_on_even_cells_and_crates_only_on_free_cell
                         assert!(!border && (i % 2 == 1 || j % 2 == 1), "{cell:?}")
                     }
                 }
-                if arena.hidden(cell).is_some() {
+                if arena.hidden[arena.index(cell).unwrap()].is_some() {
                     assert_eq!(arena.tile(cell), Tile::Crate, "a power-up hides in a crate");
                 }
             }
-            assert!(arena.crates() > 0, "a maze of crates");
+            assert!(
+                arena.cells().any(|cell| arena.tile(cell) == Tile::Crate),
+                "a maze of crates"
+            );
             assert_eq!(arena.tile((-1, 3)), Tile::Wall, "past the arena");
         }
     }
@@ -101,7 +110,7 @@ fn a_sapper_can_drop_its_first_bomb_where_it_starts_and_shelter_from_it() {
             let arena = Arena::generate(size, &starts(size, 8), &mut Rng::new(3));
             for start in spawns(size) {
                 let zone = safe_zone(size, start);
-                let burnt = cross(&arena, start, range);
+                let burnt = burnt_by(&arena, start, range);
                 let shelters: Vec<Cell> = reachable(&zone, start)
                     .into_iter()
                     .filter(|cell| !burnt.contains(cell))
@@ -111,7 +120,7 @@ fn a_sapper_can_drop_its_first_bomb_where_it_starts_and_shelter_from_it() {
                     "{size} {start:?} range {range}: {zone:?}"
                 );
                 // and so does a bomb of the longest range
-                let burnt = cross(&arena, start, MAX_RANGE);
+                let burnt = burnt_by(&arena, start, MAX_RANGE);
                 assert!(shelters.iter().all(|cell| !burnt.contains(cell)));
             }
         }

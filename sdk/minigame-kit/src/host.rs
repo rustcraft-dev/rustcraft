@@ -305,6 +305,12 @@ pub trait Host {
         let _ = id;
         None
     }
+    /// Takes the primed TNT `id` out of the world before its fuse runs out
+    /// (`world::remove_primed_tnt`): false when it was gone, and by default.
+    fn remove_primed_tnt(&mut self, id: u32) -> bool {
+        let _ = id;
+        false
+    }
     /// The way `player` looks, a vector of length 1 from its eyes (`players::look`), if it is
     /// connected. None by default.
     fn look(&self, player: PlayerId) -> Option<Vec3> {
@@ -887,6 +893,10 @@ impl Host for ModHost {
 
     fn primed_tnt(&self, id: u32) -> Option<(Vec3, u32)> {
         rustcraft_modapi::world::primed_tnt(id)
+    }
+
+    fn remove_primed_tnt(&mut self, id: u32) -> bool {
+        rustcraft_modapi::world::remove_primed_tnt(id)
     }
 
     fn fill(&mut self, area: Region, block: BlockId) -> u32 {

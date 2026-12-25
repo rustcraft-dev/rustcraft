@@ -131,7 +131,6 @@ struct Sapper {
     hit: bool,
     blown_by: Option<PlayerId>,
     /// The tick it was hit at.
-    #[serde(default)]
     hit_at: u64,
 }
 
@@ -350,23 +349,19 @@ impl Bombercraft {
         }
         let (x, z) = self.arena.block_of(cell);
         // a power-up under the feet is picked up first: the bomb takes its place
-        if self.power_ups.iter().any(|&(at, _)| at == cell) {
-            let _ = self.remove_power_up(host, cell);
-        }
+        let _ = self.remove_power_up(host, cell);
         let feet = pos(x, FLOOR_Y + 1, z);
         host.fill(column(x, z, feet.y, feet.y), self.things.tnt);
-        if host
-            .prime_tnt(feet, common::FUSE_TICKS as u32, false)
-            .is_none()
-        {
+        let Some(primed) = host.prime_tnt(feet, common::FUSE_TICKS as u32, false) else {
             host.fill(column(x, z, feet.y, feet.y), AIR);
             return;
-        }
+        };
         self.bombs.push(Bomb {
             cell,
             owner: player,
             range,
             blows_at: now + common::FUSE_TICKS,
+            primed,
         });
         self.sappers[index].active += 1;
         self.refresh_bombs(host, index);
@@ -392,7 +387,8 @@ impl Bombercraft {
                     if let Some(other) = self.flames.iter_mut().find(|f| f.cell == flame.cell) {
                         other.reveal = other.reveal.or(Some(power_up));
                     }
-                } else {
+                } else if !self.shrink[..self.warned].contains(&flame.cell) {
+                    // a cell about to close takes no power-up over its warning
                     self.place_power_up(ctx.host, flame.cell, power_up);
                 }
             }
@@ -416,6 +412,8 @@ impl Bombercraft {
     /// each, the power-ups burnt, the crates broken, and the flames lit.
     fn blast(&mut self, ctx: &mut Ctx, blast: Blast, now: u64) {
         for bomb in &blast.bombs {
+            // one set off before its own fuse still blinks
+            ctx.host.remove_primed_tnt(bomb.primed);
             if let Some(index) = self.index_of(bomb.owner) {
                 let sapper = &mut self.sappers[index];
                 sapper.active = sapper.active.saturating_sub(1);
@@ -557,9 +555,7 @@ impl Bombercraft {
                 self.kill(ctx, index, Some(owner));
                 continue;
             }
-            if self.power_ups.iter().any(|&(at, _)| at == cell) {
-                self.pick_up(ctx, index, cell);
-            }
+            self.pick_up(ctx, index, cell);
         }
     }
 
@@ -627,7 +623,7 @@ impl Bombercraft {
         let cells = common::foe_cells(&self.arena, &near, foes.len(), &mut self.rng);
         for (&foe, &cell) in foes.iter().zip(&cells) {
             if self.arena.tile(cell) == Tile::Crate {
-                self.arena.clear(cell);
+                let _ = self.arena.break_crate(cell);
                 let (x, z) = self.arena.block_of(cell);
                 ctx.host.fill(
                     column(x, z, FLOOR_Y + 1, FLOOR_Y + common::CRATE_HEIGHT),
@@ -691,6 +687,7 @@ impl Bombercraft {
         let _ = self.remove_power_up(ctx.host, cell);
         if let Some(index) = self.bombs.iter().position(|bomb| bomb.cell == cell) {
             let bomb = self.bombs.remove(index);
+            ctx.host.remove_primed_tnt(bomb.primed);
             if let Some(owner) = self.index_of(bomb.owner) {
                 self.sappers[owner].active = self.sappers[owner].active.saturating_sub(1);
                 if ctx.is_alive(bomb.owner) {
@@ -743,7 +740,9 @@ impl Bombercraft {
         for (cell, _) in std::mem::take(&mut self.power_ups) {
             scenery::set_label(&label_id(self.arena.block_of(cell)), None);
         }
-        self.bombs.clear();
+        for bomb in self.bombs.drain(..) {
+            host.remove_primed_tnt(bomb.primed);
+        }
         self.flames.clear();
         self.shrink.clear();
         self.warned = 0;

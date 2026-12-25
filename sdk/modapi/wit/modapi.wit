@@ -239,6 +239,9 @@ interface %world {
   /// Where the primed TNT `id` is, the centre of its box, and the ticks its fuse has left; none
   /// once it is gone.
   primed-tnt: func(id: u32) -> option<tuple<vec3, u32>>;
+  /// Takes the primed TNT `id` out of the world before its fuse runs out: no blast. False when
+  /// it was gone already.
+  remove-primed-tnt: func(id: u32) -> bool;
 }
 
 /// The players of the server. What a mod changes of a player is sent to its client with the

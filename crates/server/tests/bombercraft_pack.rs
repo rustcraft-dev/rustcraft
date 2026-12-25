@@ -296,6 +296,11 @@ fn a_bomb_blows_a_cross_kills_who_stands_in_it_and_sets_off_the_next() {
     for cell in [(1, 1), (3, 1), (1, 3)] {
         assert_eq!(game.on_cell(cell), named("fire"), "{cell:?} burns");
     }
+    assert_eq!(
+        game.blinking(),
+        0,
+        "a bomb set off before its fuse blinks no more"
+    );
     assert!(game.dead_or_away(2), "Bob is blown up");
     assert!(game.mods.take_notices().is_empty(), "the pack still runs");
     game.tick(FLAMES);

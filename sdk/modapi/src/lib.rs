@@ -161,8 +161,9 @@ pub mod content {
 pub mod world {
     pub use crate::api::world::{
         copy, drop_item, explode, fill, find_in_box, find_nearest, flood_remove, get_block,
-        is_loaded, now, prime_tnt, primed_tnt, set_blast_shields, set_block, set_chest_team,
-        set_rail, set_time_of_day, string_zipline, Blast, BlastHit, BlastResult, RailShape,
+        is_loaded, now, prime_tnt, primed_tnt, remove_primed_tnt, set_blast_shields, set_block,
+        set_chest_team, set_rail, set_time_of_day, string_zipline, Blast, BlastHit, BlastResult,
+        RailShape,
     };
 }
 
