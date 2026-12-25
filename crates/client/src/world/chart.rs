@@ -1224,7 +1224,7 @@ fn bend_the_lines(
 
 pub fn chart_plugin(app: &mut App) {
     use bevy::transform::systems::{mark_dirty_trees, sync_simple_transforms};
-    // `rustcraft::chart`, found by name once loaded: its handle is kept for good
+    // `client::world::chart`, found by name once loaded: its handle is kept for good
     embed_shader!(app, "chart.wesl");
     std::mem::forget::<Handle<Shader>>(load_embedded_asset!(&*app, "chart.wesl"));
     let shown = in_state(GameState::Game).or_else(in_state(GameState::PreGameLoading));

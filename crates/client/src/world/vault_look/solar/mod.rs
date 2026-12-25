@@ -21,7 +21,7 @@ pub mod survey;
 mod tests;
 
 pub fn solar_look_plugin(app: &mut App) {
-    // `rustcraft::ball`, found by name once loaded: its handle is kept for good
+    // `client::world::vault_look::solar::surface`, found by name once loaded: its handle is kept for good
     embed_shader!(app, "surface.wesl");
     std::mem::forget::<Handle<Shader>>(load_embedded_asset!(&*app, "surface.wesl"));
     embed_shader!(app, "ball.wesl");

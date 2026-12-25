@@ -19,6 +19,7 @@ use crate::world::celestial::{
 use crate::world::chart::{Ball, Chart};
 use crate::world::solar::Sight;
 use crate::world::time::ClientTime;
+use crate::world::vault_look::globe::tests::triangles;
 
 fn planet(centre: IVec3, orbit: Orbit, air: f32) -> Planet {
     Planet {
@@ -326,15 +327,7 @@ fn the_light_of_a_night_with_the_moon_up_comes_from_it() {
 
 #[test]
 fn the_faces_of_a_ball_are_turned_out() {
-    use bevy::mesh::Indices;
-    let mesh = unit_ball(8);
-    let positions = mesh.attribute(Mesh::ATTRIBUTE_POSITION).unwrap();
-    let positions = positions.as_float3().unwrap();
-    let Some(Indices::U32(indices)) = mesh.indices() else {
-        panic!("no indices");
-    };
-    for face in indices.as_chunks::<3>().0 {
-        let [a, b, c] = face.map(|index| Vec3::from(positions[index as usize]));
+    for [a, b, c] in triangles(&unit_ball(8)) {
         assert!((a.length() - 1.).abs() < 1e-4, "{a}");
         assert!((b - a).cross(c - a).dot(a + b + c) > 0., "{a} {b} {c}");
     }

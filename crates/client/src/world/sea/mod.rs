@@ -418,7 +418,7 @@ fn stitch(point: Point) -> Vec2 {
 
 /// The sea sheet and its swell.
 pub fn sea_plugin(app: &mut App) {
-    // `rustcraft::swell`, found by name once loaded: its handle is kept for good
+    // `client::world::sea::swell`, found by name once loaded: its handle is kept for good
     embed_shader!(app, "swell.wesl");
     std::mem::forget::<Handle<Shader>>(load_embedded_asset!(&*app, "swell.wesl"));
     app.add_plugins(under::under_the_sea_plugin);

@@ -33,6 +33,7 @@ use shared::world::terrain::SEA_LEVEL;
 use std::f32::consts::TAU;
 use std::sync::Arc;
 
+use super::solar::bake::linear;
 use super::solar::ball::{earth_params, BallBakes, BallParams, Lighting};
 use super::solar::sky::SolarSky;
 use super::{curvature_in, land_radius, VaultRise, VaultSky};
@@ -88,7 +89,7 @@ pub struct GlobeParams {
 }
 
 /// What `globe.wesl` adds to the standard material: the bend, and the sky it fades into
-/// (`WeatherShading`, which `rustcraft::sky` reads).
+/// (`WeatherShading`, which `sky.wesl` reads).
 #[derive(Asset, TypePath, AsBindGroup, Clone, Debug)]
 pub struct GlobeLook {
     #[uniform(100)]
@@ -275,10 +276,6 @@ fn ring_radii(shape: GlobeShape) -> Vec<f32> {
 /// The colour of a column, linear, and the height it is drawn at, from its surface `height`,
 /// its biome's map colour `map`, and whether a sky well lowered it.
 pub(super) fn paint(height: i32, map: [u8; 3], in_well: bool) -> (f32, Vec3) {
-    let linear = |srgb: [u8; 3]| {
-        let color = Color::srgb_u8(srgb[0], srgb[1], srgb[2]).to_linear();
-        Vec3::new(color.red, color.green, color.blue)
-    };
     if in_well && height < SEA_LEVEL {
         // the walls and the floor of the pit darken the deeper they are
         let depth = ((SEA_LEVEL - height) as f32 / 120.).clamp(0., 1.);
@@ -556,7 +553,7 @@ pub fn globe_plugin(app: &mut App) {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
     use crate::world::vault_look::rise_at;
     use shared::world::{TerrainNoises, Vault};
@@ -604,7 +601,7 @@ mod tests {
     }
 
     /// The faces of the mesh, as triangles of positions.
-    fn triangles(mesh: &Mesh) -> Vec<[Vec3; 3]> {
+    pub(crate) fn triangles(mesh: &Mesh) -> Vec<[Vec3; 3]> {
         let positions = mesh
             .attribute(Mesh::ATTRIBUTE_POSITION)
             .unwrap()

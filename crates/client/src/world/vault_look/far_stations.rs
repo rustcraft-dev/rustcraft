@@ -400,6 +400,7 @@ pub fn far_stations_plugin(app: &mut App) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::world::vault_look::globe::tests::triangles;
 
     fn picture(cells: &[IVec3]) -> Picture {
         Picture {
@@ -409,24 +410,6 @@ mod tests {
                 .map(|at| (at.to_array().map(|c| c as u8), 0))
                 .collect(),
         }
-    }
-
-    /// The triangles of `mesh`, by their corners.
-    fn triangles(mesh: &Mesh) -> Vec<[Vec3; 3]> {
-        let positions = mesh
-            .attribute(Mesh::ATTRIBUTE_POSITION)
-            .unwrap()
-            .as_float3()
-            .unwrap();
-        let Some(Indices::U32(indices)) = mesh.indices() else {
-            panic!("no indices");
-        };
-        indices
-            .as_chunks::<3>()
-            .0
-            .iter()
-            .map(|t| t.map(|i| Vec3::from_array(positions[i as usize])))
-            .collect()
     }
 
     /// The bug caught: a station drawn inside out, which shows its far side, or askew from its

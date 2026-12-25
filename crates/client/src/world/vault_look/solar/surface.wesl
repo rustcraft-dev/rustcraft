@@ -4,7 +4,7 @@
 // takes over from the other.
 
 import package::world::chart::Join;
-import package::world::rendering::sky::quat_rotate;
+import bevy_render::maths::quat_rotate;
 
 struct Ball {
     // Its middle in the map, as the camera sees it, and its radius

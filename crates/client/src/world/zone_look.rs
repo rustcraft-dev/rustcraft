@@ -12,6 +12,7 @@ use shared::world::ZoneLook;
 
 use crate::visibility::shown_if;
 use crate::world::celestial::smoothstep;
+use crate::world::vault_look::solar::bake::linear;
 use crate::world::{ChunkLook, ClientWorldMap};
 
 /// Over how many blocks inside a zone its look eases in.
@@ -32,18 +33,12 @@ pub struct ZoneAmbience {
 }
 
 impl ZoneAmbience {
-    /// A colour of the look as linear RGB.
-    fn linear(rgb: [u8; 3]) -> Vec3 {
-        let c = Color::srgb_u8(rgb[0], rgb[1], rgb[2]).to_linear();
-        Vec3::new(c.red, c.green, c.blue)
-    }
-
     /// The light of what nothing lights, as a factor of a cave's brightness, per channel: the
     /// cave's out of the zones.
     pub fn dark_light(&self) -> Vec3 {
         match self.look {
             Some(look) => {
-                let zone = Self::linear(look.light);
+                let zone = linear(look.light);
                 // its hue at the zone's brightness: the brightest channel at `brightness`
                 let zone = zone / zone.max_element().max(1e-3) * look.brightness;
                 CAVE.lerp(zone, self.amount)
@@ -56,7 +51,7 @@ impl ZoneAmbience {
     pub fn block_tint(&self) -> Vec3 {
         match self.look {
             Some(look) => {
-                let zone = Self::linear(look.light);
+                let zone = linear(look.light);
                 let zone = zone / zone.max_element().max(1e-3);
                 FLAME.lerp(FLAME.lerp(zone, 0.7), self.amount)
             }
@@ -73,7 +68,7 @@ impl ZoneAmbience {
     /// The colour of the fog in the zone: between its backdrop's two.
     pub fn fog(&self) -> Option<Color> {
         let look = self.look?;
-        let mid = Self::linear(look.above).lerp(Self::linear(look.below), 0.5);
+        let mid = linear(look.above).lerp(linear(look.below), 0.5);
         Some(Color::linear_rgb(mid.x, mid.y, mid.z))
     }
 }
@@ -183,8 +178,8 @@ pub fn zone_backdrop_system(
     };
     // the colours that show as the look's once tonemapped, as the fog's
     let shown = |rgb: [u8; 3]| match curve.as_deref() {
-        Some(curve) => curve.stimulus_for(ZoneAmbience::linear(rgb)),
-        None => ZoneAmbience::linear(rgb),
+        Some(curve) => curve.stimulus_for(linear(rgb)),
+        None => linear(rgb),
     };
     let colors = |look: ZoneLook| (shown(look.above), shown(look.below));
     let Ok((mut backdrop, mut transform, mut visibility, mesh, material)) = backdrops.single_mut()

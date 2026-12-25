@@ -6,7 +6,8 @@ import bevy_pbr::render::{
     mesh_view_bindings::{globals, view},
     view_transformations::position_world_to_clip,
 };
-import package::world::rendering::sky::{dust_toward, has_sky, quat_rotate, sky_radiance};
+import bevy_render::maths::quat_rotate;
+import package::world::rendering::sky::{dust_toward, has_sky, sky_radiance};
 
 struct Sun {
     // Its middle in the map, as the camera sees it, and its radius
@@ -32,7 +33,7 @@ const BALL: u32 = 0u;
 const GLOW: u32 = 1u;
 const ARCHES: u32 = 2u;
 
-// How far the glow goes, in radii (`GLOW_REACH` in `sun.rs`)
+// How far the glow goes, in radii
 const REACH: f32 = 3.4;
 // How many squares a face of the cube its ground is on has along a side, and the small ones that
 // show from near
@@ -156,6 +157,7 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
         let wide = dazzling * (1.5 * exp(-high * 5.5) + 0.22 * exp(-high * 1.6) * rays) * end;
         return vec4((color * glow * much + vec3(1.0, 0.72, 0.4) * wide * 0.55) * sun.tint.rgb * sun.tint.w * seen, 0.0);
     }
+    let facing = max(dot(normalize(in.world_position - sun.ball.xyz), -dir), 0.0);
     var color: vec3<f32>;
     if sun.kind == ARCHES && dazzling > 0.5 {
         discard;
@@ -166,7 +168,6 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
         color = fire(0.9 - 0.45 * high + 0.3 * (flicker - 0.5)) * 1.15;
     } else {
         let up = normalize(in.own);
-        let facing = max(dot(normalize(in.world_position - sun.ball.xyz), -dir), 0.0);
         // from near, small squares that boil in the large ones
         let near = 1.0 - smoothstep(0.6, 1.8, length(to) / sun.ball.w - 1.0);
         let small = square(up, SMALL_SQUARES);
@@ -179,8 +180,7 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
         dazzling * 0.85);
     if sun.kind == BALL {
         // from afar its rim melts into its glow
-        let away = max(dot(normalize(in.world_position - sun.ball.xyz), -dir), 0.0);
-        let core = smoothstep(0.0, 0.95, away);
+        let core = smoothstep(0.0, 0.95, facing);
         let soft = mix(vec3(1.0, 0.62, 0.26) * 0.9, vec3(1.0, 0.93, 0.78) * 4.5, core * core);
         color = mix(color, soft * sun.tint.w, dazzling);
     }
@@ -191,8 +191,7 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     }
     color = mix(behind, color, seen);
     if sun.kind == BALL && dazzling > 0.5 {
-        let away = max(dot(normalize(in.world_position - sun.ball.xyz), -dir), 0.0);
-        color = mix(behind + vec3(0.85, 0.6, 0.33) * sun.tint.w, color, smoothstep(0.25, 0.85, away));
+        color = mix(behind + vec3(0.85, 0.6, 0.33) * sun.tint.w, color, smoothstep(0.25, 0.85, facing));
     }
     return vec4(mix(color, dust.rgb, dust.a * 0.8), 1.0);
 }

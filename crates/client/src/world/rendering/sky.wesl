@@ -9,6 +9,7 @@ import bevy_pbr::render::mesh_view_bindings::{specular_environment_maps, environ
 @if(ENVIRONMENT_MAP && !MULTIPLE_LIGHT_PROBES_IN_ARRAY)
 import bevy_pbr::render::mesh_view_bindings::{specular_environment_map, environment_map_sampler};
 
+import bevy_render::maths::quat_rotate;
 import package::world::rendering::weather::{Weather, FLASH_COLOR};
 
 // `WeatherShading` in `overcast.rs`
@@ -64,12 +65,6 @@ fn cloud_shade(p: vec3<f32>, to_light: vec3<f32>) -> f32 {
     let bottom = mix(cloud_cell(corner + vec2(0, 1)), cloud_cell(corner + vec2(1, 1)), t.x);
     let light = smoothstep(0.05, 0.25, up.y);
     return mix(top, bottom, t.y) * strength * near * light;
-}
-
-// `v` turned by the quaternion `q`.
-fn quat_rotate(q: vec4<f32>, v: vec3<f32>) -> vec3<f32> {
-    let t = 2.0 * cross(q.xyz, v);
-    return v + q.w * t + cross(q.xyz, t);
 }
 
 // The physical sky toward `dir`, as the environment map of the atmosphere holds it, at the

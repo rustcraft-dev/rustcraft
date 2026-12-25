@@ -84,7 +84,7 @@ pub struct FarBodyParams {
 }
 
 /// What `far_bodies.wesl` draws a far body with: its lighting, and the sky behind it
-/// (`WeatherShading`, which `rustcraft::sky` reads).
+/// (`WeatherShading`, which `sky.wesl` reads).
 #[derive(Asset, TypePath, AsBindGroup, Clone, Debug)]
 pub struct FarBodyMaterial {
     #[uniform(100)]
@@ -359,6 +359,7 @@ pub fn far_bodies_plugin(app: &mut App) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::world::vault_look::globe::tests::triangles;
     use bevy::ecs::system::RunSystemOnce;
     use shared::world::{BlockId, Bodies};
 
@@ -428,11 +429,7 @@ mod tests {
             deepest = deepest.max(body.half - norm);
         }
         assert!(deepest < body.half / 2., "a shell, not a point");
-        let Some(Indices::U32(indices)) = mesh.indices() else {
-            panic!("no indices");
-        };
-        for t in indices.as_chunks::<3>().0 {
-            let [a, b, c] = t.map(|i| Vec3::from_array(positions[i as usize]));
+        for [a, b, c] in triangles(&mesh) {
             let normal = (b - a).cross(c - a);
             assert!(normal.dot(a + b + c) > 0., "a face turned in: {a} {b} {c}");
         }

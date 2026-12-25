@@ -14,8 +14,9 @@ import bevy_pbr::render::{
 };
 @if(DISTANCE_FOG)
 import bevy_pbr::render::mesh_view_bindings::fog;
+import bevy_render::maths::quat_rotate;
 import package::world::vault_look::solar::surface::{Ball, ball_light};
-import package::world::rendering::sky::{has_sky, quat_rotate, sky_under_horizon};
+import package::world::rendering::sky::{has_sky, sky_under_horizon};
 
 struct GlobeParams {
     // 1 / the radius of the sphere the ground is bent onto: 0, flat

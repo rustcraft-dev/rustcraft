@@ -5,6 +5,7 @@ import bevy_pbr::render::{
     mesh_view_bindings::view,
     view_transformations::position_world_to_clip,
 };
+import bevy_render::maths::quat_rotate;
 
 struct BeltParams {
     // The middle of the Earth in the map, and its radius
@@ -29,18 +30,13 @@ struct VertexOutput {
     @location(1) @interpolate(flat) color: vec4<f32>,
 }
 
-fn turned(q: vec4<f32>, v: vec3<f32>) -> vec3<f32> {
-    let t = 2.0 * cross(q.xyz, v);
-    return v + q.w * t + cross(q.xyz, t);
-}
-
 // How bright a speck and a cloud of dust are, lit by the sun
 const SPECK: vec3<f32> = vec3(0.62, 0.56, 0.5);
 const DUST: vec3<f32> = vec3(0.0085, 0.0075, 0.0066);
 
 @vertex
 fn vertex(vertex: Vertex) -> VertexOutput {
-    let at_ring = turned(belt.turn, vertex.position);
+    let at_ring = quat_rotate(belt.turn, vertex.position);
     let at = belt.centre.xyz + at_ring;
     let to = at - view.world_position;
     let distance = length(to);

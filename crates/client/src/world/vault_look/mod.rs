@@ -40,7 +40,6 @@ pub fn rise_at(vault: Option<Vault>, y: f32) -> f32 {
 /// kilometre, so the sky is drawn as from as high in its air as the camera is up the vault,
 /// faster near the top, where the sky is already dark.
 pub fn sky_lift(rise: f32) -> f32 {
-    const AIR: f32 = 100_000.;
     AIR * rise * rise
 }
 
