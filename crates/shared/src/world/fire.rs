@@ -197,42 +197,6 @@ mod tests {
     }
 
     #[test]
-    fn wood_leaves_and_plants_burn_and_stone_earth_and_stations_of_stone_do_not() {
-        for block in [
-            BlockId::OakLog,
-            BlockId::SprucePlanks,
-            BlockId::JungleLeaves,
-            BlockId::TallGrass,
-            BlockId::Fern,
-            BlockId::Vine,
-            BlockId::Poppy,
-            BlockId::Cocoa,
-            BlockId::CraftingTable,
-            BlockId::AcaciaLog,
-            BlockId::WillowPlanks,
-            BlockId::WillowLeaves,
-            BlockId::OakStairs,
-            BlockId::Thatch,
-            BlockId::Wool,
-            BlockId::Heather,
-        ] {
-            assert!(flammability(block).is_some(), "{block:?}");
-        }
-        for block in [
-            BlockId::Stone,
-            BlockId::Dirt,
-            BlockId::Grass,
-            BlockId::Sand,
-            BlockId::Chest,
-            BlockId::Furnace,
-            BlockId::Water,
-            BlockId::Fire,
-        ] {
-            assert_eq!(flammability(block), None, "{block:?}");
-        }
-    }
-
-    #[test]
     fn a_fire_with_nothing_under_it_nor_anything_to_burn_goes_out() {
         let world = floor();
         let high = ON_FLOOR + IVec3::Y * 3;

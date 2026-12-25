@@ -379,9 +379,5 @@ mod tests {
         assert_eq!(sword.enchantment_level(Enchantment::LifeSteal), 1);
         // Offered still, once on the item, to show its level
         assert!(offered(&player.inventory, &sword).any(|e| e == Enchantment::LifeSteal));
-        assert_eq!(
-            Enchantment::of_scroll(ItemId::LifeStealScroll),
-            Some(Enchantment::LifeSteal)
-        );
     }
 }

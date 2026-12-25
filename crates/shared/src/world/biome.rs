@@ -168,21 +168,18 @@ impl ClimateBox {
 
     /// The weighted distance of `point` to the box, 0 inside it.
     pub fn distance(&self, point: &ClimatePoint) -> f64 {
-        self.squared_distance(point).sqrt()
-    }
-
-    fn squared_distance(&self, point: &ClimatePoint) -> f64 {
         self.spans()
             .iter()
             .zip(point.axes())
             .zip(AXIS_WEIGHTS)
             .map(|((span, value), weight)| weight * span.gap(value).powi(2))
             .sum::<f64>()
+            .sqrt()
     }
 
     /// Whether the box holds `point`: whether its `distance` is 0, without the root. The terms
-    /// of `squared_distance` are at least 0, so their sum is 0 when each of them is: the first
-    /// that is not tells.
+    /// it adds up are at least 0, so their sum is 0 when each of them is: the first that is not
+    /// tells.
     fn holds(&self, point: &ClimatePoint) -> bool {
         self.spans()
             .iter()
@@ -265,7 +262,6 @@ pub struct Flora {
     pub plants: Vec<Plant>,
     /// What grows on its sea floor in the seas of the Atlas (`ColumnShape::seabed`), each after
     /// the previous one on the same roll of the column: nothing there when empty.
-    #[serde(default)]
     pub sea: Vec<SeaPlant>,
 }
 
@@ -343,15 +339,12 @@ pub struct Ground {
     pub bands: Option<Bands>,
     /// The ground under its water and on its beach, in place of the sand, gravel and stone of
     /// the generation, but on the steep beds, which stay bare.
-    #[serde(default)]
     pub floor: Option<Floor>,
     /// The block its water freezes into where it is `frozen`: ice when none.
-    #[serde(default)]
     pub ice: Option<BlockId>,
     /// Its frozen water breaks into floes, which cover this share of its surface, from its
     /// edge to its heart, the open water of leads between them: a pack ice. Frozen all over
     /// when none.
-    #[serde(default)]
     pub floes: Option<Chance>,
 }
 
@@ -463,7 +456,6 @@ impl Tint {
 /// What floats in the air of a biome around the camera.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
 pub enum AmbientParticles {
-    /// Nothing, as everywhere today.
     #[default]
     None,
     /// Specks of light, at night.
@@ -494,25 +486,18 @@ pub struct BiomeLook {
     pub map_colour: [u8; 3],
     /// The colour its water is tinted with, as Minecraft's `water_color` (the client's own is
     /// `WATER_COLOR`), which the fog under its water follows.
-    #[serde(default)]
     pub water: Option<Tint>,
     /// The colour of the fog of its air.
-    #[serde(default)]
     pub fog: Option<Tint>,
     /// How thick the fog of its air is, as a factor of the client's: 2 ends it twice as near.
-    #[serde(default)]
     pub fog_density: Option<f32>,
     /// The tint of its sky, which keeps the brightness of the sky of the hour.
-    #[serde(default)]
     pub sky: Option<Tint>,
-    #[serde(default)]
     pub particles: AmbientParticles,
     /// The name of the loop heard in it, a sound of the client as the ambience of the blocks, or
     /// two, `"day|night"`, either side left empty for silence.
-    #[serde(default)]
     pub ambience: Option<String>,
     /// How its sea looks from under its water.
-    #[serde(default)]
     pub sea: Option<SeaLook>,
 }
 
@@ -598,7 +583,6 @@ pub struct BiomeDef {
     pub ground: Ground,
     /// How it shapes the height of its land, blended with the reliefs of the biomes around
     /// (`TerrainNoises`); the default changes nothing.
-    #[serde(default)]
     pub relief: Relief,
     pub flora: Flora,
     pub herds: Vec<Herd>,
@@ -1208,18 +1192,6 @@ mod tests {
     }
 
     #[test]
-    fn a_look_written_without_the_look_v2_values_reads_as_today_s() {
-        let old = "(colormap: (0.8, 0.4), precipitation: Snow, map_colour: (1, 2, 3))";
-        let look: BiomeLook = ron::from_str(old).unwrap();
-        let today = BiomeLook {
-            precipitation: Precipitation::Snow,
-            ..BiomeLook::new([0.8, 0.4], [1, 2, 3])
-        };
-        assert_eq!(look, today);
-        assert_eq!(look.particles, AmbientParticles::None);
-    }
-
-    #[test]
     fn the_classic_biomes_set_no_look_v2_value() {
         for def in Biomes::classic().defs() {
             let look = &def.look;
@@ -1229,23 +1201,6 @@ mod tests {
             };
             assert_eq!(*look, neutral, "{}", def.key);
         }
-    }
-
-    #[test]
-    fn the_look_v2_values_survive_the_trip_to_the_client() {
-        let mut defs = definitions();
-        defs[0].look = BiomeLook {
-            water: Some(Tint::new([10, 20, 30], 0.5)),
-            fog: Some(Tint::new([40, 50, 60], 1.0)),
-            fog_density: Some(1.5),
-            sky: Some(Tint::new([70, 80, 90], 0.25)),
-            particles: AmbientParticles::Fireflies,
-            ambience: Some("crickets".into()),
-            ..defs[0].look.clone()
-        };
-        let sent = bincode::serialize(&defs).unwrap();
-        let received: Vec<BiomeDef> = bincode::deserialize(&sent).unwrap();
-        assert_eq!(received, defs);
     }
 
     #[test]

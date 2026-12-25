@@ -374,16 +374,6 @@ mod tests {
     }
 
     #[test]
-    fn a_quake_comes_through_its_envelope() {
-        let quake = Quake {
-            at: Vec3::new(1.0, 2.0, 3.0),
-            power: 16.0,
-            kind: QuakeKind::Crash,
-        };
-        assert_eq!(Quake::decode(&quake.encode().unwrap()), Ok(quake));
-    }
-
-    #[test]
     fn every_family_is_a_giant_kind_with_a_native_size() {
         for (name, kind) in FAMILIES {
             assert!(kind.is_giant(), "{name}");

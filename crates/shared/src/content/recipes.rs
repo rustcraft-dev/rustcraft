@@ -33,7 +33,7 @@ use crate::world::{Ingredient, ItemId, ItemTag, CRAFTING_GRID_SIZE};
 /// The recipes, what a furnace smelts and burns, and the families of items they take.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct Crafting {
-    /// By `ItemTag::index`: the families of `ItemTag::ENGINE` first, in its order.
+    /// By `ItemTag::index`: the families of `ItemTag::ENGINE_NAMES` first, in its order.
     pub tags: Vec<Tag>,
     /// In the order they are tried, which is the index of each (`RecipeView::index`).
     pub recipes: Vec<Recipe>,
@@ -224,7 +224,7 @@ impl Resolver<'_> {
 impl Crafting {
     /// The crafting of `files`, the definitions of each file by its path, against the blocks
     /// and the items of `names`, whose properties are `items`. Every family of
-    /// `ItemTag::ENGINE` must be defined, and every name must name something a file defines.
+    /// `ItemTag::ENGINE_NAMES` must be defined, and every name must name something a file defines.
     pub(super) fn build(
         files: Vec<(&Path, CraftingDefs)>,
         folder: &Path,

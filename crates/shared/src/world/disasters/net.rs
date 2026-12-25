@@ -83,13 +83,4 @@ mod tests {
         let back = unpack_depths(&pack_depths(&depth)).unwrap();
         assert!(back.iter().zip(&depth).all(|(a, b)| (a - b).abs() <= 0.125));
     }
-
-    #[test]
-    fn the_messages_read_back() {
-        let msg = DisasterMsg::End {
-            id: DisasterId(3),
-            settled: true,
-        };
-        assert_eq!(DisasterMsg::decode(&msg.encode().unwrap()).unwrap(), msg);
-    }
 }

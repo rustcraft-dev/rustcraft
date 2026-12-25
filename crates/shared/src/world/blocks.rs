@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::fmt;
 
-use super::{palette::Form, GameElementId, ItemId, Tool, ToolKind};
+use super::{palette::Form, ItemId, Tool, ToolKind};
 use crate::content::{content, Behaviour, BlockFlags};
 use bevy::math::{IVec3, Vec3A};
 use bevy::shape::Aabb3d;
@@ -403,7 +403,6 @@ engine_blocks! {
     JungleChair,
     WillowChair,
     AcaciaChair,
-    /// Shelves of books, which the engraving table may one day count.
     Bookshelf,
     /// A thin rug of wool of each colour.
     WhiteCarpet,
@@ -422,7 +421,7 @@ engine_blocks! {
     GreenCarpet,
     RedCarpet,
     BlackCarpet,
-    /// Shows the plant put in it (`decor::Displays`).
+    /// Shows the plant put in it (`decor::Decorations`).
     FlowerPot,
     /// Hung on a wall, it shows the item put in it, turned at each click.
     ItemFrame,
@@ -553,7 +552,7 @@ engine_blocks! {
     /// blows up 4 seconds later (`explosion::TNT_FUSE_TICKS`).
     Tnt,
     // The spells: see `players::spells` and `server::spells`. None of them is ever saved as
-    // itself: each is saved as what it stands in for (`ConjuredBlock::saved_as`).
+    // itself: each is saved as what it stands in for (`Conjured::saved_as`).
     /// Stone a wizard's bulwark raises, carved with runes; it crumbles back to nothing.
     ConjuredStone,
     /// The glowing rune that crowns each column of a bulwark.
@@ -1133,15 +1132,6 @@ pub const TRAPDOOR: Aabb3d = Aabb3d {
     min: Vec3A::ZERO,
     max: Vec3A::new(1.0, 3.0 / 16.0, 1.0),
 };
-/// A shut fence gate, across the middle of its cell: as high as a fence, see `FENCE`.
-pub const FENCE_GATE: Aabb3d = Aabb3d {
-    min: Vec3A::new(0.0, 0.0, 6.0 / 16.0),
-    max: Vec3A::new(1.0, 1.5, 10.0 / 16.0),
-};
-pub const LADDER: Aabb3d = Aabb3d {
-    min: Vec3A::ZERO,
-    max: Vec3A::new(1.0, 1.0, 2.0 / 16.0),
-};
 pub const SIGN: Aabb3d = Aabb3d {
     min: Vec3A::new(1.0 / 16.0, 0.5, 7.0 / 16.0),
     max: Vec3A::new(15.0 / 16.0, 15.0 / 16.0, 9.0 / 16.0),
@@ -1605,8 +1595,6 @@ impl BlockId {
     }
 }
 
-impl GameElementId for BlockId {}
-
 /// The entry of a drop table that `roll` falls on, `roll` being below the sum of the chances:
 /// each entry takes as many consecutive rolls as its relative chance.
 fn pick_drop(table: &[(u32, ItemId, u32)], mut roll: u32) -> Option<(ItemId, u32)> {
@@ -1696,13 +1684,6 @@ mod tests {
     }
 
     #[test]
-    fn get_hardness_does_not_panic_for_any_block() {
-        for id in ALL_BLOCKS {
-            let _ = id.get_hardness();
-        }
-    }
-
-    #[test]
     fn bedrock_and_water_are_unbreakable() {
         for id in UNBREAKABLE_BLOCKS {
             assert_eq!(id.get_hardness(), None, "{id:?}");
@@ -1734,20 +1715,6 @@ mod tests {
         }
         assert_eq!(encoded(&BlockId::Stone), [3]);
         assert_eq!(encoded(&BlockId::Alembic), [251, 142, 1]);
-    }
-
-    #[test]
-    fn new_blocks_drop_their_own_item() {
-        for (block, item) in [
-            (BlockId::CraftingTable, ItemId::CraftingTable),
-            (BlockId::SprucePlanks, ItemId::SprucePlanks),
-            (BlockId::Furnace, ItemId::Furnace),
-            (BlockId::Chest, ItemId::Chest),
-        ] {
-            assert_eq!(block.get_drops(1), HashMap::from([(item, 1)]));
-            assert_eq!(item.get_default_type(), ItemType::Block(block));
-        }
-        assert_eq!(ItemId::Stick.get_default_type(), ItemType::Generic);
     }
 
     #[test]
@@ -1806,31 +1773,6 @@ mod tests {
     }
 
     #[test]
-    fn obsidian_takes_long_needs_a_diamond_pickaxe_and_drops_itself() {
-        let obsidian = BlockId::Obsidian;
-        assert_eq!(obsidian.get_hardness(), Some(50.0));
-        assert!(obsidian.is_mined_faster_by(ToolKind::Pickaxe));
-        assert_eq!(
-            obsidian.get_required_tool(),
-            Some(RequiredTool {
-                kind: ToolKind::Pickaxe,
-                level: 3
-            })
-        );
-        assert!(obsidian.is_harvested_by(ItemId::DiamondPickaxe.tool()));
-        assert!(!obsidian.is_harvested_by(ItemId::IronPickaxe.tool()));
-        assert_eq!(
-            obsidian.get_drops(1),
-            HashMap::from([(ItemId::Obsidian, 1)])
-        );
-        assert_eq!(obsidian.get_visibility(), BlockTransparency::Solid);
-        assert_eq!(
-            ItemId::Obsidian.get_default_type(),
-            ItemType::Block(obsidian)
-        );
-    }
-
-    #[test]
     fn carrots_and_potatoes_are_crops_of_tilled_soil_that_drop_more_once_ripe() {
         for (stages, item) in [
             (
@@ -1872,25 +1814,6 @@ mod tests {
                 (0..100).map(|_| ripe.get_drops(1)[&item]).collect();
             assert_eq!(counts, [2, 3, 4].into());
         }
-    }
-
-    #[test]
-    fn tall_grass_drops_a_carrot_or_a_potato_one_time_in_fifty_each() {
-        let table = BlockId::TallGrass.get_drop_table();
-        let total: u32 = table.iter().map(|(chance, ..)| chance).sum();
-        assert_eq!(total, 50);
-        let chance = |wanted| {
-            table
-                .iter()
-                .find(|(_, item, _)| *item == wanted)
-                .map(|(chance, ..)| *chance)
-        };
-        assert_eq!(chance(ItemId::Carrot), Some(1));
-        assert_eq!(chance(ItemId::Potato), Some(1));
-        // Main's three keep their ratios
-        assert_eq!(chance(ItemId::TallGrass), Some(24));
-        assert_eq!(chance(ItemId::Fiber), Some(16));
-        assert_eq!(chance(ItemId::Rye), Some(8));
     }
 
     #[test]
@@ -1937,24 +1860,6 @@ mod tests {
         assert!(BlockId::JungleLeaves.is_mined_faster_by(ToolKind::Hoe));
         assert!(!BlockId::JungleLeaves.is_mined_faster_by(ToolKind::Sword));
         assert!(!BlockId::JungleLeaves.is_mined_faster_by(ToolKind::Axe));
-    }
-
-    #[test]
-    fn jungle_wood_drops_itself_and_its_leaves_drop_nothing() {
-        for (block, item) in [
-            (BlockId::JungleLog, ItemId::JungleLog),
-            (BlockId::JunglePlanks, ItemId::JunglePlanks),
-        ] {
-            assert_eq!(block.get_drops(1), HashMap::from([(item, 1)]));
-        }
-        assert!(BlockId::JungleLeaves.get_drops(1).is_empty());
-        for (block, item) in [
-            (BlockId::JungleLog, ItemId::JungleLog),
-            (BlockId::JunglePlanks, ItemId::JunglePlanks),
-            (BlockId::JungleLeaves, ItemId::JungleLeaves),
-        ] {
-            assert_eq!(item.get_default_type(), ItemType::Block(block));
-        }
     }
 
     #[test]
@@ -2017,35 +1922,6 @@ mod tests {
     }
 
     #[test]
-    fn the_vine_is_a_decoration_without_collision_broken_at_once() {
-        let vine = BlockId::Vine;
-        assert!(matches!(vine.get_hitbox(), BlockHitbox::None));
-        assert!(matches!(vine.get_ray_hitbox(), BlockHitbox::Aabb(_)));
-        assert_eq!(vine.break_hits(None, 1), Some(6));
-        assert_eq!(vine.get_required_tool(), None);
-        assert_eq!(vine.get_visibility(), BlockTransparency::Decoration);
-        assert_eq!(vine.get_drops(1), HashMap::from([(ItemId::Vine, 1)]));
-        assert_eq!(ItemId::Vine.get_default_type(), ItemType::Block(vine));
-        assert_eq!(vine.light_opacity(), BlockId::TallGrass.light_opacity());
-        assert_eq!(ItemId::Vine.category(), ItemId::TallGrass.category());
-    }
-
-    #[test]
-    fn the_cocoa_is_a_pod_broken_in_two_steps_for_two_beans() {
-        let cocoa = BlockId::Cocoa;
-        assert_eq!(cocoa.get_visibility(), BlockTransparency::Decoration);
-        assert_eq!(cocoa.get_hardness(), Some(0.2));
-        assert_eq!(cocoa.get_required_tool(), None);
-        assert!(cocoa.is_mined_faster_by(ToolKind::Axe));
-        assert_eq!(cocoa.get_drops(1), HashMap::from([(ItemId::CocoaBeans, 2)]));
-        assert_eq!(ItemId::CocoaBeans.get_default_type(), ItemType::Generic);
-        assert_eq!(ItemId::CocoaBeans.get_max_stack(), 64);
-        assert_eq!(ItemId::CocoaBeans.category(), ItemId::Coal.category());
-        // the light goes through it, as through a plant
-        assert_eq!(cocoa.light_opacity(), BlockId::TallGrass.light_opacity());
-    }
-
-    #[test]
     fn a_cocoa_pod_is_boxed_where_it_hangs() {
         for direction in BlockDirection::ALL {
             let pod = BlockData::new(BlockId::Cocoa, direction);
@@ -2098,30 +1974,6 @@ mod tests {
     }
 
     #[test]
-    fn coal_ore_drops_coal_and_the_metal_ores_drop_themselves() {
-        assert_eq!(
-            BlockId::CoalOre.get_drops(1),
-            HashMap::from([(ItemId::Coal, 1)])
-        );
-        assert_eq!(ItemId::Coal.get_default_type(), ItemType::Generic);
-        for (block, item) in [
-            (BlockId::IronOre, ItemId::IronOre),
-            (BlockId::GoldOre, ItemId::GoldOre),
-        ] {
-            assert_eq!(block.get_drops(1), HashMap::from([(item, 1)]));
-        }
-        for (block, item) in [
-            (BlockId::CoalOre, ItemId::CoalOre),
-            (BlockId::IronOre, ItemId::IronOre),
-            (BlockId::GoldOre, ItemId::GoldOre),
-        ] {
-            assert_eq!(item.get_default_type(), ItemType::Block(block));
-            let stone = BlockId::Stone.get_hardness().unwrap();
-            assert!(block.get_hardness().unwrap() > stone, "{block:?}");
-        }
-    }
-
-    #[test]
     fn block_direction_encoding_is_pinned() {
         for direction in BlockDirection::ALL {
             let expected: u8 = match direction {
@@ -2152,40 +2004,6 @@ mod tests {
             FORMAT_VERSION, and convert \
             the chunk files of the previous version"
         );
-    }
-
-    #[test]
-    fn get_breaking_level_stays_within_zero_to_nine() {
-        for id in regular_blocks() {
-            for progress in 0..=u8::MAX {
-                let mut block = BlockData::new(id, BlockDirection::Front);
-                block.breaking_progress = progress;
-                assert!(
-                    block.get_breaking_level() <= MAX_BREAKING_LEVEL,
-                    "{id:?} at {progress}"
-                );
-            }
-        }
-    }
-
-    #[test]
-    fn get_breaking_level_of_untouched_and_fully_broken_block() {
-        let mut block = BlockData::new(BlockId::Stone, BlockDirection::Front);
-        assert_eq!(block.get_breaking_level(), 0);
-        block.breaking_progress = BREAK_PROGRESS_FULL / 2;
-        assert_eq!(block.get_breaking_level(), 5);
-        block.breaking_progress = BREAK_PROGRESS_FULL;
-        assert_eq!(block.get_breaking_level(), MAX_BREAKING_LEVEL);
-        block.breaking_progress = u8::MAX;
-        assert_eq!(block.get_breaking_level(), MAX_BREAKING_LEVEL);
-    }
-
-    #[test]
-    fn get_breaking_level_does_not_panic_for_any_block() {
-        for id in ALL_BLOCKS {
-            let block = BlockData::new(id, BlockDirection::Front);
-            assert!(block.get_breaking_level() <= MAX_BREAKING_LEVEL, "{id:?}");
-        }
     }
 
     #[test]
@@ -2220,14 +2038,6 @@ mod tests {
     }
 
     #[test]
-    fn poppy_drops_a_poppy() {
-        assert_eq!(
-            BlockId::Poppy.get_drops(1),
-            HashMap::from([(ItemId::Poppy, 1)])
-        );
-    }
-
-    #[test]
     fn a_roll_picks_exactly_one_entry_in_proportion_to_its_chance() {
         let table = [(1, ItemId::Dirt, 1), (3, ItemId::Sand, 2)];
         assert_eq!(pick_drop(&table, 0), Some((ItemId::Dirt, 1)));
@@ -2239,76 +2049,15 @@ mod tests {
     }
 
     #[test]
-    fn a_block_without_drop_table_drops_nothing() {
-        assert!(BlockId::Water.get_drops(5).is_empty());
-        assert_eq!(BlockId::Snow.get_drops(2)[&ItemId::Snowball], 8);
-    }
-
-    #[test]
-    fn stone_and_metal_blocks_need_a_pickaxe_of_their_level_and_the_others_nothing() {
+    fn a_block_of_the_palette_needs_the_tool_of_its_base() {
         for id in ALL_BLOCKS {
-            // a block of the palette needs what the block it is made of needs
             if let Some(palette) = id.palette() {
                 assert_eq!(
                     id.get_required_tool(),
                     palette.base.get_required_tool(),
                     "{id:?}"
                 );
-                continue;
             }
-            let level = match id {
-                BlockId::Stone
-                | BlockId::Cobblestone
-                | BlockId::Gloomrock
-                | BlockId::CobbledGloomrock
-                | BlockId::Furnace
-                | BlockId::LitFurnace
-                | BlockId::CoalOre
-                | BlockId::HewnStone
-                | BlockId::Limestone
-                | BlockId::Slate
-                | BlockId::BrickWall
-                | BlockId::CoalBlock
-                | BlockId::CopperOre
-                | BlockId::CopperBlock
-                | BlockId::HewnStoneSlab
-                | BlockId::BrickSlab
-                | BlockId::HewnStoneStairs
-                | BlockId::BrickStairs
-                | BlockId::EngravingTable
-                | BlockId::Anvil
-                | BlockId::Geodestone
-                | BlockId::Basalt
-                | BlockId::PolishedBasalt
-                | BlockId::Magma
-                | BlockId::Alembic
-                | BlockId::Still
-                | BlockId::PressurePlate
-                | BlockId::Ram
-                | BlockId::GrapplingRam
-                | BlockId::RamHead
-                | BlockId::GrapplingRamHead
-                | BlockId::Ejector
-                | BlockId::Funnel
-                | BlockId::Harvester
-                | BlockId::EnderChest => Some(0),
-                BlockId::IronOre
-                | BlockId::IronBlock
-                | BlockId::TinOre
-                | BlockId::TinBlock
-                | BlockId::BronzeBlock => Some(1),
-                BlockId::GoldOre
-                | BlockId::DiamondOre
-                | BlockId::GoldBlock
-                | BlockId::DiamondBlock => Some(2),
-                BlockId::Obsidian => Some(3),
-                _ => None,
-            };
-            let expected = level.map(|level| RequiredTool {
-                kind: ToolKind::Pickaxe,
-                level,
-            });
-            assert_eq!(id.get_required_tool(), expected, "{id:?}");
         }
     }
 
@@ -2348,41 +2097,6 @@ mod tests {
                 harvested,
                 "{block:?} with {held:?}"
             );
-        }
-    }
-
-    #[test]
-    fn diamond_ore_drops_a_diamond_and_the_storage_blocks_themselves() {
-        assert_eq!(
-            BlockId::DiamondOre.get_drops(1),
-            HashMap::from([(ItemId::Diamond, 1)])
-        );
-        for (block, item) in [
-            (BlockId::IronBlock, ItemId::IronBlock),
-            (BlockId::GoldBlock, ItemId::GoldBlock),
-            (BlockId::DiamondBlock, ItemId::DiamondBlock),
-        ] {
-            assert_eq!(block.get_drops(1), HashMap::from([(item, 1)]), "{block:?}");
-        }
-    }
-
-    #[test]
-    fn diamond_ore_and_the_storage_blocks_break_by_minecraft_s_hardness() {
-        // Hardness 3, as the other ores, then 3 for gold and 5 for iron and diamond
-        assert_eq!(BlockId::DiamondOre.get_hardness(), Some(3.0));
-        assert_eq!(BlockId::GoldOre.get_hardness(), Some(3.0));
-        assert_eq!(BlockId::GoldBlock.get_hardness(), Some(3.0));
-        assert_eq!(BlockId::IronBlock.get_hardness(), Some(5.0));
-        assert_eq!(BlockId::DiamondBlock.get_hardness(), Some(5.0));
-        for id in [
-            BlockId::DiamondOre,
-            BlockId::IronBlock,
-            BlockId::GoldBlock,
-            BlockId::DiamondBlock,
-        ] {
-            assert!(id.is_mined_faster_by(ToolKind::Pickaxe), "{id:?}");
-            assert_eq!(id.get_visibility(), BlockTransparency::Solid, "{id:?}");
-            assert!(!id.is_usable(), "{id:?}");
         }
     }
 

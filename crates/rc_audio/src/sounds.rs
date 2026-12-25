@@ -194,7 +194,7 @@ impl SoundMaterial {
             BlockId::Water | BlockId::Lava | BlockId::Fire => return None,
             // as the block they are made of
             _ if block.palette().is_some() => return Self::of(block.palette()?.base),
-            shared::new_decor_blocks!() => return Self::of(block.decor()?.base),
+            _ if block.decor().is_some() => return Self::of(block.decor()?.base),
             id if id.signal().is_some() => return Self::of(id.signal()?.base),
             // a block only the content files define
             id if matches!(id.look().shape, Shape::Crystals) => Self::Glass,

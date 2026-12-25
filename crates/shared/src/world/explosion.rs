@@ -216,11 +216,7 @@ pub fn exposure(world: &ChunkMap, centre: Vec3, min: Vec3, max: Vec3) -> f32 {
             }
         }
     }
-    if all == 0 {
-        0.0
-    } else {
-        seen as f32 / all as f32
-    }
+    seen as f32 / all as f32
 }
 
 /// How hard a blast of `power` hits a body `distance` blocks from it, of which it sees

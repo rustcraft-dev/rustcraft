@@ -1,6 +1,5 @@
 use bevy_ecs::resource::Resource;
 use serde::{Deserialize, Serialize};
-use std::fmt::Debug;
 
 use super::{ItemId, ItemType};
 
@@ -39,8 +38,3 @@ pub fn stack(item_id: ItemId, nb: u32) -> ItemStack {
         nb,
     }
 }
-
-/// Global trait for all numerical enums serving as unique IDs for certain
-/// types of elements in the game. Example : ItemId, BlockId...
-/// Used in texture atlases and such
-pub trait GameElementId: std::hash::Hash + Eq + PartialEq + Copy + Clone + Default + Debug {}

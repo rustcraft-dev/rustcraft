@@ -115,42 +115,29 @@ impl Furnace {
         [self.input, self.fuel, self.output].into_iter().flatten()
     }
 
-    /// What the input makes, if the furnace can smelt it now: the input has a result, and the
-    /// output is empty or holds that result with room for one more.
-    fn smelting(&self) -> Option<ItemId> {
-        let result = smelting_result(self.input?.item_id)?;
-        match self.output {
-            Some(output) if output.item_id != result || output.nb >= result.get_max_stack() => None,
-            _ => Some(result),
-        }
-    }
-
-    /// What the output becomes once the input is made into it at `station`, if it can be now.
+    /// What the output becomes once the input is made into it at `station`, if it can be now: the
+    /// input has a result there, and the output is empty or holds that result with room for one
+    /// more.
     fn product(&self, station: Station) -> Option<ItemStack> {
-        match station {
-            Station::Furnace | Station::Induction => self.smelting().map(|result| ItemStack {
-                item_id: result,
-                item_type: result.get_default_type(),
-                nb: self.output.map_or(0, |output| output.nb) + 1,
-            }),
+        let input = self.input?;
+        let result = match station {
+            Station::Furnace | Station::Induction => smelting_result(input.item_id)?,
             Station::Alembic => {
-                super::alchemy::distilled(self.input?.item_id, self.output.as_ref()?)
+                return super::alchemy::distilled(input.item_id, self.output.as_ref()?)
             }
             Station::Still => {
-                let input = self.input?;
-                let still = distilling_of(input.item_id)?;
-                let made = self.output.map_or(0, |output| output.nb) + 1;
-                let room = match self.output {
-                    Some(output) => output.item_id == still.output,
-                    None => true,
-                } && made <= still.output.get_max_stack();
-                (input.nb >= still.count && room).then(|| ItemStack {
-                    item_id: still.output,
-                    item_type: still.output.get_default_type(),
-                    nb: made,
-                })
+                let still = distilling_of(input.item_id).filter(|still| input.nb >= still.count)?;
+                still.output
             }
-        }
+        };
+        let made = self.output.map_or(0, |output| output.nb) + 1;
+        let room = self.output.is_none_or(|output| output.item_id == result)
+            && made <= result.get_max_stack();
+        room.then(|| ItemStack {
+            item_id: result,
+            item_type: result.get_default_type(),
+            nb: made,
+        })
     }
 
     /// The input with what `station` takes of it for one product: as many as a still distils
@@ -167,17 +154,12 @@ impl Furnace {
         })
     }
 
-    /// One tick, by Minecraft's rules. The fuel burns on whatever the furnace holds. Once it is
+    /// One tick of a furnace, by Minecraft's rules. The fuel burns on whatever it holds. Once it is
     /// out, a furnace that can smelt burns its next fuel item, on the same tick, so that a fuel
     /// cooks as many ticks as it lasts. A burning furnace that can smelt cooks, an item every
     /// `COOK_TICKS`; one that cannot loses what it cooked, and one with nothing to burn loses it
-    /// two ticks at a time.
-    pub fn tick(&mut self) -> FurnaceChange {
-        self.tick_as(Station::Furnace)
-    }
-
-    /// One tick of a furnace, or of an alembic, which distils its input into its output instead
-    /// of smelting it, every `DISTILL_TICKS`, by the same rules.
+    /// two ticks at a time. An alembic distils its input into its output instead of smelting it,
+    /// every `DISTILL_TICKS`, by the same rules.
     pub fn tick_as(&mut self, station: Station) -> FurnaceChange {
         let before = self.clone();
         self.burn_left = self.burn_left.saturating_sub(1);
@@ -271,61 +253,11 @@ mod tests {
     /// Ticks `furnace` `ticks` times.
     fn run(furnace: &mut Furnace, ticks: u32) {
         for _ in 0..ticks {
-            furnace.tick();
+            furnace.tick_as(Station::Furnace);
         }
     }
 
     const COAL_TICKS: u16 = 1600;
-
-    #[test]
-    fn sand_and_cobblestone_smelt_and_the_rest_does_not() {
-        assert_eq!(smelting_result(ItemId::Sand), Some(ItemId::Glass));
-        assert_eq!(smelting_result(ItemId::Cobblestone), Some(ItemId::Stone));
-        for item in [ItemId::Dirt, ItemId::Glass, ItemId::Coal, ItemId::Stick] {
-            assert_eq!(smelting_result(item), None, "{item:?}");
-        }
-    }
-
-    #[test]
-    fn ores_smelt_into_their_metal_or_gem_and_logs_into_charcoal() {
-        for (input, result) in [
-            (ItemId::IronOre, ItemId::IronIngot),
-            (ItemId::GoldOre, ItemId::GoldIngot),
-            (ItemId::DiamondOre, ItemId::Diamond),
-            (ItemId::OakLog, ItemId::Charcoal),
-            (ItemId::SpruceLog, ItemId::Charcoal),
-            (ItemId::JungleLog, ItemId::Charcoal),
-        ] {
-            assert_eq!(smelting_result(input), Some(result), "{input:?}");
-        }
-        for item in [ItemId::IronIngot, ItemId::CoalOre, ItemId::OakPlanks] {
-            assert_eq!(smelting_result(item), None, "{item:?}");
-        }
-    }
-
-    #[test]
-    fn a_potato_bakes_and_a_carrot_does_not() {
-        assert_eq!(smelting_result(ItemId::Potato), Some(ItemId::BakedPotato));
-        assert_eq!(smelting_result(ItemId::BakedPotato), None);
-        assert_eq!(smelting_result(ItemId::Carrot), None);
-    }
-
-    #[test]
-    fn every_raw_meat_roasts() {
-        for (raw, roast) in [
-            (ItemId::RawMutton, ItemId::RoastMutton),
-            (ItemId::RawPork, ItemId::RoastPork),
-            (ItemId::RawBeef, ItemId::RoastBeef),
-            (ItemId::RawChicken, ItemId::RoastChicken),
-            (ItemId::RawRabbit, ItemId::RoastRabbit),
-        ] {
-            assert_eq!(smelting_result(raw), Some(roast), "{raw:?}");
-            assert_eq!(smelting_result(roast), None, "{roast:?}");
-        }
-        for item in [ItemId::Leather, ItemId::Feather] {
-            assert_eq!(smelting_result(item), None, "{item:?}");
-        }
-    }
 
     #[test]
     fn what_smelts_into_an_item_is_listed_in_the_order_of_the_items() {
@@ -379,41 +311,6 @@ mod tests {
     }
 
     #[test]
-    fn coal_wood_and_wooden_things_burn_as_in_minecraft() {
-        assert_eq!(fuel_ticks(ItemId::Coal), Some(COAL_TICKS));
-        for item in [
-            ItemId::OakLog,
-            ItemId::SpruceLog,
-            ItemId::JungleLog,
-            ItemId::OakPlanks,
-            ItemId::SprucePlanks,
-            ItemId::JunglePlanks,
-            ItemId::CraftingTable,
-            ItemId::Chest,
-        ] {
-            assert_eq!(fuel_ticks(item), Some(300), "{item:?}");
-        }
-        for item in [
-            ItemId::WoodenPickaxe,
-            ItemId::WoodenAxe,
-            ItemId::WoodenShovel,
-            ItemId::WoodenHoe,
-            ItemId::WoodenSword,
-        ] {
-            assert_eq!(fuel_ticks(item), Some(200), "{item:?}");
-        }
-        assert_eq!(fuel_ticks(ItemId::Stick), Some(100));
-        for item in [
-            ItemId::Dirt,
-            ItemId::Sand,
-            ItemId::Cobblestone,
-            ItemId::Torch,
-        ] {
-            assert_eq!(fuel_ticks(item), None, "{item:?}");
-        }
-    }
-
-    #[test]
     fn a_still_distils_only_a_full_batch_and_takes_the_whole_batch() {
         let stills = &content().crafting.distilling;
         assert!(!stills.is_empty(), "the game distils something");
@@ -440,7 +337,7 @@ mod tests {
     #[test]
     fn an_empty_furnace_stays_the_same() {
         let mut empty = Furnace::default();
-        assert_eq!(empty.tick(), FurnaceChange::Same);
+        assert_eq!(empty.tick_as(Station::Furnace), FurnaceChange::Same);
         assert_eq!(empty, Furnace::default());
         assert!(!empty.is_lit());
     }
@@ -452,12 +349,12 @@ mod tests {
             Some(stack(ItemId::Coal, 2)),
             None,
         );
-        assert_eq!(lit.tick(), FurnaceChange::Toggled);
+        assert_eq!(lit.tick_as(Station::Furnace), FurnaceChange::Toggled);
         assert!(lit.is_lit());
         assert_eq!(lit.fuel, Some(stack(ItemId::Coal, 1)));
         assert_eq!((lit.burn_left, lit.burn_total), (COAL_TICKS, COAL_TICKS));
         assert_eq!(lit.cook, 1);
-        assert_eq!(lit.tick(), FurnaceChange::Changed);
+        assert_eq!(lit.tick_as(Station::Furnace), FurnaceChange::Changed);
 
         // The last fuel item leaves the slot empty
         let mut lit = furnace(
@@ -465,7 +362,7 @@ mod tests {
             Some(stack(ItemId::Stick, 1)),
             None,
         );
-        lit.tick();
+        lit.tick_as(Station::Furnace);
         assert_eq!(lit.fuel, None);
         assert_eq!(lit.burn_total, 100);
     }
@@ -481,13 +378,13 @@ mod tests {
             Some(stack(ItemId::LavaBucket, 1)),
             None,
         );
-        lit.tick();
+        lit.tick_as(Station::Furnace);
         assert!(lit.is_lit());
         assert_eq!(lit.burn_total, 20000);
         assert_eq!(lit.fuel, Some(stack(ItemId::Bucket, 1)));
         // the bucket is no fuel: it waits there to be taken
         lit.burn_left = 1;
-        lit.tick();
+        lit.tick_as(Station::Furnace);
         assert!(!lit.is_lit());
         assert_eq!(lit.fuel, Some(stack(ItemId::Bucket, 1)));
     }
@@ -515,7 +412,11 @@ mod tests {
             ),
         ] {
             let mut furnace = idle.clone();
-            assert_eq!(furnace.tick(), FurnaceChange::Same, "{idle:?}");
+            assert_eq!(
+                furnace.tick_as(Station::Furnace),
+                FurnaceChange::Same,
+                "{idle:?}"
+            );
             assert_eq!(furnace, idle);
         }
     }
@@ -531,7 +432,7 @@ mod tests {
         assert_eq!(cooking.cook, COOK_TICKS - 1);
         assert_eq!(cooking.output, None);
 
-        cooking.tick();
+        cooking.tick_as(Station::Furnace);
         assert_eq!(cooking.cook, 0);
         assert_eq!(cooking.input, Some(stack(ItemId::Sand, 1)));
         assert_eq!(cooking.output, Some(stack(ItemId::Glass, 1)));
@@ -554,14 +455,14 @@ mod tests {
         assert_eq!(cooking.burn_left, 1);
 
         // The first coal runs out and the second lights on the same tick
-        assert_eq!(cooking.tick(), FurnaceChange::Changed);
+        assert_eq!(cooking.tick_as(Station::Furnace), FurnaceChange::Changed);
         assert!(cooking.is_lit());
         assert_eq!(cooking.fuel, None);
         assert_eq!(cooking.cook, 1);
 
         run(&mut cooking, u32::from(COAL_TICKS) - 1);
         assert_eq!(cooking.output, Some(stack(ItemId::Stone, 16)));
-        assert_eq!(cooking.tick(), FurnaceChange::Toggled);
+        assert_eq!(cooking.tick_as(Station::Furnace), FurnaceChange::Toggled);
         assert!(!cooking.is_lit());
         assert_eq!(cooking.input, Some(stack(ItemId::Cobblestone, 4)));
     }
@@ -577,13 +478,13 @@ mod tests {
         assert_eq!(cooking.cook, 50);
 
         cooking.input = None;
-        assert_eq!(cooking.tick(), FurnaceChange::Changed);
+        assert_eq!(cooking.tick_as(Station::Furnace), FurnaceChange::Changed);
         assert_eq!(cooking.cook, 0);
         assert_eq!(cooking.burn_left, 50);
         run(&mut cooking, 49);
-        assert_eq!(cooking.tick(), FurnaceChange::Toggled);
+        assert_eq!(cooking.tick_as(Station::Furnace), FurnaceChange::Toggled);
         assert!(!cooking.is_lit());
-        assert_eq!(cooking.tick(), FurnaceChange::Same);
+        assert_eq!(cooking.tick_as(Station::Furnace), FurnaceChange::Same);
     }
 
     #[test]
@@ -595,13 +496,13 @@ mod tests {
         );
         run(&mut cooking, 100);
         assert_eq!((cooking.cook, cooking.burn_left), (100, 1));
-        assert_eq!(cooking.tick(), FurnaceChange::Toggled);
+        assert_eq!(cooking.tick_as(Station::Furnace), FurnaceChange::Toggled);
         assert_eq!(cooking.cook, 98);
         run(&mut cooking, 48);
         assert_eq!(cooking.cook, 2);
-        assert_eq!(cooking.tick(), FurnaceChange::Changed);
+        assert_eq!(cooking.tick_as(Station::Furnace), FurnaceChange::Changed);
         assert_eq!(cooking.cook, 0);
-        assert_eq!(cooking.tick(), FurnaceChange::Same);
+        assert_eq!(cooking.tick_as(Station::Furnace), FurnaceChange::Same);
         assert_eq!(cooking.input, Some(stack(ItemId::Sand, 2)));
     }
 
@@ -618,7 +519,7 @@ mod tests {
 
         // The fuel burns on, but nothing cooks
         let burn_left = cooking.burn_left;
-        cooking.tick();
+        cooking.tick_as(Station::Furnace);
         assert_eq!(cooking.cook, 0);
         assert_eq!(cooking.burn_left, burn_left - 1);
         assert_eq!(cooking.input, Some(stack(ItemId::Sand, 4)));

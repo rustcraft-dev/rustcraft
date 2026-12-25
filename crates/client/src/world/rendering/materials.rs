@@ -34,7 +34,7 @@ use bevy::render::storage::ShaderBuffer;
 use bevy::render::texture::GpuImage;
 use bevy::shader::ShaderRef;
 use serde::Deserialize;
-use shared::world::{BlockId, GameElementId, ItemId};
+use shared::world::{BlockId, ItemId};
 use shared::GameFolderPaths;
 use std::collections::{HashMap, HashSet};
 use std::marker::PhantomData;
@@ -1304,7 +1304,7 @@ fn build_block_textures(
 
 /// One image holding every texture of `atlas_handles`, or `None` while some of them are still
 /// loading. Pixel art is sampled without smoothing.
-fn build_texture_atlas<T: GameElementId>(
+fn build_texture_atlas<T>(
     atlas_handles: &AtlasHandles<T>,
     images: &mut Assets<Image>,
     texture_atlases: &mut Assets<TextureAtlasLayout>,

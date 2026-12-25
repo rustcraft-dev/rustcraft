@@ -123,8 +123,7 @@ impl Flight {
         let previous = before.floor().as_ivec3();
         match world.get_block(cell).map(|block| block.id.get_visibility()) {
             Some(BlockTransparency::Solid) => {
-                let below = previous - IVec3::Y;
-                if cell == below || (cell.y < previous.y && self.velocity.y < 0.0) {
+                if cell.y < previous.y {
                     return Some(Landing::Rest(previous));
                 }
                 return Some(Landing::Crash(previous));

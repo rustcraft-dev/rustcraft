@@ -203,7 +203,7 @@ the ghost of a recipe over the grid (`ui/hud/inventory/ghost.rs`) call it too, s
 agree with the server.
 
 A furnace (`crates/shared/src/world/furnace.rs`) holds an input, a fuel and an output stack, and how
-long its fuel still burns and its input has cooked; `Furnace::tick` applies Minecraft's rules
+long its fuel still burns and its input has cooked; `Furnace::tick_as` applies Minecraft's rules
 to it, from the content's tables `smelting_result` and `fuel_ticks`, which the dialog and the item
 browser read too. The `ChunkMap` keeps the chests' contents and the furnaces in one generic
 store, `Held<T>`, by position, with the positions whose value changed. An open furnace

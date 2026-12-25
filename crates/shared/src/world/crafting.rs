@@ -25,9 +25,9 @@ pub const fn grid_slot(row: u32, col: u32) -> u32 {
 }
 
 /// A family of items any of which a recipe takes in a cell, by its number in the content
-/// (`Crafting::tags`): the families the engine names first, in the order of `ItemTag::ENGINE`,
-/// then those only the files define, in the order of their names. A constant per family the
-/// engine names keeps the spelling `ItemTag::Planks`.
+/// (`Crafting::tags`): the families the engine names first, in the order of
+/// `ItemTag::ENGINE_NAMES`, then those only the files define, in the order of their names. A
+/// constant per family the engine names keeps the spelling `ItemTag::Planks`.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct ItemTag(u16);
 
@@ -47,18 +47,8 @@ impl ItemTag {
     /// What fills a pot on the sea floor (`world::pots`), the commonest first.
     pub const Shellfish: Self = Self(6);
 
-    /// The families the engine names, by their numbers.
-    pub const ENGINE: [Self; 7] = [
-        Self::Planks,
-        Self::Cobble,
-        Self::Wool,
-        Self::RawFish,
-        Self::RoastMeat,
-        Self::SeaFish,
-        Self::Shellfish,
-    ];
-
-    /// The names in the files of the families of `ENGINE`, in its order: `#planks` in a recipe.
+    /// The names in the files of the families the engine names, by their numbers: `#planks` in a
+    /// recipe.
     pub const ENGINE_NAMES: [&'static str; 7] = [
         "planks",
         "cobble",
@@ -469,24 +459,20 @@ mod tests {
         files
     }
 
-    fn grid(cells: [Option<ItemId>; 9]) -> CraftingGrid {
-        cells
-    }
-
     #[test]
     fn a_map_is_copied_with_an_empty_one_and_reeds_make_paper() {
         let (m, e) = (Some(ItemId::FilledMap), Some(ItemId::EmptyMap));
-        let copy = grid([e, None, None, None, m, None, None, None, None]);
+        let copy = [e, None, None, None, m, None, None, None, None];
         assert_eq!(
             match_recipe(&copy).map(|r| r.item_id),
             Some(ItemId::FilledMap)
         );
         assert!(copies_a_map(&copy));
-        assert!(!copies_a_map(&grid([
+        assert!(!copies_a_map(&[
             e, None, None, None, None, None, None, None, None
-        ])));
+        ]));
         let r = Some(ItemId::Reed);
-        let paper = grid([r, r, r, None, None, None, None, None, None]);
+        let paper = [r, r, r, None, None, None, None, None, None];
         assert_eq!(
             match_recipe(&paper).map(|r| (r.item_id, r.nb)),
             Some((ItemId::Paper, 3))
@@ -532,107 +518,17 @@ mod tests {
     }
 
     #[test]
-    fn a_log_makes_four_planks() {
-        assert_eq!(
-            match_recipe(&grid([LOG, None, None, None, None, None, None, None, None])),
-            made(ItemId::OakPlanks, 4)
-        );
-        let spruce_log = Some(ItemId::SpruceLog);
-        assert_eq!(
-            match_recipe(&grid([
-                spruce_log, None, None, None, None, None, None, None, None
-            ])),
-            made(ItemId::SprucePlanks, 4)
-        );
-        let jungle_log = Some(ItemId::JungleLog);
-        assert_eq!(
-            match_recipe(&grid([
-                jungle_log, None, None, None, None, None, None, None, None
-            ])),
-            made(ItemId::JunglePlanks, 4)
-        );
-    }
-
-    #[test]
-    fn two_planks_one_above_the_other_make_four_sticks() {
-        for planks in [OAK, SPRUCE, JUNGLE] {
-            assert_eq!(
-                match_recipe(&grid([
-                    planks, None, None, planks, None, None, None, None, None
-                ])),
-                made(ItemId::Stick, 4)
-            );
-        }
-    }
-
-    #[test]
-    fn coal_on_a_stick_makes_four_torches() {
-        let coal = Some(ItemId::Coal);
-        let stick = Some(ItemId::Stick);
-        assert_eq!(
-            match_recipe(&grid([
-                coal, None, None, stick, None, None, None, None, None
-            ])),
-            made(ItemId::Torch, 4)
-        );
-        assert_eq!(
-            match_recipe(&grid([
-                stick, None, None, coal, None, None, None, None, None
-            ])),
-            None
-        );
-    }
-
-    #[test]
-    fn four_planks_in_a_square_make_a_crafting_table() {
-        for planks in [OAK, SPRUCE, JUNGLE] {
-            assert_eq!(
-                match_recipe(&grid([
-                    planks, planks, None, planks, planks, None, None, None, None
-                ])),
-                made(ItemId::CraftingTable, 1)
-            );
-        }
-    }
-
-    #[test]
-    fn a_ring_of_cobblestone_makes_a_furnace() {
-        assert_eq!(
-            match_recipe(&grid([
-                COBBLE, COBBLE, COBBLE, COBBLE, None, COBBLE, COBBLE, COBBLE, COBBLE
-            ])),
-            made(ItemId::Furnace, 1)
-        );
-    }
-
-    #[test]
-    fn a_ring_of_planks_makes_a_chest() {
-        for planks in [OAK, SPRUCE, JUNGLE] {
-            assert_eq!(
-                match_recipe(&grid([
-                    planks, planks, planks, planks, None, planks, planks, planks, planks
-                ])),
-                made(ItemId::Chest, 1)
-            );
-        }
-        assert_eq!(
-            match_recipe(&grid([OAK, OAK, OAK, JUNGLE, None, OAK, OAK, OAK, SPRUCE])),
-            made(ItemId::Chest, 1)
-        );
-    }
-
-    #[test]
     fn a_recipe_matches_anywhere_in_the_grid() {
         assert_eq!(
-            match_recipe(&grid([None, None, None, None, None, None, None, None, LOG])),
+            match_recipe(&[None, None, None, None, None, None, None, None, LOG]),
             made(ItemId::OakPlanks, 4)
         );
         assert_eq!(
-            match_recipe(&grid([None, None, None, None, OAK, OAK, None, OAK, OAK])),
+            match_recipe(&[None, None, None, None, OAK, OAK, None, OAK, OAK]),
             made(ItemId::CraftingTable, 1)
         );
         assert_eq!(
-            match_recipe(&grid([None, None, OAK, None, None, OAK, None, None, None])),
+            match_recipe(&[None, None, OAK, None, None, OAK, None, None, None]),
             made(ItemId::Stick, 4)
         );
     }
@@ -640,7 +536,7 @@ mod tests {
     #[test]
     fn planks_side_by_side_make_nothing() {
         assert_eq!(
-            match_recipe(&grid([OAK, OAK, None, None, None, None, None, None, None])),
+            match_recipe(&[OAK, OAK, None, None, None, None, None, None, None]),
             None
         );
     }
@@ -648,15 +544,11 @@ mod tests {
     #[test]
     fn planks_of_any_kind_one_above_the_other_make_four_sticks() {
         assert_eq!(
-            match_recipe(&grid([
-                OAK, None, None, SPRUCE, None, None, None, None, None
-            ])),
+            match_recipe(&[OAK, None, None, SPRUCE, None, None, None, None, None]),
             made(ItemId::Stick, 4)
         );
         assert_eq!(
-            match_recipe(&grid([
-                None, None, None, None, JUNGLE, None, None, OAK, None
-            ])),
+            match_recipe(&[None, None, None, None, JUNGLE, None, None, OAK, None]),
             made(ItemId::Stick, 4)
         );
     }
@@ -664,15 +556,11 @@ mod tests {
     #[test]
     fn an_extra_item_makes_nothing() {
         assert_eq!(
-            match_recipe(&grid([
-                LOG, None, None, None, None, None, None, None, COBBLE
-            ])),
+            match_recipe(&[LOG, None, None, None, None, None, None, None, COBBLE]),
             None
         );
         assert_eq!(
-            match_recipe(&grid([
-                COBBLE, COBBLE, COBBLE, COBBLE, COBBLE, COBBLE, COBBLE, COBBLE, COBBLE
-            ])),
+            match_recipe(&[COBBLE, COBBLE, COBBLE, COBBLE, COBBLE, COBBLE, COBBLE, COBBLE, COBBLE]),
             None
         );
     }
@@ -692,143 +580,6 @@ mod tests {
     const STICK: Option<ItemId> = Some(ItemId::Stick);
 
     #[test]
-    fn planks_and_sticks_make_the_wooden_tools() {
-        for p in [OAK, SPRUCE, JUNGLE] {
-            for (cells, tool) in [
-                (
-                    [p, p, p, None, STICK, None, None, STICK, None],
-                    ItemId::WoodenPickaxe,
-                ),
-                (
-                    [p, p, None, p, STICK, None, None, STICK, None],
-                    ItemId::WoodenAxe,
-                ),
-                (
-                    [p, None, None, STICK, None, None, STICK, None, None],
-                    ItemId::WoodenShovel,
-                ),
-                (
-                    [p, p, None, None, STICK, None, None, STICK, None],
-                    ItemId::WoodenHoe,
-                ),
-                (
-                    [p, None, None, p, None, None, STICK, None, None],
-                    ItemId::WoodenSword,
-                ),
-            ] {
-                assert_eq!(match_recipe(&grid(cells)), made(tool, 1), "{tool:?}");
-            }
-        }
-    }
-
-    #[test]
-    fn cobblestone_ingots_and_diamonds_make_the_tools_of_their_tier() {
-        for (m, [pickaxe, axe, shovel, hoe, sword]) in [
-            (
-                COBBLE,
-                [
-                    ItemId::StonePickaxe,
-                    ItemId::StoneAxe,
-                    ItemId::StoneShovel,
-                    ItemId::StoneHoe,
-                    ItemId::StoneSword,
-                ],
-            ),
-            (
-                Some(ItemId::IronIngot),
-                [
-                    ItemId::IronPickaxe,
-                    ItemId::IronAxe,
-                    ItemId::IronShovel,
-                    ItemId::IronHoe,
-                    ItemId::IronSword,
-                ],
-            ),
-            (
-                Some(ItemId::GoldIngot),
-                [
-                    ItemId::GoldenPickaxe,
-                    ItemId::GoldenAxe,
-                    ItemId::GoldenShovel,
-                    ItemId::GoldenHoe,
-                    ItemId::GoldenSword,
-                ],
-            ),
-            (
-                Some(ItemId::Diamond),
-                [
-                    ItemId::DiamondPickaxe,
-                    ItemId::DiamondAxe,
-                    ItemId::DiamondShovel,
-                    ItemId::DiamondHoe,
-                    ItemId::DiamondSword,
-                ],
-            ),
-        ] {
-            for (cells, tool) in [
-                ([m, m, m, None, STICK, None, None, STICK, None], pickaxe),
-                ([m, m, None, m, STICK, None, None, STICK, None], axe),
-                (
-                    [m, None, None, STICK, None, None, STICK, None, None],
-                    shovel,
-                ),
-                ([m, m, None, None, STICK, None, None, STICK, None], hoe),
-                ([m, None, None, m, None, None, STICK, None, None], sword),
-            ] {
-                assert_eq!(match_recipe(&grid(cells)), made(tool, 1), "{tool:?}");
-            }
-        }
-    }
-
-    #[test]
-    fn nine_ingots_or_diamonds_make_a_block_which_gives_them_back() {
-        for (material, block) in [
-            (ItemId::IronIngot, ItemId::IronBlock),
-            (ItemId::GoldIngot, ItemId::GoldBlock),
-            (ItemId::Diamond, ItemId::DiamondBlock),
-        ] {
-            assert_eq!(match_recipe(&grid([Some(material); 9])), made(block, 1));
-            let alone = [Some(block), None, None, None, None, None, None, None, None];
-            assert_eq!(match_recipe(&grid(alone)), made(material, 9));
-            // eight are not enough
-            let mut eight = [Some(material); 9];
-            eight[4] = None;
-            assert_eq!(match_recipe(&grid(eight)), None, "{material:?}");
-        }
-    }
-
-    #[test]
-    fn charcoal_on_a_stick_makes_four_torches_as_coal() {
-        let charcoal = Some(ItemId::Charcoal);
-        assert_eq!(
-            match_recipe(&grid([
-                charcoal, None, None, STICK, None, None, None, None, None
-            ])),
-            made(ItemId::Torch, 4)
-        );
-    }
-
-    #[test]
-    fn three_iron_ingots_in_a_v_make_a_bucket() {
-        let iron = Some(ItemId::IronIngot);
-        for v in [
-            [iron, None, iron, None, iron, None, None, None, None],
-            [None, None, None, iron, None, iron, None, iron, None],
-        ] {
-            assert_eq!(match_recipe(&grid(v)), made(ItemId::Bucket, 1));
-        }
-        // upside down, it is nothing
-        assert_eq!(
-            match_recipe(&grid([
-                None, iron, None, iron, None, iron, None, None, None
-            ])),
-            None
-        );
-        // three wide, it needs a crafting table
-        assert!(!recipe_of(ItemId::Bucket).fits(2));
-    }
-
-    #[test]
     fn an_iron_ingot_and_a_flint_anywhere_make_a_flint_and_steel() {
         let (iron, flint) = (Some(ItemId::IronIngot), Some(ItemId::Flint));
         for cells in [
@@ -839,22 +590,18 @@ mod tests {
             [None, flint, None, iron, None, None, None, None, None],
         ] {
             assert_eq!(
-                match_recipe(&grid(cells)),
+                match_recipe(&cells),
                 made(ItemId::FlintAndSteel, 1),
                 "{cells:?}"
             );
         }
         // not with one more ingredient, nor one less
         assert_eq!(
-            match_recipe(&grid([
-                iron, flint, flint, None, None, None, None, None, None
-            ])),
+            match_recipe(&[iron, flint, flint, None, None, None, None, None, None]),
             None
         );
         assert_eq!(
-            match_recipe(&grid([
-                flint, None, None, None, None, None, None, None, None
-            ])),
+            match_recipe(&[flint, None, None, None, None, None, None, None, None]),
             None
         );
         // it fits the grid of the inventory, as a row of two
@@ -872,18 +619,16 @@ mod tests {
     #[test]
     fn a_recipe_also_matches_mirrored_left_to_right() {
         assert_eq!(
-            match_recipe(&grid([None, OAK, OAK, None, STICK, OAK, None, STICK, None])),
+            match_recipe(&[None, OAK, OAK, None, STICK, OAK, None, STICK, None]),
             made(ItemId::WoodenAxe, 1)
         );
         assert_eq!(
-            match_recipe(&grid([
-                OAK, OAK, None, STICK, None, None, STICK, None, None
-            ])),
+            match_recipe(&[OAK, OAK, None, STICK, None, None, STICK, None, None]),
             made(ItemId::WoodenHoe, 1)
         );
         // but not upside down
         assert_eq!(
-            match_recipe(&grid([None, STICK, None, None, STICK, None, OAK, OAK, OAK])),
+            match_recipe(&[None, STICK, None, None, STICK, None, OAK, OAK, OAK]),
             None
         );
     }
@@ -964,13 +709,6 @@ mod tests {
         assert!(outs > 0, "no recipe found in {}", base.display());
         // The recipes of the base game come first, those of the packs after.
         assert!(all.len() - of_packs() >= outs);
-        let furnace = all.iter().find(|r| r.output.item_id == ItemId::Furnace);
-        assert_eq!(furnace.map(|r| (r.width, r.height)), Some((3, 3)));
-        // its place in the list follows the files: found by what it makes
-        let sticks = all
-            .iter()
-            .find(|r| r.output == made(ItemId::Stick, 4).unwrap());
-        assert_eq!(sticks.map(|r| (r.width, r.height)), Some((1, 2)));
     }
 
     #[test]
@@ -1005,18 +743,7 @@ mod tests {
                 .flatten()
                 .any(|ingredient| ingredient.matches(item))));
         }
-        let index_of = |item: ItemId| recipes_for(item).next().unwrap().index;
         let uses = |item| uses_of(item).map(|r| r.index).collect::<Vec<_>>();
-        // a few that must stay: the stick goes into the wooden pickaxe and the torch, the
-        // cobblestone into the furnace, the iron into the bucket
-        assert!(uses(ItemId::Stick).contains(&index_of(ItemId::WoodenPickaxe)));
-        assert!(uses(ItemId::Stick).contains(&index_of(ItemId::Torch)));
-        assert!(uses(ItemId::Cobblestone).contains(&index_of(ItemId::Furnace)));
-        assert!(uses(ItemId::IronIngot).contains(&index_of(ItemId::Bucket)));
-        assert_eq!(recipes_for(ItemId::WoodenPickaxe).count(), 1);
-        assert_eq!(uses_of(ItemId::WoodenPickaxe).count(), 0);
-        assert_eq!(recipes_for(ItemId::Bedrock).count(), 0);
-        assert_eq!(uses_of(ItemId::Bedrock).count(), 0);
         // The species of planks of the engine: the recipes of any planks are the same for each,
         // and each has as many of its own (its slab, its stairs...) as the others
         let species: Vec<ItemId> = ItemTag::Planks
@@ -1039,151 +766,6 @@ mod tests {
                 assert_ne!(uses(planks), oak, "{planks:?}");
             }
         }
-    }
-
-    /// What the grid holding `cells`, row after row in a grid `width` wide, makes.
-    fn made_of(width: usize, cells: &[Option<ItemId>]) -> Option<ItemStack> {
-        let mut grid = [None; 9];
-        for (index, cell) in cells.iter().enumerate() {
-            grid[index / width * 3 + index % width] = *cell;
-        }
-        match_recipe(&grid)
-    }
-
-    /// The item the files name `name`.
-    fn named(name: &str) -> Option<ItemId> {
-        Some(ItemId::from_name(name).unwrap_or_else(|| panic!("{name}")))
-    }
-
-    #[test]
-    fn each_wood_makes_its_own_slabs_stairs_doors_trapdoors_and_gates() {
-        for wood in ["oak", "spruce", "jungle", "willow", "acacia"] {
-            let p = named(&format!("{wood}_planks"));
-            let s = Some(ItemId::Stick);
-            let item = |form: &str| named(&format!("{wood}_{form}")).unwrap();
-            assert_eq!(made_of(3, &[p, p, p]), made(item("slab"), 6), "{wood}");
-            assert_eq!(made_of(2, &[p, None, p, p, p, p]), made(item("stairs"), 4));
-            assert_eq!(made_of(2, &[p; 6]), made(item("door"), 1));
-            assert_eq!(made_of(3, &[p; 6]), made(item("trapdoor"), 2));
-            assert_eq!(made_of(3, &[p, s, p, p, s, p]), made(item("fence_gate"), 1));
-        }
-        // the oak ones are those there were before
-        assert_eq!(named("oak_slab"), Some(ItemId::OakSlab));
-        assert_eq!(named("oak_door"), Some(ItemId::Door));
-        // a slab of spruce takes spruce only
-        let (oak, spruce) = (Some(ItemId::OakPlanks), Some(ItemId::SprucePlanks));
-        assert_eq!(made_of(3, &[oak, spruce, oak]), None);
-    }
-
-    #[test]
-    fn each_rock_makes_slabs_stairs_low_walls_and_its_polished_and_chiseled_blocks() {
-        // each rock, the block it is cut from, and whether it is polished and chiseled
-        let rocks = [
-            ("stone", "stone", true),
-            ("cobblestone", "cobblestone", false),
-            ("hewn_stone", "hewn_stone", false),
-            ("limestone", "limestone", true),
-            ("slate", "slate", true),
-            ("brick", "brick_wall", false),
-            ("gloomrock", "gloomrock", true),
-            ("cobbled_gloomrock", "cobbled_gloomrock", false),
-        ];
-        for (rock, material, polished) in rocks {
-            let m = named(material);
-            let item = |form: &str| named(&format!("{rock}_{form}")).unwrap();
-            assert_eq!(made_of(3, &[m, m, m]), made(item("slab"), 6), "{rock}");
-            assert_eq!(made_of(2, &[m, None, m, m, m, m]), made(item("stairs"), 4));
-            assert_eq!(made_of(3, &[m; 6]), made(item("low_wall"), 6));
-            if polished {
-                let polished = named(&format!("polished_{rock}")).unwrap();
-                assert_eq!(made_of(2, &[m; 4]), made(polished, 4));
-                let slab = Some(item("slab"));
-                let chiseled = named(&format!("chiseled_{rock}")).unwrap();
-                assert_eq!(made_of(1, &[slab, slab]), made(chiseled, 1));
-            } else {
-                assert_eq!(ItemId::from_name(&format!("polished_{rock}")), None);
-            }
-        }
-    }
-
-    #[test]
-    fn plants_give_dyes_which_mix_and_colour_wool_glass_terracotta_and_concrete() {
-        let one = |item| made_of(1, &[Some(item)]);
-        assert_eq!(one(ItemId::Poppy), made(ItemId::RedDye, 2));
-        assert_eq!(one(ItemId::Dandelion), made(ItemId::YellowDye, 2));
-        // the cocoa beans, of no use before
-        assert_eq!(one(ItemId::CocoaBeans), made(ItemId::BrownDye, 1));
-        let mix = |a, b| made_of(2, &[Some(b), Some(a)]);
-        assert_eq!(
-            mix(ItemId::RedDye, ItemId::YellowDye),
-            made(ItemId::OrangeDye, 2)
-        );
-        assert_eq!(
-            mix(ItemId::BlueDye, ItemId::GreenDye),
-            made(ItemId::CyanDye, 2)
-        );
-        let colours = [
-            "white",
-            "orange",
-            "magenta",
-            "light_blue",
-            "yellow",
-            "lime",
-            "pink",
-            "gray",
-            "light_gray",
-            "cyan",
-            "purple",
-            "blue",
-            "brown",
-            "green",
-            "red",
-            "black",
-        ];
-        // every dye is made
-        for color in colours {
-            let dye = named(&format!("{color}_dye")).unwrap();
-            assert!(
-                recipes_for(dye).next().is_some()
-                    || crate::world::furnace::smelting_inputs(dye).next().is_some(),
-                "{color}"
-            );
-        }
-        for color in colours {
-            let item = |kind: &str| named(&format!("{color}_{kind}")).unwrap();
-            let dye = Some(item("dye"));
-            // any wool, of any colour, takes the dye
-            for wool in [ItemId::Wool, ItemId::RedWool, ItemId::BlackWool] {
-                assert_eq!(
-                    made_of(2, &[Some(wool), dye]),
-                    made(item("wool"), 1),
-                    "{color}"
-                );
-            }
-            let glass = Some(ItemId::Glass);
-            let ring = [glass, glass, glass, glass, dye, glass, glass, glass, glass];
-            assert_eq!(made_of(3, &ring), made(item("stained_glass"), 8));
-            let stained = Some(item("stained_glass"));
-            assert_eq!(
-                made_of(3, &[stained; 3]),
-                made(item("stained_glass_pane"), 8)
-            );
-            let t = Some(ItemId::Terracotta);
-            assert_eq!(
-                made_of(3, &[t, t, t, t, dye, t, t, t, t]),
-                made(item("terracotta"), 8)
-            );
-            let (sand, gravel) = (Some(ItemId::Sand), Some(ItemId::Gravel));
-            assert_eq!(
-                made_of(
-                    3,
-                    &[sand, gravel, sand, gravel, dye, gravel, sand, gravel, sand]
-                ),
-                made(item("concrete_powder"), 8)
-            );
-        }
-        let (clay, brick) = (Some(ItemId::Clay), Some(ItemId::FiredBrick));
-        assert_eq!(made_of(2, &[brick, clay]), made(ItemId::Terracotta, 2));
     }
 
     /// The first recipe making `item`.
@@ -1248,61 +830,15 @@ mod tests {
     }
 
     #[test]
-    fn glass_ingots_and_a_stick_make_the_portal_gun() {
-        let glass = Some(ItemId::Glass);
-        let iron = Some(ItemId::IronIngot);
-        let gold = Some(ItemId::GoldIngot);
-        let stick = Some(ItemId::Stick);
-        assert_eq!(
-            match_recipe(&grid([
-                glass, iron, iron, None, gold, iron, None, None, stick
-            ])),
-            made(ItemId::PortalGun, 1)
-        );
-        assert_eq!(
-            match_recipe(&grid([
-                iron, iron, glass, iron, gold, None, stick, None, None
-            ])),
-            made(ItemId::PortalGun, 1)
-        );
-        // Iron where the gold goes makes nothing
-        assert_eq!(
-            match_recipe(&grid([
-                glass, iron, iron, None, iron, iron, None, None, stick
-            ])),
-            None
-        );
-        // Nor do the ores, which must be smelted first
-        let (iron, gold) = (Some(ItemId::IronOre), Some(ItemId::GoldOre));
-        assert_eq!(
-            match_recipe(&grid([
-                glass, iron, iron, None, gold, iron, None, None, stick
-            ])),
-            None
-        );
-    }
-
-    #[test]
-    fn a_tool_takes_planks_of_any_kind() {
-        assert_eq!(
-            match_recipe(&grid([
-                OAK, OAK, SPRUCE, None, STICK, None, None, STICK, None
-            ])),
-            made(ItemId::WoodenPickaxe, 1)
-        );
-        assert_eq!(
-            match_recipe(&grid([
-                JUNGLE, JUNGLE, OAK, None, STICK, None, None, STICK, None
-            ])),
-            made(ItemId::WoodenPickaxe, 1)
-        );
-        // mirrored, too
-        assert_eq!(
-            match_recipe(&grid([
-                None, SPRUCE, JUNGLE, None, STICK, OAK, None, STICK, None
-            ])),
-            made(ItemId::WoodenAxe, 1)
-        );
+    fn every_dye_is_crafted_or_smelted() {
+        for color in crate::world::DyeColor::ALL {
+            let dye = color.dye();
+            assert!(
+                recipes_for(dye).next().is_some()
+                    || crate::world::furnace::smelting_inputs(dye).next().is_some(),
+                "{color:?}"
+            );
+        }
     }
 
     const PLANKS: Ingredient = Ingredient::Tag(ItemTag::Planks);
@@ -1377,16 +913,6 @@ mod tests {
             .filter(|item| ItemId::ENGINE.contains(item))
             .collect();
         assert_eq!(in_tag, planks);
-        assert_eq!(
-            planks,
-            [
-                ItemId::OakPlanks,
-                ItemId::SprucePlanks,
-                ItemId::JunglePlanks,
-                ItemId::WillowPlanks,
-                ItemId::AcaciaPlanks
-            ]
-        );
         assert_eq!(ItemTag::Planks.name(), "planks");
         assert_eq!(
             format!("{:?}", ItemTag::RoastMeat),

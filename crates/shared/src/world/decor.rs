@@ -82,90 +82,6 @@ pub struct Decor {
 }
 
 impl DyeColor {
-    /// Its bedroll: the red one is the first bedroll.
-    pub fn bedroll(self) -> ItemId {
-        match self {
-            Self::White => ItemId::WhiteBedroll,
-            Self::Orange => ItemId::OrangeBedroll,
-            Self::Magenta => ItemId::MagentaBedroll,
-            Self::LightBlue => ItemId::LightBlueBedroll,
-            Self::Yellow => ItemId::YellowBedroll,
-            Self::Lime => ItemId::LimeBedroll,
-            Self::Pink => ItemId::PinkBedroll,
-            Self::Gray => ItemId::GrayBedroll,
-            Self::LightGray => ItemId::LightGrayBedroll,
-            Self::Cyan => ItemId::CyanBedroll,
-            Self::Purple => ItemId::PurpleBedroll,
-            Self::Blue => ItemId::BlueBedroll,
-            Self::Brown => ItemId::BrownBedroll,
-            Self::Green => ItemId::GreenBedroll,
-            Self::Red => ItemId::Bedroll,
-            Self::Black => ItemId::BlackBedroll,
-        }
-    }
-    /// Its carpet.
-    pub fn carpet(self) -> ItemId {
-        match self {
-            Self::White => ItemId::WhiteCarpet,
-            Self::Orange => ItemId::OrangeCarpet,
-            Self::Magenta => ItemId::MagentaCarpet,
-            Self::LightBlue => ItemId::LightBlueCarpet,
-            Self::Yellow => ItemId::YellowCarpet,
-            Self::Lime => ItemId::LimeCarpet,
-            Self::Pink => ItemId::PinkCarpet,
-            Self::Gray => ItemId::GrayCarpet,
-            Self::LightGray => ItemId::LightGrayCarpet,
-            Self::Cyan => ItemId::CyanCarpet,
-            Self::Purple => ItemId::PurpleCarpet,
-            Self::Blue => ItemId::BlueCarpet,
-            Self::Brown => ItemId::BrownCarpet,
-            Self::Green => ItemId::GreenCarpet,
-            Self::Red => ItemId::RedCarpet,
-            Self::Black => ItemId::BlackCarpet,
-        }
-    }
-    /// Its banner.
-    pub fn banner(self) -> ItemId {
-        match self {
-            Self::White => ItemId::WhiteBanner,
-            Self::Orange => ItemId::OrangeBanner,
-            Self::Magenta => ItemId::MagentaBanner,
-            Self::LightBlue => ItemId::LightBlueBanner,
-            Self::Yellow => ItemId::YellowBanner,
-            Self::Lime => ItemId::LimeBanner,
-            Self::Pink => ItemId::PinkBanner,
-            Self::Gray => ItemId::GrayBanner,
-            Self::LightGray => ItemId::LightGrayBanner,
-            Self::Cyan => ItemId::CyanBanner,
-            Self::Purple => ItemId::PurpleBanner,
-            Self::Blue => ItemId::BlueBanner,
-            Self::Brown => ItemId::BrownBanner,
-            Self::Green => ItemId::GreenBanner,
-            Self::Red => ItemId::RedBanner,
-            Self::Black => ItemId::BlackBanner,
-        }
-    }
-    /// Its lantern.
-    pub fn lantern(self) -> ItemId {
-        match self {
-            Self::White => ItemId::WhiteLantern,
-            Self::Orange => ItemId::OrangeLantern,
-            Self::Magenta => ItemId::MagentaLantern,
-            Self::LightBlue => ItemId::LightBlueLantern,
-            Self::Yellow => ItemId::YellowLantern,
-            Self::Lime => ItemId::LimeLantern,
-            Self::Pink => ItemId::PinkLantern,
-            Self::Gray => ItemId::GrayLantern,
-            Self::LightGray => ItemId::LightGrayLantern,
-            Self::Cyan => ItemId::CyanLantern,
-            Self::Purple => ItemId::PurpleLantern,
-            Self::Blue => ItemId::BlueLantern,
-            Self::Brown => ItemId::BrownLantern,
-            Self::Green => ItemId::GreenLantern,
-            Self::Red => ItemId::RedLantern,
-            Self::Black => ItemId::BlackLantern,
-        }
-    }
     /// The colour of the dye, as a texture of its wool shows it.
     pub fn rgb(self) -> [u8; 3] {
         match self {
@@ -212,6 +128,8 @@ pub const WIDE_CANVASES: [(BlockId, BlockId); 3] = [
 impl BlockId {
     /// What the block is, if it is one of the furniture.
     pub fn decor(self) -> Option<Decor> {
+        let standing = DecorKind::Lantern { hanging: false };
+        let hanging = DecorKind::Lantern { hanging: true };
         let (kind, base, item) = match self {
             Self::WhiteBedroll => (DecorKind::Bedroll, Self::Wool, ItemId::WhiteBedroll),
             Self::OrangeBedroll => (DecorKind::Bedroll, Self::Wool, ItemId::OrangeBedroll),
@@ -273,7 +191,10 @@ impl BlockId {
             Self::BlackCarpet => (DecorKind::Carpet, Self::BlackWool, ItemId::BlackCarpet),
             Self::FlowerPot => (DecorKind::FlowerPot, Self::Clay, ItemId::FlowerPot),
             Self::ItemFrame => (DecorKind::ItemFrame, Self::OakPlanks, ItemId::ItemFrame),
-            Self::DawnPainting => (
+            Self::DawnPainting
+            | Self::MeadowPainting
+            | Self::HarbourPainting
+            | Self::StillLifePainting => (
                 DecorKind::Painting {
                     wide: false,
                     right: false,
@@ -281,31 +202,7 @@ impl BlockId {
                 Self::OakPlanks,
                 ItemId::Painting,
             ),
-            Self::MeadowPainting => (
-                DecorKind::Painting {
-                    wide: false,
-                    right: false,
-                },
-                Self::OakPlanks,
-                ItemId::Painting,
-            ),
-            Self::HarbourPainting => (
-                DecorKind::Painting {
-                    wide: false,
-                    right: false,
-                },
-                Self::OakPlanks,
-                ItemId::Painting,
-            ),
-            Self::StillLifePainting => (
-                DecorKind::Painting {
-                    wide: false,
-                    right: false,
-                },
-                Self::OakPlanks,
-                ItemId::Painting,
-            ),
-            Self::ValleyPainting => (
+            Self::ValleyPainting | Self::SeascapePainting | Self::ForestPainting => (
                 DecorKind::Painting {
                     wide: true,
                     right: false,
@@ -313,46 +210,16 @@ impl BlockId {
                 Self::OakPlanks,
                 ItemId::WidePainting,
             ),
-            Self::ValleyPaintingRight => (
-                DecorKind::Painting {
-                    wide: true,
-                    right: true,
-                },
-                Self::OakPlanks,
-                ItemId::WidePainting,
-            ),
-            Self::SeascapePainting => (
-                DecorKind::Painting {
-                    wide: true,
-                    right: false,
-                },
-                Self::OakPlanks,
-                ItemId::WidePainting,
-            ),
-            Self::SeascapePaintingRight => (
-                DecorKind::Painting {
-                    wide: true,
-                    right: true,
-                },
-                Self::OakPlanks,
-                ItemId::WidePainting,
-            ),
-            Self::ForestPainting => (
-                DecorKind::Painting {
-                    wide: true,
-                    right: false,
-                },
-                Self::OakPlanks,
-                ItemId::WidePainting,
-            ),
-            Self::ForestPaintingRight => (
-                DecorKind::Painting {
-                    wide: true,
-                    right: true,
-                },
-                Self::OakPlanks,
-                ItemId::WidePainting,
-            ),
+            Self::ValleyPaintingRight | Self::SeascapePaintingRight | Self::ForestPaintingRight => {
+                (
+                    DecorKind::Painting {
+                        wide: true,
+                        right: true,
+                    },
+                    Self::OakPlanks,
+                    ItemId::WidePainting,
+                )
+            }
             Self::WhiteBanner => (DecorKind::Banner, Self::Wool, ItemId::WhiteBanner),
             Self::OrangeBanner => (DecorKind::Banner, Self::OrangeWool, ItemId::OrangeBanner),
             Self::MagentaBanner => (DecorKind::Banner, Self::MagentaWool, ItemId::MagentaBanner),
@@ -377,166 +244,38 @@ impl BlockId {
             Self::GreenBanner => (DecorKind::Banner, Self::GreenWool, ItemId::GreenBanner),
             Self::RedBanner => (DecorKind::Banner, Self::RedWool, ItemId::RedBanner),
             Self::BlackBanner => (DecorKind::Banner, Self::BlackWool, ItemId::BlackBanner),
-            Self::WhiteLantern => (
-                DecorKind::Lantern { hanging: false },
-                Self::Lantern,
-                ItemId::WhiteLantern,
-            ),
-            Self::OrangeLantern => (
-                DecorKind::Lantern { hanging: false },
-                Self::Lantern,
-                ItemId::OrangeLantern,
-            ),
-            Self::MagentaLantern => (
-                DecorKind::Lantern { hanging: false },
-                Self::Lantern,
-                ItemId::MagentaLantern,
-            ),
-            Self::LightBlueLantern => (
-                DecorKind::Lantern { hanging: false },
-                Self::Lantern,
-                ItemId::LightBlueLantern,
-            ),
-            Self::YellowLantern => (
-                DecorKind::Lantern { hanging: false },
-                Self::Lantern,
-                ItemId::YellowLantern,
-            ),
-            Self::LimeLantern => (
-                DecorKind::Lantern { hanging: false },
-                Self::Lantern,
-                ItemId::LimeLantern,
-            ),
-            Self::PinkLantern => (
-                DecorKind::Lantern { hanging: false },
-                Self::Lantern,
-                ItemId::PinkLantern,
-            ),
-            Self::GrayLantern => (
-                DecorKind::Lantern { hanging: false },
-                Self::Lantern,
-                ItemId::GrayLantern,
-            ),
-            Self::LightGrayLantern => (
-                DecorKind::Lantern { hanging: false },
-                Self::Lantern,
-                ItemId::LightGrayLantern,
-            ),
-            Self::CyanLantern => (
-                DecorKind::Lantern { hanging: false },
-                Self::Lantern,
-                ItemId::CyanLantern,
-            ),
-            Self::PurpleLantern => (
-                DecorKind::Lantern { hanging: false },
-                Self::Lantern,
-                ItemId::PurpleLantern,
-            ),
-            Self::BlueLantern => (
-                DecorKind::Lantern { hanging: false },
-                Self::Lantern,
-                ItemId::BlueLantern,
-            ),
-            Self::BrownLantern => (
-                DecorKind::Lantern { hanging: false },
-                Self::Lantern,
-                ItemId::BrownLantern,
-            ),
-            Self::GreenLantern => (
-                DecorKind::Lantern { hanging: false },
-                Self::Lantern,
-                ItemId::GreenLantern,
-            ),
-            Self::RedLantern => (
-                DecorKind::Lantern { hanging: false },
-                Self::Lantern,
-                ItemId::RedLantern,
-            ),
-            Self::BlackLantern => (
-                DecorKind::Lantern { hanging: false },
-                Self::Lantern,
-                ItemId::BlackLantern,
-            ),
-            Self::HangingWhiteLantern => (
-                DecorKind::Lantern { hanging: true },
-                Self::Lantern,
-                ItemId::WhiteLantern,
-            ),
-            Self::HangingOrangeLantern => (
-                DecorKind::Lantern { hanging: true },
-                Self::Lantern,
-                ItemId::OrangeLantern,
-            ),
-            Self::HangingMagentaLantern => (
-                DecorKind::Lantern { hanging: true },
-                Self::Lantern,
-                ItemId::MagentaLantern,
-            ),
-            Self::HangingLightBlueLantern => (
-                DecorKind::Lantern { hanging: true },
-                Self::Lantern,
-                ItemId::LightBlueLantern,
-            ),
-            Self::HangingYellowLantern => (
-                DecorKind::Lantern { hanging: true },
-                Self::Lantern,
-                ItemId::YellowLantern,
-            ),
-            Self::HangingLimeLantern => (
-                DecorKind::Lantern { hanging: true },
-                Self::Lantern,
-                ItemId::LimeLantern,
-            ),
-            Self::HangingPinkLantern => (
-                DecorKind::Lantern { hanging: true },
-                Self::Lantern,
-                ItemId::PinkLantern,
-            ),
-            Self::HangingGrayLantern => (
-                DecorKind::Lantern { hanging: true },
-                Self::Lantern,
-                ItemId::GrayLantern,
-            ),
-            Self::HangingLightGrayLantern => (
-                DecorKind::Lantern { hanging: true },
-                Self::Lantern,
-                ItemId::LightGrayLantern,
-            ),
-            Self::HangingCyanLantern => (
-                DecorKind::Lantern { hanging: true },
-                Self::Lantern,
-                ItemId::CyanLantern,
-            ),
-            Self::HangingPurpleLantern => (
-                DecorKind::Lantern { hanging: true },
-                Self::Lantern,
-                ItemId::PurpleLantern,
-            ),
-            Self::HangingBlueLantern => (
-                DecorKind::Lantern { hanging: true },
-                Self::Lantern,
-                ItemId::BlueLantern,
-            ),
-            Self::HangingBrownLantern => (
-                DecorKind::Lantern { hanging: true },
-                Self::Lantern,
-                ItemId::BrownLantern,
-            ),
-            Self::HangingGreenLantern => (
-                DecorKind::Lantern { hanging: true },
-                Self::Lantern,
-                ItemId::GreenLantern,
-            ),
-            Self::HangingRedLantern => (
-                DecorKind::Lantern { hanging: true },
-                Self::Lantern,
-                ItemId::RedLantern,
-            ),
-            Self::HangingBlackLantern => (
-                DecorKind::Lantern { hanging: true },
-                Self::Lantern,
-                ItemId::BlackLantern,
-            ),
+            Self::WhiteLantern => (standing, Self::Lantern, ItemId::WhiteLantern),
+            Self::OrangeLantern => (standing, Self::Lantern, ItemId::OrangeLantern),
+            Self::MagentaLantern => (standing, Self::Lantern, ItemId::MagentaLantern),
+            Self::LightBlueLantern => (standing, Self::Lantern, ItemId::LightBlueLantern),
+            Self::YellowLantern => (standing, Self::Lantern, ItemId::YellowLantern),
+            Self::LimeLantern => (standing, Self::Lantern, ItemId::LimeLantern),
+            Self::PinkLantern => (standing, Self::Lantern, ItemId::PinkLantern),
+            Self::GrayLantern => (standing, Self::Lantern, ItemId::GrayLantern),
+            Self::LightGrayLantern => (standing, Self::Lantern, ItemId::LightGrayLantern),
+            Self::CyanLantern => (standing, Self::Lantern, ItemId::CyanLantern),
+            Self::PurpleLantern => (standing, Self::Lantern, ItemId::PurpleLantern),
+            Self::BlueLantern => (standing, Self::Lantern, ItemId::BlueLantern),
+            Self::BrownLantern => (standing, Self::Lantern, ItemId::BrownLantern),
+            Self::GreenLantern => (standing, Self::Lantern, ItemId::GreenLantern),
+            Self::RedLantern => (standing, Self::Lantern, ItemId::RedLantern),
+            Self::BlackLantern => (standing, Self::Lantern, ItemId::BlackLantern),
+            Self::HangingWhiteLantern => (hanging, Self::Lantern, ItemId::WhiteLantern),
+            Self::HangingOrangeLantern => (hanging, Self::Lantern, ItemId::OrangeLantern),
+            Self::HangingMagentaLantern => (hanging, Self::Lantern, ItemId::MagentaLantern),
+            Self::HangingLightBlueLantern => (hanging, Self::Lantern, ItemId::LightBlueLantern),
+            Self::HangingYellowLantern => (hanging, Self::Lantern, ItemId::YellowLantern),
+            Self::HangingLimeLantern => (hanging, Self::Lantern, ItemId::LimeLantern),
+            Self::HangingPinkLantern => (hanging, Self::Lantern, ItemId::PinkLantern),
+            Self::HangingGrayLantern => (hanging, Self::Lantern, ItemId::GrayLantern),
+            Self::HangingLightGrayLantern => (hanging, Self::Lantern, ItemId::LightGrayLantern),
+            Self::HangingCyanLantern => (hanging, Self::Lantern, ItemId::CyanLantern),
+            Self::HangingPurpleLantern => (hanging, Self::Lantern, ItemId::PurpleLantern),
+            Self::HangingBlueLantern => (hanging, Self::Lantern, ItemId::BlueLantern),
+            Self::HangingBrownLantern => (hanging, Self::Lantern, ItemId::BrownLantern),
+            Self::HangingGreenLantern => (hanging, Self::Lantern, ItemId::GreenLantern),
+            Self::HangingRedLantern => (hanging, Self::Lantern, ItemId::RedLantern),
+            Self::HangingBlackLantern => (hanging, Self::Lantern, ItemId::BlackLantern),
             _ => return None,
         };
         Some(Decor { kind, base, item })
@@ -557,25 +296,14 @@ impl BlockId {
 
     /// For a standing lantern of a colour: the same, hung under a block.
     pub fn hanging_lantern(self) -> Option<BlockId> {
-        match self {
-            Self::WhiteLantern => Some(Self::HangingWhiteLantern),
-            Self::OrangeLantern => Some(Self::HangingOrangeLantern),
-            Self::MagentaLantern => Some(Self::HangingMagentaLantern),
-            Self::LightBlueLantern => Some(Self::HangingLightBlueLantern),
-            Self::YellowLantern => Some(Self::HangingYellowLantern),
-            Self::LimeLantern => Some(Self::HangingLimeLantern),
-            Self::PinkLantern => Some(Self::HangingPinkLantern),
-            Self::GrayLantern => Some(Self::HangingGrayLantern),
-            Self::LightGrayLantern => Some(Self::HangingLightGrayLantern),
-            Self::CyanLantern => Some(Self::HangingCyanLantern),
-            Self::PurpleLantern => Some(Self::HangingPurpleLantern),
-            Self::BlueLantern => Some(Self::HangingBlueLantern),
-            Self::BrownLantern => Some(Self::HangingBrownLantern),
-            Self::GreenLantern => Some(Self::HangingGreenLantern),
-            Self::RedLantern => Some(Self::HangingRedLantern),
-            Self::BlackLantern => Some(Self::HangingBlackLantern),
-            _ => None,
-        }
+        let standing = self
+            .decor()
+            .filter(|decor| decor.kind == DecorKind::Lantern { hanging: false })?;
+        let hung = Decor {
+            kind: DecorKind::Lantern { hanging: true },
+            ..standing
+        };
+        Self::ENGINE.into_iter().find(|id| id.decor() == Some(hung))
     }
 
     /// For a canvas: the next one of its size that a click shows, both halves for one of two
@@ -669,100 +397,6 @@ pub fn chair_heading(direction: BlockDirection) -> f32 {
 }
 
 impl ItemId {
-    /// The block a new item of the furniture places, `None` for the book and the other items.
-    /// A painting places the first canvas of its size, then shows the next at each click.
-    pub fn decor_block(self) -> Option<BlockId> {
-        match self {
-            Self::WhiteBedroll => Some(BlockId::WhiteBedroll),
-            Self::OrangeBedroll => Some(BlockId::OrangeBedroll),
-            Self::MagentaBedroll => Some(BlockId::MagentaBedroll),
-            Self::LightBlueBedroll => Some(BlockId::LightBlueBedroll),
-            Self::YellowBedroll => Some(BlockId::YellowBedroll),
-            Self::LimeBedroll => Some(BlockId::LimeBedroll),
-            Self::PinkBedroll => Some(BlockId::PinkBedroll),
-            Self::GrayBedroll => Some(BlockId::GrayBedroll),
-            Self::LightGrayBedroll => Some(BlockId::LightGrayBedroll),
-            Self::CyanBedroll => Some(BlockId::CyanBedroll),
-            Self::PurpleBedroll => Some(BlockId::PurpleBedroll),
-            Self::BlueBedroll => Some(BlockId::BlueBedroll),
-            Self::BrownBedroll => Some(BlockId::BrownBedroll),
-            Self::GreenBedroll => Some(BlockId::GreenBedroll),
-            Self::BlackBedroll => Some(BlockId::BlackBedroll),
-            Self::OakTable => Some(BlockId::OakTable),
-            Self::OakChair => Some(BlockId::OakChair),
-            Self::SpruceTable => Some(BlockId::SpruceTable),
-            Self::SpruceChair => Some(BlockId::SpruceChair),
-            Self::JungleTable => Some(BlockId::JungleTable),
-            Self::JungleChair => Some(BlockId::JungleChair),
-            Self::WillowTable => Some(BlockId::WillowTable),
-            Self::WillowChair => Some(BlockId::WillowChair),
-            Self::AcaciaTable => Some(BlockId::AcaciaTable),
-            Self::AcaciaChair => Some(BlockId::AcaciaChair),
-            Self::BirchTable => Some(BlockId::BirchTable),
-            Self::BirchChair => Some(BlockId::BirchChair),
-            Self::DarkOakTable => Some(BlockId::DarkOakTable),
-            Self::DarkOakChair => Some(BlockId::DarkOakChair),
-            Self::MapleTable => Some(BlockId::MapleTable),
-            Self::MapleChair => Some(BlockId::MapleChair),
-            Self::LarchTable => Some(BlockId::LarchTable),
-            Self::LarchChair => Some(BlockId::LarchChair),
-            Self::Bookshelf => Some(BlockId::Bookshelf),
-            Self::WhiteCarpet => Some(BlockId::WhiteCarpet),
-            Self::OrangeCarpet => Some(BlockId::OrangeCarpet),
-            Self::MagentaCarpet => Some(BlockId::MagentaCarpet),
-            Self::LightBlueCarpet => Some(BlockId::LightBlueCarpet),
-            Self::YellowCarpet => Some(BlockId::YellowCarpet),
-            Self::LimeCarpet => Some(BlockId::LimeCarpet),
-            Self::PinkCarpet => Some(BlockId::PinkCarpet),
-            Self::GrayCarpet => Some(BlockId::GrayCarpet),
-            Self::LightGrayCarpet => Some(BlockId::LightGrayCarpet),
-            Self::CyanCarpet => Some(BlockId::CyanCarpet),
-            Self::PurpleCarpet => Some(BlockId::PurpleCarpet),
-            Self::BlueCarpet => Some(BlockId::BlueCarpet),
-            Self::BrownCarpet => Some(BlockId::BrownCarpet),
-            Self::GreenCarpet => Some(BlockId::GreenCarpet),
-            Self::RedCarpet => Some(BlockId::RedCarpet),
-            Self::BlackCarpet => Some(BlockId::BlackCarpet),
-            Self::FlowerPot => Some(BlockId::FlowerPot),
-            Self::ItemFrame => Some(BlockId::ItemFrame),
-            Self::Painting => Some(BlockId::DawnPainting),
-            Self::WidePainting => Some(BlockId::ValleyPainting),
-            Self::WhiteBanner => Some(BlockId::WhiteBanner),
-            Self::OrangeBanner => Some(BlockId::OrangeBanner),
-            Self::MagentaBanner => Some(BlockId::MagentaBanner),
-            Self::LightBlueBanner => Some(BlockId::LightBlueBanner),
-            Self::YellowBanner => Some(BlockId::YellowBanner),
-            Self::LimeBanner => Some(BlockId::LimeBanner),
-            Self::PinkBanner => Some(BlockId::PinkBanner),
-            Self::GrayBanner => Some(BlockId::GrayBanner),
-            Self::LightGrayBanner => Some(BlockId::LightGrayBanner),
-            Self::CyanBanner => Some(BlockId::CyanBanner),
-            Self::PurpleBanner => Some(BlockId::PurpleBanner),
-            Self::BlueBanner => Some(BlockId::BlueBanner),
-            Self::BrownBanner => Some(BlockId::BrownBanner),
-            Self::GreenBanner => Some(BlockId::GreenBanner),
-            Self::RedBanner => Some(BlockId::RedBanner),
-            Self::BlackBanner => Some(BlockId::BlackBanner),
-            Self::WhiteLantern => Some(BlockId::WhiteLantern),
-            Self::OrangeLantern => Some(BlockId::OrangeLantern),
-            Self::MagentaLantern => Some(BlockId::MagentaLantern),
-            Self::LightBlueLantern => Some(BlockId::LightBlueLantern),
-            Self::YellowLantern => Some(BlockId::YellowLantern),
-            Self::LimeLantern => Some(BlockId::LimeLantern),
-            Self::PinkLantern => Some(BlockId::PinkLantern),
-            Self::GrayLantern => Some(BlockId::GrayLantern),
-            Self::LightGrayLantern => Some(BlockId::LightGrayLantern),
-            Self::CyanLantern => Some(BlockId::CyanLantern),
-            Self::PurpleLantern => Some(BlockId::PurpleLantern),
-            Self::BlueLantern => Some(BlockId::BlueLantern),
-            Self::BrownLantern => Some(BlockId::BrownLantern),
-            Self::GreenLantern => Some(BlockId::GreenLantern),
-            Self::RedLantern => Some(BlockId::RedLantern),
-            Self::BlackLantern => Some(BlockId::BlackLantern),
-            _ => None,
-        }
-    }
-
     /// Whether the item is a plant that a flower pot holds.
     pub fn fits_flower_pot(self) -> bool {
         matches!(
@@ -787,13 +421,6 @@ impl ItemId {
                 | Self::DeadBush
                 | Self::Lavender
         )
-    }
-
-    /// The colour of a banner.
-    pub fn banner_color(self) -> Option<DyeColor> {
-        DyeColor::ALL
-            .into_iter()
-            .find(|color| color.banner() == self)
     }
 }
 
@@ -930,7 +557,9 @@ pub fn dye_banner(cells: &[Option<ItemStack>]) -> Option<ItemStack> {
         .collect();
     let mut banners = filled
         .iter()
-        .filter(|(_, stack)| stack.item_id.banner_color().is_some());
+        .filter(|(_, stack)| {
+            matches!(stack.item_id.get_default_type(), ItemType::Block(id) if id.decor_kind() == Some(DecorKind::Banner))
+        });
     let &(banner_cell, banner) = banners.next()?;
     if banners.next().is_some() {
         return None;
@@ -981,123 +610,6 @@ pub struct Decorations {
     pub signs: Vec<(IVec3, [String; crate::messages::SIGN_LINES])>,
 }
 
-/// The blocks added with the furniture, as a pattern: for the matches over every block.
-#[macro_export]
-macro_rules! new_decor_blocks {
-    () => {
-        $crate::world::BlockId::WhiteBedroll
-            | $crate::world::BlockId::OrangeBedroll
-            | $crate::world::BlockId::MagentaBedroll
-            | $crate::world::BlockId::LightBlueBedroll
-            | $crate::world::BlockId::YellowBedroll
-            | $crate::world::BlockId::LimeBedroll
-            | $crate::world::BlockId::PinkBedroll
-            | $crate::world::BlockId::GrayBedroll
-            | $crate::world::BlockId::LightGrayBedroll
-            | $crate::world::BlockId::CyanBedroll
-            | $crate::world::BlockId::PurpleBedroll
-            | $crate::world::BlockId::BlueBedroll
-            | $crate::world::BlockId::BrownBedroll
-            | $crate::world::BlockId::GreenBedroll
-            | $crate::world::BlockId::BlackBedroll
-            | $crate::world::BlockId::OakTable
-            | $crate::world::BlockId::SpruceTable
-            | $crate::world::BlockId::JungleTable
-            | $crate::world::BlockId::WillowTable
-            | $crate::world::BlockId::AcaciaTable
-            | $crate::world::BlockId::BirchTable
-            | $crate::world::BlockId::DarkOakTable
-            | $crate::world::BlockId::MapleTable
-            | $crate::world::BlockId::LarchTable
-            | $crate::world::BlockId::OakChair
-            | $crate::world::BlockId::SpruceChair
-            | $crate::world::BlockId::JungleChair
-            | $crate::world::BlockId::WillowChair
-            | $crate::world::BlockId::AcaciaChair
-            | $crate::world::BlockId::BirchChair
-            | $crate::world::BlockId::DarkOakChair
-            | $crate::world::BlockId::MapleChair
-            | $crate::world::BlockId::LarchChair
-            | $crate::world::BlockId::Bookshelf
-            | $crate::world::BlockId::WhiteCarpet
-            | $crate::world::BlockId::OrangeCarpet
-            | $crate::world::BlockId::MagentaCarpet
-            | $crate::world::BlockId::LightBlueCarpet
-            | $crate::world::BlockId::YellowCarpet
-            | $crate::world::BlockId::LimeCarpet
-            | $crate::world::BlockId::PinkCarpet
-            | $crate::world::BlockId::GrayCarpet
-            | $crate::world::BlockId::LightGrayCarpet
-            | $crate::world::BlockId::CyanCarpet
-            | $crate::world::BlockId::PurpleCarpet
-            | $crate::world::BlockId::BlueCarpet
-            | $crate::world::BlockId::BrownCarpet
-            | $crate::world::BlockId::GreenCarpet
-            | $crate::world::BlockId::RedCarpet
-            | $crate::world::BlockId::BlackCarpet
-            | $crate::world::BlockId::FlowerPot
-            | $crate::world::BlockId::ItemFrame
-            | $crate::world::BlockId::DawnPainting
-            | $crate::world::BlockId::MeadowPainting
-            | $crate::world::BlockId::HarbourPainting
-            | $crate::world::BlockId::StillLifePainting
-            | $crate::world::BlockId::ValleyPainting
-            | $crate::world::BlockId::ValleyPaintingRight
-            | $crate::world::BlockId::SeascapePainting
-            | $crate::world::BlockId::SeascapePaintingRight
-            | $crate::world::BlockId::ForestPainting
-            | $crate::world::BlockId::ForestPaintingRight
-            | $crate::world::BlockId::WhiteBanner
-            | $crate::world::BlockId::OrangeBanner
-            | $crate::world::BlockId::MagentaBanner
-            | $crate::world::BlockId::LightBlueBanner
-            | $crate::world::BlockId::YellowBanner
-            | $crate::world::BlockId::LimeBanner
-            | $crate::world::BlockId::PinkBanner
-            | $crate::world::BlockId::GrayBanner
-            | $crate::world::BlockId::LightGrayBanner
-            | $crate::world::BlockId::CyanBanner
-            | $crate::world::BlockId::PurpleBanner
-            | $crate::world::BlockId::BlueBanner
-            | $crate::world::BlockId::BrownBanner
-            | $crate::world::BlockId::GreenBanner
-            | $crate::world::BlockId::RedBanner
-            | $crate::world::BlockId::BlackBanner
-            | $crate::world::BlockId::WhiteLantern
-            | $crate::world::BlockId::OrangeLantern
-            | $crate::world::BlockId::MagentaLantern
-            | $crate::world::BlockId::LightBlueLantern
-            | $crate::world::BlockId::YellowLantern
-            | $crate::world::BlockId::LimeLantern
-            | $crate::world::BlockId::PinkLantern
-            | $crate::world::BlockId::GrayLantern
-            | $crate::world::BlockId::LightGrayLantern
-            | $crate::world::BlockId::CyanLantern
-            | $crate::world::BlockId::PurpleLantern
-            | $crate::world::BlockId::BlueLantern
-            | $crate::world::BlockId::BrownLantern
-            | $crate::world::BlockId::GreenLantern
-            | $crate::world::BlockId::RedLantern
-            | $crate::world::BlockId::BlackLantern
-            | $crate::world::BlockId::HangingWhiteLantern
-            | $crate::world::BlockId::HangingOrangeLantern
-            | $crate::world::BlockId::HangingMagentaLantern
-            | $crate::world::BlockId::HangingLightBlueLantern
-            | $crate::world::BlockId::HangingYellowLantern
-            | $crate::world::BlockId::HangingLimeLantern
-            | $crate::world::BlockId::HangingPinkLantern
-            | $crate::world::BlockId::HangingGrayLantern
-            | $crate::world::BlockId::HangingLightGrayLantern
-            | $crate::world::BlockId::HangingCyanLantern
-            | $crate::world::BlockId::HangingPurpleLantern
-            | $crate::world::BlockId::HangingBlueLantern
-            | $crate::world::BlockId::HangingBrownLantern
-            | $crate::world::BlockId::HangingGreenLantern
-            | $crate::world::BlockId::HangingRedLantern
-            | $crate::world::BlockId::HangingBlackLantern
-    };
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1109,30 +621,19 @@ mod tests {
             let Some(decor) = id.decor() else {
                 continue;
             };
-            assert!(matches!(id, crate::new_decor_blocks!()), "{id:?}");
             assert_eq!(id.get_drop_table(), vec![(1, decor.item, 1)], "{id:?}");
-            let placed = decor.item.decor_block().expect("placed");
+            let ItemType::Block(placed) = decor.item.get_default_type() else {
+                panic!("{:?} places no block", decor.item);
+            };
             assert_eq!(placed.decor().map(|d| d.item), Some(decor.item));
-            assert_eq!(decor.item.get_default_type(), ItemType::Block(placed));
             assert!(id.get_hardness().is_some(), "{id:?}");
         }
-        // every new block but the old bedroll's colours is one of them
-        assert!(BlockId::ENGINE
-            .into_iter()
-            .filter(|id| matches!(*id, crate::new_decor_blocks!()))
-            .all(|id| id.decor().is_some()));
     }
 
     #[test]
-    fn every_colour_has_a_bedroll_the_red_one_being_the_first() {
-        assert_eq!(DyeColor::Red.bedroll(), ItemId::Bedroll);
-        for color in DyeColor::ALL {
-            let block = match color.bedroll().get_default_type() {
-                ItemType::Block(block) => block,
-                other => panic!("{other:?}"),
-            };
-            assert!(block.is_bedroll(), "{color:?}");
-            assert!(block.is_usable());
+    fn every_bedroll_is_used_by_a_right_click() {
+        for id in BlockId::ENGINE.into_iter().filter(|id| id.is_bedroll()) {
+            assert!(id.is_usable(), "{id:?}");
         }
     }
 
@@ -1255,14 +756,5 @@ mod tests {
         cells[5] = stack(ItemId::RedDye);
         cells[4] = stack(ItemId::RedBanner);
         assert_eq!(dye_banner(&cells), None);
-    }
-
-    #[test]
-    fn a_pot_holds_the_flowers_the_saplings_and_the_mushrooms_only() {
-        assert!(ItemId::Poppy.fits_flower_pot());
-        assert!(ItemId::OakSapling.fits_flower_pot());
-        assert!(ItemId::Mushroom.fits_flower_pot());
-        assert!(!ItemId::Stone.fits_flower_pot());
-        assert!(!ItemId::Stick.fits_flower_pot());
     }
 }

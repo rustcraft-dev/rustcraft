@@ -1634,9 +1634,9 @@ fn place_block(
     let block_id = match item.item_type {
         ItemType::Block(block_id) => block_id,
         // a banner with patterns places its block all the same
-        ItemType::Banner { .. } => match item.item_id.decor_block() {
-            Some(block_id) => block_id,
-            None => return refused(Refusal::NotABlock(item.item_type)),
+        ItemType::Banner { .. } => match item.item_id.get_default_type() {
+            ItemType::Block(block_id) => block_id,
+            _ => return refused(Refusal::NotABlock(item.item_type)),
         },
         _ => return refused(Refusal::NotABlock(item.item_type)),
     };

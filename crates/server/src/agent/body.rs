@@ -17,7 +17,7 @@
 use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 
-use bevy::math::{IVec3, Vec3};
+use bevy::math::{IVec3, Vec3, Vec3Swizzles};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use shared::claude::{ThreadId, MAIN_THREAD};
@@ -314,7 +314,7 @@ impl OrderSkill {
         match &self.doing {
             Doing::Go { to, .. } => {
                 let feet = player.position - Vec3::Y * player.height / 2.0;
-                let across = (*to - feet).truncate_y().length();
+                let across = (*to - feet).xz().length();
                 if status.no_path && !self.notes.iter().any(|note| note.starts_with("no way")) {
                     self.notes
                         .push("no way found: it walks to the nearest place it can".to_string());
@@ -1890,16 +1890,6 @@ fn spot_near(chunks: &ChunkMap, at: IVec3) -> Option<Vec3> {
         }
     }
     first_fit(chunks, tries)
-}
-
-trait Flat {
-    fn truncate_y(self) -> bevy::math::Vec2;
-}
-
-impl Flat for Vec3 {
-    fn truncate_y(self) -> bevy::math::Vec2 {
-        bevy::math::Vec2::new(self.x, self.z)
-    }
 }
 
 /// The `body` argument of the tools.

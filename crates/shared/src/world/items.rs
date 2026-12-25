@@ -3,7 +3,7 @@ use std::fmt;
 use serde::de::{self, EnumAccess, VariantAccess, Visitor};
 use serde::{ser, Deserialize, Deserializer, Serialize, Serializer};
 
-use super::{BlockId, Enchantments, GameElementId, ItemName, MobKind};
+use super::{BlockId, Enchantments, ItemName, MobKind};
 use crate::content::content;
 use bevy::math::IVec3;
 
@@ -1104,8 +1104,6 @@ impl ItemId {
         self.props().default_type
     }
 }
-
-impl GameElementId for ItemId {}
 
 /// The Rust name of the item, which also names its texture: `OakLog`.
 impl fmt::Debug for ItemId {

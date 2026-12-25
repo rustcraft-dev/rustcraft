@@ -163,11 +163,6 @@ impl GravityRooms {
         self.weights.get(&point.floor().as_ivec3()).copied()
     }
 
-    /// Whether no generator gives weight anywhere.
-    pub fn is_empty(&self) -> bool {
-        self.weights.is_empty()
-    }
-
     /// The generators known, in the order of their places.
     pub fn generators(&self) -> Vec<IVec3> {
         let mut places: Vec<IVec3> = self.generators.keys().copied().collect();
@@ -196,11 +191,7 @@ impl GravityRooms {
             let pos = chunks.place_of(pos);
             let block = chunks.get_block(pos);
             if block.is_some_and(|b| is_gravity_generator(b.id)) {
-                self.generators.entry(pos).or_insert_with(|| {
-                    let mut generator = Generator::default();
-                    generator.refill(chunks, pos);
-                    generator
-                });
+                self.found(chunks, [pos]);
             } else {
                 self.generators.remove(&pos);
             }

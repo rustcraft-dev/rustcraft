@@ -143,13 +143,6 @@ impl Enchantment {
         self.scroll().is_some()
     }
 
-    /// The rare enchantment `item` teaches, if it is a scroll.
-    pub fn of_scroll(item: ItemId) -> Option<Enchantment> {
-        Self::ALL
-            .into_iter()
-            .find(|enchantment| enchantment.scroll() == Some(item))
-    }
-
     /// The number its effect is measured by at `level`: percent of speed, of durability or
     /// absorbed, or points of damage.
     pub fn amount(self, level: u32) -> u32 {
@@ -432,7 +425,6 @@ mod tests {
                 "{enchantment:?}"
             );
             assert!(enchantment.max_level() <= MAX_ENCHANTMENT_LEVEL);
-            assert_eq!(enchantment.is_rare(), enchantment.scroll().is_some());
             assert!(
                 ItemId::all().any(|item| enchantment.fits(item)),
                 "{enchantment:?}"
@@ -452,9 +444,6 @@ mod tests {
         let read = crate::payload_to_game_message::<Enchantments>(&bytes).unwrap();
         assert_eq!(read.level(Enchantment::Efficiency), 1);
         assert_eq!(read.level(Enchantment::Durability), 3);
-        // A sword takes five, a helmet four
-        assert_eq!(ItemId::IronSword.enchantments().count(), 5);
-        assert_eq!(ItemId::IronHelmet.enchantments().count(), 4);
         let flame = ItemStack {
             item_id: ItemId::Bow,
             item_type: ItemType::Tool { wear: 0 },

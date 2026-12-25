@@ -21,7 +21,6 @@ use crate::world::terrain::smoothstep;
 
 /// How the relief of a biome shapes its land. The default changes nothing.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
 pub struct Relief {
     /// How far the land rises and sinks around its base height, against today's: 1 keeps it,
     /// below 1 flattens it (a swamp), above 1 roughens it. Not below 0.

@@ -108,10 +108,6 @@ impl TornadoPath {
             })
             .fold(f32::INFINITY, f32::min)
     }
-
-    pub fn points(&self) -> &[Vec2] {
-        &self.points
-    }
 }
 
 /// How strong the vortex is at `seconds`, from 0 to 1, and how wide relative to its core

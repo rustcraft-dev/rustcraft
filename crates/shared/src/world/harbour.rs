@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::vehicles::cargo;
 use crate::world::logistics::into_container;
-use crate::world::{BlockId, ChunkMap, Container, ItemId, ItemStack, ItemType};
+use crate::world::{splitmix64, BlockId, ChunkMap, Container, ItemId, ItemStack, ItemType};
 
 /// How far apart two offices must be, along x and z, for a contract between them.
 pub const SHORTEST_ROUTE: f32 = 256.0;
@@ -57,15 +57,6 @@ pub fn route_of(stack: &ItemStack) -> Option<(IVec3, IVec3)> {
         (ItemId::CargoCrate, ItemType::Cargo { from, to }) => Some((from, to)),
         _ => None,
     }
-}
-
-/// A number spread over all its bits.
-fn mix(mut x: u64) -> u64 {
-    x ^= x >> 33;
-    x = x.wrapping_mul(0xff51_afd7_ed55_8ccd);
-    x ^= x >> 33;
-    x = x.wrapping_mul(0xc4ce_b9fe_1a85_ec53);
-    x ^ (x >> 33)
 }
 
 /// What a delivery earned at an office: the crates taken in, and the coins paid for them.
@@ -125,10 +116,11 @@ impl Harbours {
         if far.is_empty() {
             return Vec::new();
         }
-        let seed = mix(at.x as u64 ^ (at.y as u64) << 21 ^ (at.z as u64) << 42 ^ mix(day));
+        let seed =
+            splitmix64(at.x as u64 ^ (at.y as u64) << 21 ^ (at.z as u64) << 42 ^ splitmix64(day));
         (0..CONTRACTS_A_DAY)
             .map(|k| {
-                let roll = mix(seed ^ k);
+                let roll = splitmix64(seed ^ k);
                 Contract {
                     to: far[(roll % far.len() as u64) as usize],
                     crates: 1 + ((roll >> 32) % u64::from(MOST_CRATES)) as u32,
@@ -159,20 +151,9 @@ impl Harbours {
                 self.forget(at);
                 continue;
             }
-            let Some(contents) = world.container(at) else {
-                if self.posts.get(&at.to_array()) != Some(&(day + 1)) {
-                    self.restock(world, at, day);
-                }
-                continue;
-            };
-            let delivered = contents
-                .stacks()
-                .any(|stack| route_of(&stack).is_some_and(|(_, to)| to == at));
-            if delivered {
-                let delivery = deliver(world, at);
-                if delivery.crates > 0 {
-                    paid.push((at, delivery));
-                }
+            let delivery = deliver(world, at);
+            if delivery.crates > 0 {
+                paid.push((at, delivery));
             }
             if self.posts.get(&at.to_array()) != Some(&(day + 1)) {
                 self.restock(world, at, day);
@@ -233,27 +214,13 @@ pub fn deliver(world: &mut ChunkMap, at: IVec3) -> Delivery {
         };
         contents.slots[slot] = None;
         let coin = super::stack(ItemId::Coin, coins);
-        let mut left = Some(coin);
-        while let Some(rest) = left {
-            let max = ItemId::Coin.get_max_stack().max(1);
-            let part = ItemStack {
-                nb: rest.nb.min(max),
-                ..rest
-            };
-            let over = rest.nb - part.nb;
-            match into_container(world, at, part) {
-                None if over > 0 => left = Some(ItemStack { nb: over, ..rest }),
-                None => left = None,
-                Some(unplaced) => {
-                    // no room for the rest of its pay: the coins paid go back, the crates stay
-                    let placed = coins - over - unplaced.nb;
-                    take_coins(world, at, placed);
-                    if let Some(contents) = world.container_mut(at) {
-                        contents.slots[slot] = Some(stack);
-                    }
-                    return delivery;
-                }
+        if let Some(unplaced) = into_container(world, at, coin) {
+            // no room for the rest of its pay: the coins paid go back, the crates stay
+            take_coins(world, at, coins - unplaced.nb);
+            if let Some(contents) = world.container_mut(at) {
+                contents.slots[slot] = Some(stack);
             }
+            return delivery;
         }
         delivery.crates += stack.nb;
         delivery.coins += coins;

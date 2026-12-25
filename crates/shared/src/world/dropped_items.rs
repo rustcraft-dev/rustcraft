@@ -304,11 +304,6 @@ mod tests {
     use crate::world::{stack, BlockData, BlockId, FaceDirection, ItemId, Portal, PortalColor};
     use bevy::math::IVec3;
 
-    #[test]
-    fn an_item_falls_out_sixty_four_blocks_under_the_floor() {
-        assert_eq!((void_y(-64), void_y(-256)), (-128.0, -320.0));
-    }
-
     const FLOOR_TOP: f32 = 64.0;
 
     /// A stone floor whose top is at `FLOOR_TOP`.

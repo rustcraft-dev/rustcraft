@@ -11,7 +11,7 @@ pub mod net;
 pub mod tornado;
 pub mod tsunami;
 
-use bevy::math::{IVec3, Vec2, Vec3};
+use bevy::math::{IVec3, Vec2, Vec3, Vec3Swizzles};
 use serde::{Deserialize, Serialize};
 
 use crate::players::Player;
@@ -96,16 +96,6 @@ impl Phase {
         Phase::Wane,
         Phase::Scar,
     ];
-
-    pub fn name(self) -> &'static str {
-        match self {
-            Phase::Omen => "omen",
-            Phase::Rise => "rise",
-            Phase::Peak => "peak",
-            Phase::Wane => "wane",
-            Phase::Scar => "scar",
-        }
-    }
 }
 
 /// Everything both sides need to compute the same disaster: its timeline, its path, its fields.
@@ -234,7 +224,7 @@ impl ActiveDisaster {
     pub fn centre(&self, seconds: f32) -> Vec2 {
         match &self.path {
             Some(path) => path.centre(seconds),
-            None => self.spec.origin.as_vec3().truncate_y(),
+            None => self.spec.origin.as_vec3().xz(),
         }
     }
 
@@ -242,10 +232,10 @@ impl ActiveDisaster {
     /// the landing ring around it.
     pub fn in_footprint(&self, pos: Vec3) -> bool {
         let reach = damage_radius(&self.spec) + LANDING_RING;
-        let point = pos.truncate_y();
+        let point = pos.xz();
         match &self.path {
             Some(path) => path.distance_to(point) <= reach,
-            None => point.distance(self.spec.origin.as_vec3().truncate_y()) <= reach,
+            None => point.distance(self.spec.origin.as_vec3().xz()) <= reach,
         }
     }
 }
@@ -389,17 +379,6 @@ pub fn push_player(player: &mut Player, world: &ChunkMap, tick: Option<f64>, del
 /// only under the strongest, obsidian and bedrock never.
 pub fn tearing_speed(blast_resistance: f32) -> f32 {
     14.0 + 18.0 * blast_resistance.max(0.0).sqrt()
-}
-
-/// The (x, z) of a point.
-pub trait TruncateY {
-    fn truncate_y(self) -> Vec2;
-}
-
-impl TruncateY for Vec3 {
-    fn truncate_y(self) -> Vec2 {
-        Vec2::new(self.x, self.z)
-    }
 }
 
 #[cfg(test)]

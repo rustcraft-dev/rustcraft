@@ -446,16 +446,6 @@ impl ChunkMap {
         Some((self.chunks.get(&seam.chunk(chunk_pos))?, Some(seam)))
     }
 
-    /// The chunk at `chunk_pos` as it stands on this side, past an edge of a sheet or not: its
-    /// cells and its blocks turned. A copy, for what reads a few chunks as flat land.
-    pub fn chunk_unfolded(&self, chunk_pos: IVec3) -> Option<Chunk> {
-        let (chunk, seam) = self.chunk_seen(chunk_pos)?;
-        match seam {
-            Some(seam) => seam.unfold(chunk, chunk_pos),
-            None => Some(chunk.clone()),
-        }
-    }
-
     /// The round worlds of the map (`globe`).
     pub fn globes(&self) -> &crate::world::Globes {
         &self.globes
@@ -1258,9 +1248,7 @@ impl ChunkMap {
     /// left to grow, it made each `remove_chunk` walk every block changed since the world was
     /// entered. That of the cracks stays, which the tape of the client's replays takes each frame.
     pub fn forget_unsent_blocks(&mut self) {
-        if !self.unsent.is_empty() {
-            self.unsent.clear();
-        }
+        self.unsent.clear();
     }
 
     /// Height of the highest block in the column of `position`, 0 for an empty column.

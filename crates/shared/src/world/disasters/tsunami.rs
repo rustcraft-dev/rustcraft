@@ -204,22 +204,8 @@ impl ShallowWater {
                 if !edge {
                     continue;
                 }
-                let outward = Vec2::new(
-                    if i == 0 {
-                        -1.0
-                    } else if i == GRID - 1 {
-                        1.0
-                    } else {
-                        0.0
-                    },
-                    if j == 0 {
-                        -1.0
-                    } else if j == GRID - 1 {
-                        1.0
-                    } else {
-                        0.0
-                    },
-                );
+                let outer = |k: usize| f32::from(k == GRID - 1) - f32::from(k == 0);
+                let outward = Vec2::new(outer(i), outer(j));
                 let inner = index(i.clamp(1, GRID - 2), j.clamp(1, GRID - 2));
                 if outward.dot(domain.heading) < -0.3 {
                     let centre = domain.centre_of(i, j);
@@ -251,11 +237,6 @@ impl ShallowWater {
         self.sea[cell]
             && self.depth[cell] < EXPOSED
             && self.bed[cell] + self.depth[cell] < self.sea_level - EXPOSED_DROP
-    }
-
-    /// All the water in the domain, in blocks³.
-    pub fn volume(&self) -> f32 {
-        self.depth.iter().sum::<f32>() * (CELL * CELL) as f32
     }
 
     /// Steps the water by `dt` seconds, with the sea forced to `forcing(delay)` blocks above its
@@ -470,11 +451,11 @@ mod tests {
                 water.depth[index(i, j)] += 8.0;
             }
         }
-        let before = water.volume();
+        let before = water.depth.iter().sum::<f32>();
         for _ in 0..200 {
             water.step_pipes(0.025);
         }
-        let after = water.volume();
+        let after = water.depth.iter().sum::<f32>();
         assert!(
             (after - before).abs() / before < 1e-3,
             "{before} became {after}"

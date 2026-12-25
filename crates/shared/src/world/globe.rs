@@ -86,7 +86,7 @@ impl Eq for Sheets {}
 
 /// The way from a sheet to another over their edges: quarter turns about +Y, then a step. It
 /// carries what is past the edge of a sheet, in the map, to where it is on the other.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Seam {
     /// Quarters of a turn, from +x toward +z.
     turn: u8,
@@ -112,21 +112,11 @@ fn quarter2(v: IVec2, turn: u8) -> IVec2 {
     }
 }
 
-impl Default for Seam {
-    fn default() -> Self {
-        Self::IDENTITY
-    }
-}
-
 impl Seam {
     pub const IDENTITY: Self = Self {
         turn: 0,
         shift: IVec2::ZERO,
     };
-
-    pub fn is_identity(&self) -> bool {
-        *self == Self::IDENTITY
-    }
 
     /// The quarters of a turn it makes, from +x toward +z.
     pub fn quarters(&self) -> u8 {
@@ -201,7 +191,7 @@ impl Seam {
     }
 
     /// `chunk`, which lies where this way carries the chunk at `chunk_pos`, as it stands at
-    /// `chunk_pos`: its cells and its blocks turned (`ChunkMap::chunk_unfolded`).
+    /// `chunk_pos`: its cells and its blocks turned.
     pub fn unfold(&self, chunk: &Chunk, chunk_pos: IVec3) -> Option<Chunk> {
         let back = self.inverse();
         if let Some(block) = chunk.uniform() {
@@ -1314,7 +1304,8 @@ mod tests {
                 .unwrap();
             let own = world.get_block(there).copied().unwrap();
             let chunk = past.div_euclid(IVec3::splat(16));
-            let unfolded = world.chunk_unfolded(chunk).unwrap();
+            let (land, edge) = world.chunk_seen(chunk).unwrap();
+            let unfolded = edge.unwrap().unfold(land, chunk).unwrap();
             for local in (0..4096).map(|i| IVec3::new(i % 16, i / 16 % 16, i / 256)) {
                 let seen = world.get_block(chunk * 16 + local);
                 assert_eq!(unfolded.get(local), seen, "{chunk} {local}");

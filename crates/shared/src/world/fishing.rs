@@ -113,11 +113,6 @@ impl CatchKind {
     }
 }
 
-/// What a catch is made of, drawn from `rng`, each kind as often as its `percent`.
-pub fn catch_kind(rng: &mut impl Rng) -> CatchKind {
-    lucky_catch_kind(0, rng)
-}
-
 /// What a catch of a rod of `luck` is made of: each level turns `LUCK_PER_LEVEL` percent of the
 /// fish into treasures.
 pub fn lucky_catch_kind(luck: u32, rng: &mut impl Rng) -> CatchKind {
@@ -146,11 +141,6 @@ fn draw(pool: &'static [Catch], night: bool, rng: &mut impl Rng) -> Catch {
         roll -= c.weight;
     }
     pool[0]
-}
-
-/// What a fish that bites is: by night every fish bites, by day the glowfin hides.
-pub fn fish(night: bool, rng: &mut impl Rng) -> ItemId {
-    draw(&FISH, night, rng).item
 }
 
 /// The shortest and the longest wait for a bite of a rod of `lure`: each level takes
@@ -198,7 +188,7 @@ mod tests {
         let mut rng = StdRng::seed_from_u64(3);
         let mut counts = [0; 3];
         for _ in 0..10_000 {
-            counts[catch_kind(&mut rng) as usize] += 1;
+            counts[lucky_catch_kind(0, &mut rng) as usize] += 1;
         }
         assert!((8_100..8_700).contains(&counts[0]), "{counts:?}");
         assert!((900..1_300).contains(&counts[1]), "{counts:?}");
@@ -208,10 +198,12 @@ mod tests {
     #[test]
     fn every_fish_is_eaten_raw_and_grilled_and_the_glowfin_bites_at_night_only() {
         let mut rng = StdRng::seed_from_u64(5);
-        let by_day: std::collections::HashSet<_> =
-            (0..2_000).map(|_| fish(false, &mut rng)).collect();
-        let by_night: std::collections::HashSet<_> =
-            (0..2_000).map(|_| fish(true, &mut rng)).collect();
+        let by_day: std::collections::HashSet<_> = (0..2_000)
+            .map(|_| draw(&FISH, false, &mut rng).item)
+            .collect();
+        let by_night: std::collections::HashSet<_> = (0..2_000)
+            .map(|_| draw(&FISH, true, &mut rng).item)
+            .collect();
         assert_eq!(by_day.len(), 4);
         assert!(!by_day.contains(&ItemId::RawGlowfin));
         assert_eq!(by_night.len(), 5);

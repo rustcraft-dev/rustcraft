@@ -268,30 +268,12 @@ mod tests {
     const WIDTH: f32 = 0.6;
     const HEIGHT: f32 = 1.8;
 
-    /// A crystal block held by the block a `pull` away from it.
-    fn crystal_block(pull: Gravity, lit: bool) -> BlockData {
-        let id = if lit {
-            BlockId::GravityCrystal
-        } else {
-            BlockId::GravityCrystalOut
-        };
-        let (direction, level) = match pull {
-            Gravity::Down => (BlockDirection::Front, state::DOWN),
-            Gravity::Up => (BlockDirection::Front, state::UP),
-            _ => (BlockDirection::toward(pull.pull()).unwrap(), 0),
-        };
-        BlockData {
-            level,
-            ..BlockData::new(id, direction)
-        }
-    }
-
     fn empty() -> ChunkMap {
         ChunkMap::with_loaded_region(IVec3::splat(-16), IVec3::splat(31))
     }
 
     fn put(map: &mut ChunkMap, cell: IVec3, pull: Gravity, lit: bool) {
-        map.set_block(cell, crystal_block(pull, lit));
+        map.set_block(cell, Crystal::block(pull, lit));
     }
 
     fn centre(cell: IVec3) -> Vec3 {
@@ -304,7 +286,7 @@ mod tests {
             for lit in [true, false] {
                 let cell = IVec3::new(1, 2, 3);
                 assert_eq!(
-                    Crystal::of_block(cell, &crystal_block(pull, lit)),
+                    Crystal::of_block(cell, &Crystal::block(pull, lit)),
                     Some(Crystal { cell, pull, lit }),
                     "{pull:?}"
                 );

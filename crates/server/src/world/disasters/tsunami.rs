@@ -10,7 +10,7 @@
 
 use std::sync::Arc;
 
-use bevy::math::{IVec2, IVec3, Vec2, Vec3};
+use bevy::math::{IVec2, IVec3, Vec2, Vec3, Vec3Swizzles};
 use bevy::platform::collections::HashSet;
 use rand::Rng;
 use shared::world::disasters::debris::{DebrisLaunch, DebrisMode};
@@ -18,7 +18,7 @@ use shared::world::disasters::net::{pack_bed, pack_depths, DisasterMsg};
 use shared::world::disasters::tsunami::{
     forcing, index, Domain, ShallowWater, CELL, DOMAIN_BLOCKS, GRID,
 };
-use shared::world::disasters::{tearing_speed, DisasterSpec, Phase, TruncateY, STEP};
+use shared::world::disasters::{tearing_speed, DisasterSpec, Phase, STEP};
 use shared::world::terrain::TerrainNoises;
 use shared::world::{global_block_to_chunk_pos, BlockId, BlockTransparency, ChunkMap};
 
@@ -80,7 +80,7 @@ fn sea_ahead(
     let mut stretch = 0;
     let mut along = start;
     while along <= start + SEARCH {
-        let at = feet.truncate_y() + way * along;
+        let at = feet.xz() + way * along;
         let (x, z) = (at.x.floor() as i32, at.y.floor() as i32);
         match sea_column(world, x, z, around) {
             Some((surface, depth)) if depth >= OPEN_SEA_DEPTH => {
