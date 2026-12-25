@@ -69,3 +69,32 @@ pub fn is_player_in_liquid(position: &Vec3, player: &Player, world_map: &ChunkMa
     world_map.touches_liquid(&Aabb3d::new(*position, player.half_size()))
         || (!world_map.disasters.is_empty() && world_map.disasters.water_at(*position).is_some())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::world::{BlockData, BlockDirection, BlockHitbox, BlockId};
+
+    /// The bug caught: a door shut on a player that measured how deep it stands in the door as if
+    /// it faced the front, and let it through.
+    #[test]
+    fn a_door_shut_on_a_player_lets_it_back_but_not_through_whichever_way_it_faces() {
+        let half = Vec3::new(0.4, 0.9, 0.4);
+        for direction in BlockDirection::ALL {
+            let mut world = ChunkMap::with_loaded_region(IVec3::splat(-16), IVec3::splat(15));
+            let door = BlockData::new(BlockId::Door, direction);
+            world.set_block(IVec3::ZERO, door);
+            let BlockHitbox::Aabb(panel) = door.get_hitbox() else {
+                panic!("a door is thin");
+            };
+            // from the panel, against a side of its cell, to the other side
+            let panel = Vec3::from((panel.min + panel.max) / 2.0);
+            let back = (Vec3::splat(0.5) - panel).normalize();
+            let caught = panel + back * half.x;
+            let moves =
+                |step: Vec3| !check_box_collision(&(caught + step), caught, half, &[], &world);
+            assert!(moves(back * 0.05), "{direction:?}");
+            assert!(!moves(back * -0.05), "{direction:?}");
+        }
+    }
+}

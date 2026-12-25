@@ -104,8 +104,8 @@ pub struct DisasterSpec {
     pub id: DisasterId,
     pub kind: DisasterKind,
     pub seed: u64,
-    /// Where it strikes, on the ground: the tornado's touchdown, the vent, the point of the
-    /// coast the wave aims at.
+    /// Where it strikes, on the ground: the tornado's touchdown, the vent, the open
+    /// sea where the wave forms.
     pub origin: IVec3,
     /// The way it goes, a unit vector on the ground (x, z): the tornado's travel, the wave's.
     pub heading: Vec2,
@@ -235,6 +235,12 @@ impl ActiveDisaster {
         let point = pos.xz();
         match &self.path {
             Some(path) => path.distance_to(point) <= reach,
+            // it tears all over its domain, and its origin is the open sea at one end of it
+            None if self.spec.kind == DisasterKind::Tsunami => {
+                let corner = tsunami::Domain::of(&self.spec).corner.as_vec2();
+                let far = corner + Vec2::splat(tsunami::DOMAIN_BLOCKS as f32);
+                point.distance(point.clamp(corner, far)) <= LANDING_RING
+            }
             None => point.distance(self.spec.origin.as_vec3().xz()) <= reach,
         }
     }
@@ -394,6 +400,36 @@ mod tests {
             heading: Vec2::X,
             power,
             start_tick: 1000,
+        }
+    }
+
+    #[test]
+    fn what_a_tsunami_tears_may_land_all_over_its_domain_and_in_the_ring_around_it() {
+        let side = tsunami::DOMAIN_BLOCKS as f32;
+        for heading in [Vec2::X, Vec2::NEG_Y, Vec2::ONE.normalize()] {
+            let spec = DisasterSpec {
+                heading,
+                ..spec(DisasterKind::Tsunami, 3)
+            };
+            let corner = tsunami::Domain::of(&spec).corner.as_vec2();
+            let active = ActiveDisaster::new(spec);
+            let lands = |x: f32, z: f32| {
+                let at = corner + Vec2::new(x, z);
+                active.in_footprint(Vec3::new(at.x, 64.0, at.y))
+            };
+            for (x, z) in [(0.0, 0.0), (side, 0.0), (0.0, side), (side, side)] {
+                assert!(lands(x, z), "{heading}: {x} {z}");
+            }
+            let middle = side / 2.0;
+            let (near, far) = (LANDING_RING - 1.0, LANDING_RING + 1.0);
+            assert!(
+                lands(side + near, middle) && lands(middle, -near),
+                "{heading}"
+            );
+            assert!(
+                !lands(side + far, middle) && !lands(middle, -far),
+                "{heading}"
+            );
         }
     }
 

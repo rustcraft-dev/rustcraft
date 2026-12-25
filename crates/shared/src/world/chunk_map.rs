@@ -1322,16 +1322,20 @@ impl ChunkMap {
                     return 0.0;
                 };
                 let cell = pos.as_vec3a();
-                let (min, max) = match block.id.get_hitbox() {
-                    BlockHitbox::FullBlock => (cell, cell + 1.0),
-                    BlockHitbox::None => return 0.0,
-                    BlockHitbox::Aabb(block_hitbox) => {
-                        (block_hitbox.min + cell, block_hitbox.max + cell)
-                    }
+                let shared = |min: Vec3A, max: Vec3A| {
+                    (hitbox.max.min(max + cell) - hitbox.min.max(min + cell))
+                        .max(Vec3A::ZERO)
+                        .element_product()
                 };
-                (hitbox.max.min(max) - hitbox.min.max(min))
-                    .max(Vec3A::ZERO)
-                    .element_product()
+                let first = match block.get_hitbox() {
+                    BlockHitbox::FullBlock => shared(Vec3A::ZERO, Vec3A::ONE),
+                    BlockHitbox::None => 0.0,
+                    BlockHitbox::Aabb(part) => shared(part.min, part.max),
+                };
+                first
+                    + block
+                        .get_second_hitbox()
+                        .map_or(0.0, |part| shared(part.min, part.max))
             })
             .sum()
     }
