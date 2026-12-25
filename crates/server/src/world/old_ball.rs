@@ -26,7 +26,7 @@ use shared::world::{
 };
 use shared::CHUNK_SIZE;
 
-use super::chunk_files::{forget_regions, read_chunk, CHUNKS_DIR};
+use super::chunk_files::{forget_regions, try_read_chunk, CHUNKS_DIR};
 use super::container_files::{insert_with_contents, read_chunk_contents, ChunkContents};
 use super::data::ServerWorldMap;
 use super::format::write_atomically;
@@ -145,14 +145,17 @@ struct Builds {
 
 impl Builds {
     /// Those of the chunks `read` gives.
-    fn find(ball: &OldBall, read: &dyn Fn(IVec3) -> Option<Chunk>) -> Self {
+    fn find(
+        ball: &OldBall,
+        read: &dyn Fn(IVec3) -> Result<Option<Chunk>, String>,
+    ) -> Result<Self, String> {
         let reach = (ball.radius + OVER) as i32;
         let [low, high] =
             [-reach, reach].map(|by| global_block_to_chunk_pos(&(ball.centre + IVec3::splat(by))));
         let natural: HashSet<BlockId> = ball.made_of.iter().copied().collect();
         let mut boxes: HashMap<IVec3, Vec<IVec3>> = HashMap::new();
         for chunk_pos in cells_of(low, high) {
-            let Some(chunk) = read(chunk_pos) else {
+            let Some(chunk) = read(chunk_pos)? else {
                 continue;
             };
             let built = |block: &BlockData| !natural.contains(&block.id);
@@ -182,7 +185,7 @@ impl Builds {
             }
             builds.add(cluster);
         }
-        builds
+        Ok(builds)
     }
 
     fn add(&mut self, cluster: Vec<IVec3>) {
@@ -236,10 +239,10 @@ impl Builds {
     /// blocks carried hold.
     fn lay(
         &self,
-        read: &dyn Fn(IVec3) -> Option<Chunk>,
-        contents: &dyn Fn(IVec3) -> ChunkContents,
+        read: &dyn Fn(IVec3) -> Result<Option<Chunk>, String>,
+        contents: &dyn Fn(IVec3) -> Result<ChunkContents, String>,
         generate: &dyn Fn(IVec3) -> Chunk,
-    ) -> HashMap<IVec3, (Chunk, ChunkContents)> {
+    ) -> Result<HashMap<IVec3, (Chunk, ChunkContents)>, String> {
         let mut from: HashMap<IVec3, Vec<IVec3>> = HashMap::new();
         for cell in self.cells.keys() {
             let chunk = global_block_to_chunk_pos(cell);
@@ -248,7 +251,7 @@ impl Builds {
         let mut laid: HashMap<IVec3, (Chunk, ChunkContents)> = HashMap::new();
         for (chunk_pos, cells) in from {
             // a chunk never seen is bare ground
-            let Some(chunk) = read(chunk_pos) else {
+            let Some(chunk) = read(chunk_pos)? else {
                 continue;
             };
             for cell in cells {
@@ -268,7 +271,7 @@ impl Builds {
                     }
                 }
             }
-            let held = contents(chunk_pos);
+            let held = contents(chunk_pos)?;
             let mut put = |local: IVec3, give: &mut dyn FnMut(&mut ChunkContents, IVec3)| {
                 let to = self.cell(to_global_pos(&chunk_pos, &local));
                 let there =
@@ -291,7 +294,7 @@ impl Builds {
                 put(local, &mut |there, at| there.power.push((at, cell)));
             }
         }
-        laid
+        Ok(laid)
     }
 }
 
@@ -304,13 +307,14 @@ fn cells_of(low: IVec3, high: IVec3) -> impl Iterator<Item = IVec3> {
 
 /// Carries what was on `ball` in the world of the folder `world_dir`, saved before
 /// `SHEETS_VERSION`, to its sheets. The next save writes it. Interrupted before, it is done again
-/// when the world is next opened.
+/// when the world is next opened. An error is one of the disk: `world_map` is as it was, and must
+/// not be saved, which would leave behind for good what could not be read.
 pub fn carry(
     world_map: &mut ServerWorldMap,
     ball: &OldBall,
     generator: &WorldGenerator,
     world_dir: &Path,
-) {
+) -> Result<(), String> {
     let chunks_dir = world_dir.join(CHUNKS_DIR);
     // whoever flew where the sheets are now left the air that was there
     let half = IVec3::new(ball.sheets.pitch * 3 / 2, 0, ball.sheets.pitch * 3 / 2);
@@ -326,15 +330,18 @@ pub fn carry(
     }
 
     let numbers = world_map.numbers.clone();
-    let read = |pos: IVec3| read_chunk(&chunks_dir, pos).map(|chunk| numbers.blocks.read(chunk));
-    let contents = |pos: IVec3| {
-        numbers.read_contents(read_chunk_contents(world_dir, pos).unwrap_or_else(|err| {
-            error!("Could not read what the blocks of the chunk {pos} hold: {err}");
-            Default::default()
-        }))
+    let read = |pos: IVec3| match try_read_chunk(&chunks_dir, pos) {
+        Ok(chunk) => Ok(chunk.map(|chunk| numbers.blocks.read(chunk))),
+        Err(err) => Err(format!("could not read the chunk {pos}: {err}")),
     };
-    let builds = Builds::find(ball, &read);
-    let laid = builds.lay(&read, &contents, &|pos| generator.generate_chunk(pos));
+    let contents = |pos: IVec3| match read_chunk_contents(world_dir, pos) {
+        Ok(contents) => Ok(numbers.read_contents(contents)),
+        Err(err) => Err(format!(
+            "could not read what the blocks of the chunk {pos} hold: {err}"
+        )),
+    };
+    let builds = Builds::find(ball, &read)?;
+    let laid = builds.lay(&read, &contents, &|pos| generator.generate_chunk(pos))?;
     info!(
         "The moon has its six sheets: {} builds carried there, in {} chunks",
         builds.moves.len(),
@@ -425,6 +432,7 @@ pub fn carry(
             (ship.velocity, ship.spin) = (Vec3::ZERO, Vec3::ZERO);
         }
     }
+    Ok(())
 }
 
 /// Puts the players of the files of `players_dir` where `there` says, those it knows.
@@ -463,6 +471,8 @@ fn carry_players(players_dir: &Path, there: &mut dyn FnMut(Vec3) -> Option<Vec3>
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::world::chunk_files::write_chunk_in_region;
+    use crate::world::container_files::CONTAINERS_DIR;
     use shared::world::{Container, ItemId, ItemStack};
 
     const BUILT: BlockId = BlockId::OakPlanks;
@@ -516,13 +526,13 @@ mod tests {
                 ..Default::default()
             });
 
-            let read = |pos: IVec3| chunks.get(&pos).cloned();
+            let read = |pos: IVec3| Ok(chunks.get(&pos).cloned());
             let contents = |pos: IVec3| {
                 let mut contents = ChunkContents::default();
                 if pos == global_block_to_chunk_pos(&chest) {
                     contents.chests.push((to_local_pos(&chest), held.clone()));
                 }
-                contents
+                Ok(contents)
             };
             let rock = |pos: IVec3| {
                 let mut chunk = Chunk::new();
@@ -534,9 +544,9 @@ mod tests {
                 }
                 chunk
             };
-            let builds = Builds::find(&ball, &read);
+            let builds = Builds::find(&ball, &read).unwrap();
             assert_eq!(builds.moves.len(), 1, "face {face}");
-            let laid = builds.lay(&read, &contents, &rock);
+            let laid = builds.lay(&read, &contents, &rock).unwrap();
             let there = |at: IVec3| {
                 let (chunk, _) = &laid[&global_block_to_chunk_pos(&at)];
                 chunk.get(to_local_pos(&at)).map(|block| block.id)
@@ -566,5 +576,31 @@ mod tests {
             assert!((turn * up.as_vec3()).distance(Vec3::Y) < 1e-5);
             assert!((turn * right.as_vec3()).distance(Vec3::X) < 1e-5);
         }
+    }
+
+    /// The bug caught: the chest of a base on its sheet, empty for good, for a file of the disk
+    /// that could not be read once.
+    #[test]
+    fn a_ball_whose_chests_cannot_be_read_is_not_carried() {
+        let ball = ball();
+        let chest = ball.centre + IVec3::Y * 97;
+        let pos = global_block_to_chunk_pos(&chest);
+        let dir = tempfile::tempdir().unwrap();
+        let chunks_dir = dir.path().join(CHUNKS_DIR);
+        std::fs::create_dir_all(&chunks_dir).unwrap();
+        let mut chunk = Chunk::new();
+        let block = BlockData::new(BlockId::Chest, BlockDirection::Front);
+        chunk.set(to_local_pos(&chest), block);
+        write_chunk_in_region(&chunks_dir, pos, &chunk).unwrap();
+        let generator = WorldGenerator::new(42);
+        let carried = || {
+            let mut map = ServerWorldMap::default();
+            let done = carry(&mut map, &ball, &generator, dir.path());
+            (done.is_ok(), !map.dirty_chunks.is_empty())
+        };
+        assert_eq!(carried(), (true, true));
+        // no folder of files: reading one is an error of the disk
+        std::fs::write(dir.path().join(CONTAINERS_DIR), "").unwrap();
+        assert_eq!(carried(), (false, false));
     }
 }

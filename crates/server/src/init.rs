@@ -650,7 +650,9 @@ pub fn init_with_options(
         let balls = generator.mods().map(|mods| mods.old_balls());
         let map = &mut app.world_mut().resource_mut::<ServerWorldMap>();
         for ball in balls.unwrap_or_default() {
-            old_ball::carry(map, &ball, &generator, &world_dir);
+            old_ball::carry(map, &ball, &generator, &world_dir).map_err(|err| {
+                format!("Could not bring the world {world_name} to its new moon: {err}")
+            })?;
         }
     }
     let void = app.world().resource::<WorldGeneration>().settings.preset

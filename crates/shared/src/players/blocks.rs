@@ -24,6 +24,7 @@ use crate::{
         liquid::{is_source, Liquid, LAVA, WATER},
         palette::{double_door_partner, hinged_right_when_placed},
         pearl::PearlThrow,
+        pots,
         power::{
             self,
             lines::{self, LineRefusal},
@@ -1199,7 +1200,8 @@ fn break_block(
     let RaycastResponse {
         position, block, ..
     } = aimed_block(player, world_map, action)?;
-    if !player.may_build_at(position) {
+    let other_half = other_half(world_map, position, &block);
+    if !player.may_build_at(position) || other_half.is_some_and(|half| !player.may_build_at(half)) {
         return Err(Refused::at(position, Refusal::OutsideBuildZones));
     }
 
@@ -1273,10 +1275,27 @@ fn break_block(
     Ok(broken)
 }
 
+/// The cell of the other half of the canvas, the bed or the door whose half `block` is at
+/// `position`, if it stands there.
+fn other_half(world_map: &ChunkMap, position: IVec3, block: &BlockData) -> Option<IVec3> {
+    let stands = |step: IVec3, is_half: &dyn Fn(BlockId) -> bool| {
+        let half = world_map.get_block(position + step)?;
+        is_half(half.id).then_some(position + step)
+    };
+    if let Some((other, step)) = block.id.other_painting_half(block.direction) {
+        return stands(step, &|id| id == other);
+    }
+    if let Some((_, step)) = block.id.door() {
+        return stands(step, &|id| id.door().is_some());
+    }
+    bed_other_half(position, block, |at| world_map.get_block(at).copied())
+}
+
 /// Takes away `block`, broken at `position`, as a player breaks it, but for what it holds and
 /// drops: a plant of the sea leaves the water it grew in, and the other half of a canvas, a bed
 /// or a door goes with it, dropping nothing, so that it drops once.
 pub fn remove_broken_block(world_map: &mut ChunkMap, position: IVec3, block: &BlockData) {
+    let other_half = other_half(world_map, position, block);
     world_map.remove_block(position);
     if block.id.is_submerged() {
         world_map.set_block(
@@ -1284,25 +1303,8 @@ pub fn remove_broken_block(world_map: &mut ChunkMap, position: IVec3, block: &Bl
             BlockData::new(BlockId::Water, BlockDirection::Front),
         );
     }
-    if let Some((other_half, step)) = block.id.other_painting_half(block.direction) {
-        if world_map
-            .get_block(position + step)
-            .is_some_and(|half| half.id == other_half)
-        {
-            world_map.remove_block(position + step);
-        }
-    }
-    if let Some(other) = bed_other_half(position, block, |at| world_map.get_block(at).copied()) {
-        world_map.remove_block(other);
-    }
-    if let Some((_, step)) = block.id.door() {
-        let other = position + step;
-        if world_map
-            .get_block(other)
-            .is_some_and(|half| half.id.door().is_some())
-        {
-            world_map.remove_block(other);
-        }
+    if let Some(other_half) = other_half {
+        world_map.remove_block(other_half);
     }
 }
 
@@ -1510,7 +1512,7 @@ fn use_block(
         // A pot of the sea floor, or its buoy, is hauled: its catch to the hand, the pot baited
         // again where it lies (`pots`)
         (BlockId::CrabPot | BlockId::PotBuoy, _) => {
-            for stack in crate::world::pots::haul(world_map, pos).unwrap_or_default() {
+            for stack in pots::haul(world_map, pos).unwrap_or_default() {
                 give(player, stack.item_id, stack.nb);
             }
         }
@@ -1980,14 +1982,14 @@ fn drop_pot(
     world_map: &mut ChunkMap,
     action: &PlayerFrameInput,
 ) -> Result<(), Refused> {
-    let target = aimed_block(player, world_map, action)?;
-    if !player.may_build_at(target.position) {
-        return Err(Refused::at(target.position, Refusal::OutsideBuildZones));
+    let at = aimed_block(player, world_map, action)?.position;
+    let Some((pot, buoy)) = pots::sinking(world_map, at) else {
+        return Err(Refused::at(at, Refusal::Occupied));
+    };
+    if !player.may_build_at(pot) || !player.may_build_at(buoy) {
+        return Err(Refused::at(at, Refusal::OutsideBuildZones));
     }
-    let facing = facing(&action.camera);
-    if crate::world::pots::drop_pot(world_map, target.position, facing).is_none() {
-        return Err(Refused::at(target.position, Refusal::Occupied));
-    }
+    pots::drop_pot(world_map, at, facing(&action.camera));
     player.spend_held(action.hotbar_slot);
     Ok(())
 }
@@ -4694,6 +4696,40 @@ mod tests {
     }
 
     #[test]
+    fn a_bed_a_door_or_a_wide_painting_half_outside_the_build_zones_is_not_broken() {
+        let stone = IVec3::new(0, 0, -3);
+        for (item, side) in [
+            (ItemId::Bedroll, IVec3::Y),
+            (ItemId::Door, IVec3::Z),
+            (ItemId::WidePainting, IVec3::Z),
+        ] {
+            let cell = stone + side;
+            let halves_left = |zones| {
+                let (mut world, mut player) = place_against(item, stone, side);
+                let halves = world.take_changed_blocks();
+                player.build_zones = zones;
+                player.game_mode = GameMode::Creative;
+                let input = PlayerFrameInput {
+                    delta_ms: HIT_MS,
+                    inputs: [NetworkAction::LeftClick].into(),
+                    camera: player.camera_transform,
+                    ..Default::default()
+                };
+                simulate_player_block_interactions(
+                    &mut player,
+                    &mut world,
+                    &input,
+                    CallerType::Server,
+                );
+                let left = |at: &&IVec3| world.get_block(**at).is_some();
+                halves.iter().filter(left).count()
+            };
+            assert_eq!(halves_left(None), 0, "{item:?}");
+            assert_eq!(halves_left(Some(vec![(cell, cell)])), 2, "{item:?}");
+        }
+    }
+
+    #[test]
     fn a_right_click_in_creative_wears_an_accessory_in_a_slot_only_creative_opens() {
         use crate::players::accessories::PASSIVE_SLOT_START;
         for (game_mode, worn) in [(GameMode::Creative, true), (GameMode::Survival, false)] {
@@ -4721,29 +4757,41 @@ mod tests {
 
     #[test]
     fn a_crab_pot_sinks_where_its_player_may_build_only() {
-        for (game_mode, sinks) in [(GameMode::Survival, true), (GameMode::Adventure, false)] {
+        let (buoy, pot) = (IVec3::ZERO, IVec3::NEG_Y * 8);
+        let survival = GameMode::Survival;
+        for (game_mode, zones, sinks) in [
+            (survival, None, true),
+            (GameMode::Adventure, None, false),
+            (survival, Some(vec![(pot, buoy)]), true),
+            (survival, Some(vec![(buoy, buoy)]), false),
+        ] {
             let position = Vec3::new(0.5, 3.0, 0.5);
             let camera = Transform::from_translation(position).looking_to(Vec3::NEG_Y, Vec3::NEG_Z);
             let mut player = Player::new(1, "tester".into(), position, camera);
             player.game_mode = game_mode;
+            player.build_zones = zones.clone();
             player.inventory.inner.insert(0, stack(ItemId::CrabPot, 1));
             let mut world = ChunkMap::with_loaded_region(IVec3::splat(-16), IVec3::splat(15));
-            world.fill_box(IVec3::new(0, -8, 0), IVec3::ZERO, BlockId::Water);
-            world.fill_box(IVec3::NEG_Y * 9, IVec3::NEG_Y * 9, BlockId::Stone);
+            world.fill_box(pot, buoy, BlockId::Water);
+            world.fill_box(pot + IVec3::NEG_Y, pot + IVec3::NEG_Y, BlockId::Stone);
             let input = PlayerFrameInput {
                 inputs: [NetworkAction::RightClick].into(),
                 camera,
                 ..Default::default()
             };
             simulate_player_block_interactions(&mut player, &mut world, &input, CallerType::Server);
-            let surface = world.get_block(IVec3::ZERO).map(|block| block.id);
+            let surface = world.get_block(buoy).map(|block| block.id);
             let expected = if sinks {
                 BlockId::PotBuoy
             } else {
                 BlockId::Water
             };
-            assert_eq!(surface, Some(expected), "{game_mode:?}");
-            assert_eq!(player.inventory.inner.is_empty(), sinks, "{game_mode:?}");
+            assert_eq!(surface, Some(expected), "{game_mode:?} in {zones:?}");
+            assert_eq!(
+                player.inventory.inner.is_empty(),
+                sinks,
+                "{game_mode:?} in {zones:?}"
+            );
         }
     }
 

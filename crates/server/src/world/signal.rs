@@ -196,7 +196,7 @@ fn apply_effects(map: &mut ServerWorldMap, effects: SignalEffects) {
             low.cmplt(max).all() && high.cmpgt(min).all()
         };
         for player in map.players.values_mut() {
-            if inside(player.position, player.half_size()) {
+            if !player.game_mode.is_spectator() && inside(player.position, player.half_size()) {
                 let mut moved = player.movement_state();
                 moved.position += step.as_vec3();
                 player.set_movement_state(moved);
@@ -448,6 +448,25 @@ mod tests {
             let map = after_signal(BlockId::HangarPanelOpen, player);
             let panel = map.chunks.get_block(IVec3::ZERO).unwrap().id;
             assert_eq!(panel == BlockId::HangarPanel, closes, "{who}");
+        }
+    }
+
+    #[test]
+    fn a_ram_carries_a_player_along_but_no_spectator() {
+        let at = Vec3::new(0.5, PLAYER_HEIGHT / 2.0, 0.5);
+        for (game_mode, carried) in [(GameMode::Survival, true), (GameMode::Spectator, false)] {
+            let mut map = self::world();
+            let player = Player {
+                game_mode,
+                ..Player::new(1, "p".into(), at, Transform::default())
+            };
+            map.players.insert(1, player);
+            let effects = SignalEffects {
+                pushed: vec![(IVec3::ZERO, IVec3::X)],
+                ..Default::default()
+            };
+            apply_effects(&mut map, effects);
+            assert_eq!(map.players[&1].position != at, carried, "{game_mode:?}");
         }
     }
 
