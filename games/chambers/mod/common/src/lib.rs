@@ -59,8 +59,6 @@ pub const BOX_WALL: i32 = 2;
 /// Where the players wait for the round, their feet: on the floor of the box, at the spawn of a
 /// void world, where a client first gets its ground.
 pub const WAITING_SPAWN: [f32; 3] = [0.5, BOX_Y as f32 + 1.0, 0.5];
-/// Where those who came late, and those out at a gate, watch from: the box too.
-pub const SPECTATOR_SPAWN: [f32; 3] = WAITING_SPAWN;
 
 // The player's physics (`shared::players::constants`, `shared::world::portal`): the tests fly the
 // moves of the chambers with it.
@@ -307,7 +305,7 @@ pub struct Chamber {
     /// one, its airlock to the next included.
     pub walk: [f32; 2],
     pub shots: [u32; 2],
-    /// The cells, x by y by z over `x_range`, `bottom..=roof` and `-5..=length`.
+    /// The cells, x by y by z over `X_MIN..=X_MAX`, `bottom..=roof` and `Z_MIN..=length`.
     cells: Vec<Cell>,
 }
 
@@ -398,7 +396,6 @@ impl Build {
     }
 }
 
-/// The wall panels a player walks into face it; it shoots them from the floor of the chamber.
 const PLUS_X: [i32; 3] = [1, 0, 0];
 const MINUS_X: [i32; 3] = [-1, 0, 0];
 const PLUS_Z: [i32; 3] = [0, 0, 1];
@@ -661,9 +658,7 @@ impl Chamber {
             panels: b.panels,
             moves,
             seen_from: b.seen_from,
-            entry: b
-                .entry
-                .unwrap_or(Cuboid::new([0, -1, 0], [WIDTH - 1, -1, 0])),
+            entry: b.entry.expect("a chamber marks its entry"),
             stuck: b.stuck,
             walk,
             shots,
@@ -869,7 +864,7 @@ impl Course {
         ]
     }
 
-    /// The chamber of the row `z` of a lane, in the frame of the first one, and its frame there.
+    /// The chambers that hold the row `z` of a lane, in the frame of the first one.
     fn chambers_of(&self, z: i32) -> impl Iterator<Item = &Chamber> + '_ {
         self.chambers
             .iter()

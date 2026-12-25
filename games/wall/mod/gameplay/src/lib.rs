@@ -433,15 +433,14 @@ impl TheWall {
         runner.out = true;
         runner.score.survived_ticks += survived;
         ctx.host.teleport(player, vec3(common::WAITING_SPAWN));
-        let secs = survived / TICKS_PER_SECOND;
-        ctx.host.show_title(player, title, &common::clock(secs));
+        ctx.host.show_title(player, title, &common::clock(survived));
         client::play_sound("player/hurt", MIDDLE, 1.0);
         let name = ctx.name(player);
         ctx.tell_all_lang(&client::lang(
             "wall.chat.out",
             &[
                 &name,
-                &common::clock(secs),
+                &common::clock(survived),
                 &self.waves.saturating_sub(1).to_string(),
             ],
         ));
@@ -714,7 +713,7 @@ impl Game for TheWall {
                     Mode::Duel => format!("{}/{}", score.wins, common::ROUNDS / 2 + 1),
                     Mode::Melee => {
                         let survived = score.survived_ticks + if out { 0 } else { live };
-                        common::clock(survived / TICKS_PER_SECOND)
+                        common::clock(survived)
                     }
                 };
                 HudEntry {
@@ -732,7 +731,7 @@ impl Game for TheWall {
             Mode::Melee => "wall.hud.melee",
         };
         Some(RoundHud {
-            clock: common::clock(live / TICKS_PER_SECOND),
+            clock: common::clock(live),
             urgent: false,
             entries,
             objective: objective.to_string(),

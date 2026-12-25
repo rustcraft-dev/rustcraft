@@ -12,7 +12,7 @@ mod bots;
 use common::{Ember, Hazard, Mode, Modifier, Panel, Row, Score, Sweep, Viewer, FLOORS};
 use rustcraft_minigame_kit::hud::MAX_ENTRIES;
 use rustcraft_minigame_kit::{
-    loadouts, rule, Ctx, Game, GameOption, Host, MiniGame, ResultLine, Settings, Standing,
+    bot_ai, loadouts, rule, Ctx, Game, GameOption, Host, MiniGame, ResultLine, Settings, Standing,
     TICKS_PER_SECOND,
 };
 use rustcraft_modapi::client::{HudEntry, RoundHud};
@@ -49,8 +49,6 @@ enum Step {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 struct Runner {
     player: PlayerId,
-    /// Its place on the ring of the start.
-    index: usize,
     /// Out of this round, and the ticks it stayed up in it.
     out: bool,
     up_ticks: u64,
@@ -86,9 +84,8 @@ struct Floor {
     radius: i32,
     rng: common::Rng,
     step: Step,
-    /// The round, 0 for the first, the rounds played, and the tick it went at.
+    /// The round, 0 for the first, and the tick it went at.
     round: u32,
-    played: u32,
     round_start: u64,
     hazards: [Hazard; 3],
     modifier: Modifier,
@@ -122,12 +119,6 @@ fn array(at: Vec3) -> [f32; 3] {
 }
 
 impl Floor {
-    /// The feet of `player`, if it is connected.
-    fn feet(ctx: &Ctx, player: PlayerId) -> Option<[f32; 3]> {
-        let at = ctx.host.position(player)?;
-        Some([at.x, at.y - 0.9, at.z])
-    }
-
     /// The runners still up in this round.
     fn standing(&self, ctx: &Ctx) -> Vec<PlayerId> {
         self.runners
@@ -208,7 +199,7 @@ impl Floor {
         let title = client::lang("floor.round", &[&(round + 1).to_string()]);
         let modifier = client::lang(self.modifier.key(), &[]);
         let hazard = client::lang(self.hazard().key(), &[]);
-        for runner in &mut self.runners {
+        for (runner, start) in self.runners.iter_mut().zip(starts) {
             let player = runner.player;
             runner.up_ticks = 0;
             if !ctx.is_alive(player) {
@@ -216,7 +207,7 @@ impl Floor {
                 continue;
             }
             runner.out = false;
-            ctx.host.teleport(player, vec3(starts[runner.index]));
+            ctx.host.teleport(player, vec3(start));
             ctx.host.set_game_mode(player, GameMode::Adventure);
             ctx.host.clear_inventory(player);
             ctx.host.clear_effects(player);
@@ -280,7 +271,7 @@ impl Floor {
         ctx.host.clear_effects(player);
         ctx.host.set_game_mode(player, GameMode::Adventure);
         ctx.host.teleport(player, vec3(common::SPECTATOR_SPAWN));
-        let secs = common::clock(up / TICKS_PER_SECOND);
+        let secs = common::clock(up);
         ctx.host
             .show_title_lang(player, &client::lang(title, &[]), &client::lang(&secs, &[]));
         ctx.host.play_sound_for(player, "player/hurt", 1.0, 1.0);
@@ -313,7 +304,7 @@ impl Floor {
         let up: Vec<([f32; 3], usize)> = self
             .standing(ctx)
             .into_iter()
-            .filter_map(|player| Self::feet(ctx, player))
+            .filter_map(|player| bot_ai::feet(ctx, player).map(array))
             .filter_map(|feet| {
                 let centre = [feet[0], feet[1] + 0.9, feet[2]];
                 common::floor_of(centre).map(|floor| (feet, floor - 1))
@@ -339,7 +330,7 @@ impl Floor {
     /// The floor that colours: a patch near a player turns yellow, orange, red, and falls.
     fn colours(&mut self, ctx: &mut Ctx, now: u64, elapsed: u64) {
         if now >= self.next_hazard {
-            self.next_hazard = now + common::patch_every(elapsed);
+            self.next_hazard = now + common::hazard_every(elapsed);
             if let Some((feet, floor)) = self.someone(ctx) {
                 let (cx, cz) = self.near(feet, 2);
                 let y = FLOORS[floor];
@@ -429,7 +420,7 @@ impl Floor {
             sweep.advance();
         }
         for player in self.standing(ctx) {
-            let Some(feet) = Self::feet(ctx, player) else {
+            let Some(feet) = bot_ai::feet(ctx, player).map(array) else {
                 continue;
             };
             if let Some(z) = self.sweeps.iter().find_map(|sweep| sweep.push(feet)) {
@@ -449,7 +440,7 @@ impl Floor {
     /// meets and breaks the floor where it lands.
     fn embers(&mut self, ctx: &mut Ctx, now: u64, elapsed: u64) {
         if now >= self.next_hazard {
-            self.next_hazard = now + common::ember_every(elapsed);
+            self.next_hazard = now + common::hazard_every(elapsed);
             if let Some((feet, floor)) = self.someone(ctx) {
                 let (x, z) = self.near(feet, 3);
                 let mark = pos([x, FLOORS[floor], z]);
@@ -465,7 +456,11 @@ impl Floor {
         let standing: Vec<(PlayerId, [f32; 3])> = self
             .standing(ctx)
             .into_iter()
-            .filter_map(|player| Self::feet(ctx, player).map(|feet| (player, feet)))
+            .filter_map(|player| {
+                bot_ai::feet(ctx, player)
+                    .map(array)
+                    .map(|feet| (player, feet))
+            })
             .collect();
         let mut embers = std::mem::take(&mut self.embers);
         embers.retain_mut(|ember| {
@@ -552,7 +547,6 @@ impl Floor {
             [winner] => Some(winner),
             _ => None,
         };
-        self.played += 1;
         let mut earned = Vec::new();
         for runner in &mut self.runners {
             let up = if runner.out || !ctx.is_alive(runner.player) {
@@ -597,7 +591,7 @@ impl Floor {
             }
             None => ctx.tell_all_lang(&client::lang("floor.chat.nobody_up", &[&round.to_string()])),
         }
-        self.step = if self.played >= common::ROUNDS {
+        self.step = if round >= common::ROUNDS {
             Step::Over
         } else {
             Step::Between(now + common::BETWEEN_SECS * TICKS_PER_SECOND)
@@ -645,7 +639,6 @@ impl Game for Floor {
             rng: common::Rng::new(0),
             step: Step::Over,
             round: 0,
-            played: 0,
             round_start: 0,
             hazards: Hazard::ALL,
             modifier: Modifier::LowGravity,
@@ -670,7 +663,6 @@ impl Game for Floor {
         settings.stage = MIDDLE;
         settings.stage_radius = (common::FLOOR_RADIUS + 2) as f32;
         settings.spectator_spawn = vec3(common::SPECTATOR_SPAWN);
-        settings.display_name = "floor.name".to_string();
         // The replay of the end: the last fall, the floors as they were
         settings.replay_secs = 3;
         settings.intro_goal = "floor.intro.goal".to_string();
@@ -716,13 +708,10 @@ impl Game for Floor {
             "embers" => [Hazard::Embers; 3],
             _ => common::hazards(&mut self.rng),
         };
-        self.played = 0;
         self.runners = players
             .iter()
-            .enumerate()
-            .map(|(index, &player)| Runner {
+            .map(|&player| Runner {
                 player,
-                index,
                 out: false,
                 up_ticks: 0,
                 score: Score::default(),
@@ -759,7 +748,7 @@ impl Game for Floor {
                 Step::Running => self.knock_out(ctx, player, "floor.fell"),
                 _ => {
                     let starts = common::start_positions(self.runners.len(), self.radius);
-                    ctx.host.teleport(player, vec3(starts[runner.index]));
+                    ctx.host.teleport(player, vec3(starts[index]));
                 }
             }
         }
@@ -858,7 +847,9 @@ impl Game for Floor {
             .collect();
         let left = self.left_secs(ctx);
         Some(RoundHud {
-            clock: left.map(common::clock).unwrap_or_default(),
+            clock: left
+                .map(|secs| common::clock(secs * TICKS_PER_SECOND))
+                .unwrap_or_default(),
             urgent: left.is_some_and(|secs| secs <= 10),
             entries,
             objective: "floor.hud.objective".to_string(),

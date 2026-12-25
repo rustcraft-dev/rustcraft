@@ -17,7 +17,7 @@
 use std::collections::HashMap;
 
 pub use rustcraft_habitants::rng::Rng;
-pub use rustcraft_minigame_kit::sidebar::lang;
+pub use rustcraft_minigame_kit::sidebar::{clock as minutes, lang};
 use serde::{Deserialize, Serialize};
 
 #[cfg(test)]
@@ -1068,12 +1068,6 @@ pub fn clock_tint(clock: &Clock, tick: u64) -> &'static str {
 /// The clock in its colour: `{red}2.4{/}`.
 pub fn clock_markup(clock: &Clock, tick: u64) -> String {
     format!("{{{}}}{}{{/}}", clock_tint(clock, tick), clock.text())
-}
-
-/// The seconds of `ticks` as `m:ss`.
-pub fn minutes(ticks: u64) -> String {
-    let seconds = ticks / TICKS_PER_SECOND;
-    format!("{}:{:02}", seconds / 60, seconds % 60)
 }
 
 /// The drain of `level` at `pace` against the first level's at the normal pace, as `×1.4`.

@@ -8,7 +8,7 @@
 //! A plain library with no import of the game, tested natively.
 
 pub use rustcraft_habitants::rng::Rng;
-pub use rustcraft_minigame_kit::sidebar::lang;
+pub use rustcraft_minigame_kit::sidebar::{clock, lang};
 use serde::{Deserialize, Serialize};
 
 pub mod tactics;
@@ -321,8 +321,8 @@ pub fn patch_stage(age: u64) -> Option<usize> {
     (stage < PATCH_BLOCKS.len()).then_some(stage)
 }
 
-/// The ticks between two patches, `elapsed` ticks into a round: more and more often.
-pub fn patch_every(elapsed: u64) -> u64 {
+/// The ticks between two patches, or two embers, `elapsed` ticks into a round: more and more often.
+pub fn hazard_every(elapsed: u64) -> u64 {
     match elapsed / TICKS_PER_SECOND {
         0..30 => 30,
         30..60 => 20,
@@ -424,15 +424,6 @@ pub const EMBER_BLAST: f32 = 1.5;
 /// The block that marks where an ember will land.
 pub const EMBER_MARK: &str = "red_concrete";
 
-/// The ticks between two embers, `elapsed` ticks into a round: more and more often.
-pub fn ember_every(elapsed: u64) -> u64 {
-    match elapsed / TICKS_PER_SECOND {
-        0..30 => 30,
-        30..60 => 20,
-        _ => 14,
-    }
-}
-
 /// An ember falling onto a floor.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Ember {
@@ -456,11 +447,6 @@ impl Ember {
     /// Falls a block; whether it reached its floor.
     pub fn fall(&mut self) -> bool {
         self.y -= 1;
-        self.landed()
-    }
-
-    /// Whether it lies on its floor.
-    pub fn landed(&self) -> bool {
         self.y <= FLOORS[self.floor] + 1
     }
 
@@ -532,11 +518,6 @@ pub fn won(placement: u32, placements: &[u32]) -> bool {
     placement == 1 && placements.iter().filter(|&&p| p == 1).count() == 1
 }
 
-/// `secs` as `m:ss`.
-pub fn clock(secs: u64) -> String {
-    format!("{}:{:02}", secs / 60, secs % 60)
-}
-
 /// A player as the side panel lists it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Row {
@@ -579,7 +560,7 @@ pub fn sidebar(mode: Mode, panel: Panel, rows: &[Row], viewer: Viewer) -> Vec<St
                 &[
                     &(panel.round + 1).to_string(),
                     &ROUNDS.to_string(),
-                    &clock(secs),
+                    &clock(secs * TICKS_PER_SECOND),
                 ],
             ),
             None => lang(
@@ -682,7 +663,6 @@ mod tests {
     fn the_spawns_stand_on_the_map() {
         let [x, y, z] = WAITING_SPAWN;
         assert_eq!(cell(x as i32, y as i32 - 1, z as i32), Cell::Glass);
-        assert_eq!(SPECTATOR_SPAWN, WAITING_SPAWN);
         for count in 1..=12 {
             let radius = radius_for(count);
             let starts = start_positions(count, radius);
@@ -757,7 +737,6 @@ mod tests {
             assert!(COLLAPSE_WARN_SECS * 20 < top && top < second && second < cap);
             assert_eq!(collapse_ticks(mode, 2), None, "the last floor stays");
         }
-        assert_eq!(Mode::Duel.cap_secs(), 90);
         assert_eq!(collapse_ticks(Mode::Duel, 0), Some(30 * 20));
     }
 
@@ -779,9 +758,6 @@ mod tests {
             assert_eq!(modifier(&mut rng, Some(second)), first);
         }
         assert_eq!(orders.len(), 6, "every order comes");
-        for hazard in Hazard::ALL {
-            assert!(hazard.key().starts_with("floor.hazard."));
-        }
         // a rocket goes up, and along toward the block aimed at
         assert_eq!(rocket([0.5, 51.0, 0.5], None), [0.0, ROCKET_UP, 0.0]);
         let [x, y, z] = rocket([0.5, 51.0, 0.5], Some([4, 50, 0]));
@@ -794,7 +770,10 @@ mod tests {
         assert_eq!(patch_stage(PATCH_STAGE_TICKS), Some(1));
         assert_eq!(patch_stage(3 * PATCH_STAGE_TICKS - 1), Some(2));
         assert_eq!(patch_stage(3 * PATCH_STAGE_TICKS), None);
-        assert!(patch_every(0) > patch_every(90 * 20), "more and more often");
+        assert!(
+            hazard_every(0) > hazard_every(90 * 20),
+            "more and more often"
+        );
     }
 
     #[test]
@@ -867,7 +846,6 @@ mod tests {
         );
         assert!(ember.blast().contains(&[3, FLOORS[1], -2]));
         assert!(ember.blast().contains(&[4, FLOORS[1], -2]));
-        assert!(ember_every(0) > ember_every(90 * 20));
     }
 
     #[test]

@@ -65,7 +65,6 @@ struct Runner {
 #[derive(Serialize, Deserialize)]
 struct Chambers {
     race: Race,
-    #[serde(default)]
     runners: Vec<Runner>,
 }
 
@@ -183,7 +182,6 @@ impl Game for Chambers {
         let mut settings = Settings::new("chambers.name", 1, 8, vec3(common::WAITING_SPAWN));
         // no accessory: the slots locked empty, every player on the same feet
         settings.loadout = Some(Vec::new());
-        settings.spectator_spawn = vec3(common::SPECTATOR_SPAWN);
         settings.intro_goal = "chambers.intro.goal".to_string();
         settings.intro_rules = vec![
             rule("portal_gun", "chambers.intro.gun"),

@@ -9,7 +9,7 @@
 //! of every wave lets a player's box through, at every width of the platform.
 
 pub use rustcraft_habitants::rng::Rng;
-pub use rustcraft_minigame_kit::sidebar::lang;
+pub use rustcraft_minigame_kit::sidebar::{clock, lang};
 use serde::{Deserialize, Serialize};
 
 pub mod tactics;
@@ -843,11 +843,6 @@ pub fn reported(mode: Mode, score: &Score) -> i64 {
     }
 }
 
-/// `secs` as `m:ss`.
-pub fn clock(secs: u64) -> String {
-    format!("{}:{:02}", secs / 60, secs % 60)
-}
-
 /// A player as the side panel lists it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Row {
@@ -891,7 +886,7 @@ pub fn sidebar(
             lines.push(lang("wall.sidebar.walls", &[&row.score.walls.to_string()]));
             lines.push(lang(
                 "wall.sidebar.time",
-                &[&clock(row.score.survived_ticks / 20)],
+                &[&clock(row.score.survived_ticks)],
             ));
         }
         return lines;
@@ -915,7 +910,7 @@ pub fn sidebar(
         let row = &rows[index];
         let name: String = row.name.chars().take(14).collect();
         let name = format!("{name}{}", if row.out { " x" } else { "" });
-        let time = clock(row.score.survived_ticks / 20);
+        let time = clock(row.score.survived_ticks);
         lines.push(match mode {
             Mode::Duel => format!("{name:<18}{:>5}{time:>6}", row.score.wins),
             _ => format!("{name:<18}{time:>11}"),
