@@ -1107,11 +1107,11 @@ pub fn handle_player_inputs_system(
         // A Core placed in the world makes a vehicle, and a driver at its helm steers it
         crate::vehicles::helm::found_on_cores(
             mob_world.chunks,
-            &outcome.placed_at,
+            &outcome.blocks.placed_at,
             player.sky_anchor,
         );
         // a harbour office placed joins the register of the ports
-        for &cell in &outcome.placed_at {
+        for &cell in &outcome.blocks.placed_at {
             let block = mob_world.chunks.get_block(cell);
             if block.is_some_and(|block| block.id == shared::world::BlockId::TradePost) {
                 world_map.harbours.register(cell);
@@ -1119,20 +1119,20 @@ pub fn handle_player_inputs_system(
         }
         // an anchor of a thread laid holds its end at the next tick, and one refused says why
         // (`stations::thread`)
-        for &cell in &outcome.placed_at {
+        for &cell in &outcome.blocks.placed_at {
             let block = mob_world.chunks.get_block(cell);
             if block.is_some_and(|block| End::of(block.id).is_some()) {
                 world_map.anchors_laid.push((ev.client_id, cell));
             }
         }
-        if let Some(refusal) = outcome.thread_refused {
+        if let Some(refusal) = outcome.blocks.thread_refused {
             world_map
                 .thread_notes
                 .push((ev.client_id, StationMsg::ThreadRefused(refusal)));
         }
-        boarded.extend(outcome.boarded.map(|at| (ev.client_id, at)));
+        boarded.extend(outcome.blocks.boarded.map(|at| (ev.client_id, at)));
         // and a bogie or the crate of a car, by a track, a train
-        let cars = outcome.placed_at.iter().filter(|&&cell| {
+        let cars = outcome.blocks.placed_at.iter().filter(|&&cell| {
             let block = mob_world.chunks.get_block(cell);
             block.is_some_and(|block| crate::trains::place::is_car(block.id))
         });
@@ -1141,7 +1141,7 @@ pub fn handle_player_inputs_system(
         placed.extend(cars.map(|&cell| (player.id, cell, look)));
         crate::vehicles::helm::steer(player, &guarded, mob_world.chunks, clock);
         // the deck cranes and the stern ramps it used
-        for used in &outcome.ship_uses {
+        for used in &outcome.blocks.ship_uses {
             let note = crate::vehicles::decks::work(mob_world.chunks, used);
             world_map
                 .ship_notes
@@ -1153,10 +1153,10 @@ pub fn handle_player_inputs_system(
         }
         // What the throw of a blow ended in, shown to the players near as a blow of its
         // thrower: a tech, which ends the chain too, or a wall splat
-        let ended = if outcome.teched {
+        let ended = if outcome.movement.teched {
             player.chain_hits = 0;
             Some(StruckKind::Tech)
-        } else if outcome.splatted {
+        } else if outcome.movement.splatted {
             Some(StruckKind::Splat)
         } else {
             None
@@ -1181,38 +1181,62 @@ pub fn handle_player_inputs_system(
         super::private_chests::take_back_ender(player.id, &mut world_map.ender_chests, chunks);
         let home = &mut world_map.home;
         home.read
-            .extend(outcome.signs.iter().map(|&pos| (ev.client_id, pos)));
-        home.slept
-            .extend(outcome.bedrolls.iter().map(|&pos| (ev.client_id, pos)));
+            .extend(outcome.blocks.signs.iter().map(|&pos| (ev.client_id, pos)));
+        home.slept.extend(
+            outcome
+                .blocks
+                .bedrolls
+                .iter()
+                .map(|&pos| (ev.client_id, pos)),
+        );
         home.berths
-            .extend((outcome.berths.iter()).map(|&(on, at)| (ev.client_id, on, at)));
+            .extend((outcome.blocks.berths.iter()).map(|&(on, at)| (ev.client_id, on, at)));
         home.framed
-            .extend(outcome.frames.iter().map(|&pos| (ev.client_id, pos)));
-        home.photo_framed
-            .extend(outcome.photo_frames.iter().map(|&pos| (ev.client_id, pos)));
-        home.displayed
-            .extend(outcome.displays.iter().map(|&pos| (ev.client_id, pos)));
-        for &(at, patterns) in &outcome.banners {
+            .extend(outcome.blocks.frames.iter().map(|&pos| (ev.client_id, pos)));
+        home.photo_framed.extend(
+            outcome
+                .blocks
+                .photo_frames
+                .iter()
+                .map(|&pos| (ev.client_id, pos)),
+        );
+        home.displayed.extend(
+            outcome
+                .blocks
+                .displays
+                .iter()
+                .map(|&pos| (ev.client_id, pos)),
+        );
+        for &(at, patterns) in &outcome.blocks.banners {
             world_map.places.banners.insert(at, patterns);
             home.decorations_changed = true;
         }
-        home.drawn
-            .extend(outcome.drawn_maps.iter().map(|&slot| (ev.client_id, slot)));
+        home.drawn.extend(
+            outcome
+                .blocks
+                .drawn_maps
+                .iter()
+                .map(|&slot| (ev.client_id, slot)),
+        );
         world_map
             .mod_uses
-            .extend(outcome.used.iter().map(|&used| (ev.client_id, used)));
-        world_map
-            .mod_item_uses
-            .extend(outcome.used_items.iter().map(|&used| (ev.client_id, used)));
+            .extend(outcome.blocks.used.iter().map(|&used| (ev.client_id, used)));
+        world_map.mod_item_uses.extend(
+            outcome
+                .blocks
+                .used_items
+                .iter()
+                .map(|&used| (ev.client_id, used)),
+        );
         let mod_events = &mut world_map.mod_events;
-        for broken in &outcome.broken {
+        for broken in &outcome.blocks.broken {
             mod_events.push(ModEvent::BlockBroken {
                 player: ev.client_id,
                 pos: broken.position,
                 block: broken.block,
             });
         }
-        for &pos in &outcome.placed_at {
+        for &pos in &outcome.blocks.placed_at {
             if let Some(block) = chunks.get_block(pos) {
                 mod_events.push(ModEvent::BlockPlaced {
                     player: ev.client_id,
@@ -1222,7 +1246,7 @@ pub fn handle_player_inputs_system(
             }
         }
         // Compost grows a sapling at once one time in two
-        for &pos in &outcome.fertilized {
+        for &pos in &outcome.blocks.fertilized {
             if rng.gen_bool(0.5) {
                 if let Some(sapling) = chunks
                     .get_block(pos)
@@ -1233,12 +1257,15 @@ pub fn handle_player_inputs_system(
                 }
             }
         }
-        if !outcome.bedrolls.is_empty() || !outcome.berths.is_empty() {
+        if !outcome.blocks.bedrolls.is_empty() || !outcome.blocks.berths.is_empty() {
             player.earn(Achievement::Bed);
         }
-        player.learn_blocks(outcome.broken.iter().map(|b| b.block), &outcome.placed);
-        player.mined(outcome.broken.len());
-        for block in &outcome.broken {
+        player.learn_blocks(
+            outcome.blocks.broken.iter().map(|b| b.block),
+            &outcome.blocks.placed,
+        );
+        player.mined(outcome.blocks.broken.len());
+        for block in &outcome.blocks.broken {
             // A banner keeps its patterns
             if let Some(dropped) = super::decor::broken_banner(&mut world_map.places, block) {
                 world_map.home.decorations_changed = true;
@@ -1259,7 +1286,7 @@ pub fn handle_player_inputs_system(
         for stack in outcome.thrown {
             dropped_items.throw_from_player(stack, player);
         }
-        for mob in &outcome.spawned {
+        for mob in &outcome.blocks.spawned {
             // the Ember Mother is summoned by the boss's system, which may refuse her
             if mob.kind.is_boss() {
                 let feet = mob.position - Vec3::Y * (mob.kind.size().y / 2.0);
@@ -1269,6 +1296,7 @@ pub fn handle_player_inputs_system(
             born.push(hatch(chunks, mob));
         }
         for shot in outcome
+            .blocks
             .shots
             .iter()
             .filter(|shot| is_believable(shot, eyes))
@@ -1294,7 +1322,7 @@ pub fn handle_player_inputs_system(
             }
             portal_shots.push((player.id, *shot));
         }
-        if let Some(thrown) = outcome.pearl {
+        if let Some(thrown) = outcome.blocks.pearl {
             born.push(crate::mob::pearl::pearl(player.id, eyes, thrown));
         }
         if let Some(shot) = outcome.arrow {
@@ -1311,7 +1339,7 @@ pub fn handle_player_inputs_system(
         if rules.hunger {
             player.exhaust(outcome.exhaustion);
         }
-        if let Some(fallen) = outcome.fallen.filter(|_| rules.fall_damage) {
+        if let Some(fallen) = outcome.movement.fallen.filter(|_| rules.fall_damage) {
             let damage = player
                 .inventory
                 .cushioned_fall(landing_damage(fallen, player.jump_boost));
@@ -1322,11 +1350,11 @@ pub fn handle_player_inputs_system(
                 player.mount_blows += damage;
             }
         }
-        if let Some(speed) = outcome.crashed.filter(|_| rules.fall_damage) {
+        if let Some(speed) = outcome.movement.crashed.filter(|_| rules.fall_damage) {
             player.hurt(impact_damage(speed), DamageSource::Crash);
         }
         // The column of an ether rune stands for everyone
-        if let Some(column) = outcome.cast.and_then(|cast| cast.raised) {
+        if let Some(column) = outcome.movement.cast.and_then(|cast| cast.raised) {
             chunks.ether_columns_mut().raise(column);
         }
         // So does a wizard's updraft; the rest of a spell is the spells' (`spells_system`)
@@ -1339,18 +1367,18 @@ pub fn handle_player_inputs_system(
         if let Some(glyph) = outcome.spells.learned {
             world_map.spells.learned.push((player.id, glyph));
         }
-        if outcome.slammed {
+        if outcome.movement.slammed {
             let feet = player.position - player.gravity.up() * (player.height / 2.0);
             slams.push((player.id, feet));
         }
-        if let Some(fallen) = outcome.plunged {
+        if let Some(fallen) = outcome.movement.plunged {
             let feet = player.position - player.gravity.up() * (player.height / 2.0);
             plunges.push((combat::plunge_blow(player, input, fallen), feet));
         }
-        if let Some(look) = outcome.gusted {
+        if let Some(look) = outcome.movement.gusted {
             gusts.push((player.id, player.eye_position(), look));
         }
-        if let (Some(mover), Some(tick)) = (outcome.squeezed, ev.input.sim_tick) {
+        if let (Some(mover), Some(tick)) = (outcome.movement.squeezed, ev.input.sim_tick) {
             world_map.squeezes.push(super::movers::Squeeze {
                 tick,
                 player: player.id,

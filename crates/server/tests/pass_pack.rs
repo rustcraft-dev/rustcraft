@@ -464,7 +464,7 @@ fn dropped(
             &input,
             CallerType::Server,
         );
-        if let Some(fallen) = outcome.fallen {
+        if let Some(fallen) = outcome.movement.fallen {
             // as the server hurts it (`world::simulation`), under the rules the game set
             return rules.fall_hurt(
                 faller

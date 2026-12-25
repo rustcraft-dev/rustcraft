@@ -8,6 +8,7 @@
 
 use bevy::math::{IVec3, Vec3};
 
+use super::links::Place;
 use super::modules;
 use super::{cargo, Vehicle, VehicleId};
 use crate::world::logistics;
@@ -131,32 +132,11 @@ pub fn lift(
     }
     let shore = ashore(world, vehicle, at).ok_or(CraneRefusal::NoneAshore)?;
     let hold = aboard(vehicle, at).ok_or(CraneRefusal::NoneAboard)?;
-    let moved = if unload {
-        let grid = &mut world
-            .vehicles_mut()
-            .get_mut(id)
-            .ok_or(CraneRefusal::Gone)?
-            .grid;
-        let load = take_all(grid, hold);
-        let (left, moved) = put_all(world, shore, load);
-        let grid = &mut world
-            .vehicles_mut()
-            .get_mut(id)
-            .ok_or(CraneRefusal::Gone)?
-            .grid;
-        put_all(grid, hold, left);
-        moved
-    } else {
-        let load = take_all(world, shore);
-        let grid = &mut world
-            .vehicles_mut()
-            .get_mut(id)
-            .ok_or(CraneRefusal::Gone)?
-            .grid;
-        let (left, moved) = put_all(grid, hold, load);
-        put_all(world, shore, left);
-        moved
-    };
+    let (shore, hold) = (Place::World(shore), Place::Aboard(id, hold));
+    let (from, to) = if unload { (hold, shore) } else { (shore, hold) };
+    let load = take_all(world, from);
+    let (left, moved) = put_all(world, to, load);
+    put_all(world, from, left);
     if moved == 0 {
         return Err(CraneRefusal::Nothing);
     }
@@ -183,17 +163,23 @@ pub fn finish(vehicle: &mut Vehicle, at: IVec3) {
     }
 }
 
-/// Takes every stack out of the container at `at` of `map`.
-fn take_all(map: &mut ChunkMap, at: IVec3) -> Vec<ItemStack> {
-    let Some(contents) = map.container_mut(at) else {
+/// Takes every stack out of the container at `place`.
+fn take_all(world: &mut ChunkMap, place: Place) -> Vec<ItemStack> {
+    let contents = place
+        .of_mut(world)
+        .and_then(|(map, at)| map.container_mut(at));
+    let Some(contents) = contents else {
         return Vec::new();
     };
     contents.slots.iter_mut().filter_map(Option::take).collect()
 }
 
-/// Puts what of `load` fits into the container at `at` of `map`: what is left, and how many
-/// items went in.
-fn put_all(map: &mut ChunkMap, at: IVec3, load: Vec<ItemStack>) -> (Vec<ItemStack>, u32) {
+/// Puts what of `load` fits into the container at `place`: what is left, and how many items went
+/// in.
+fn put_all(world: &mut ChunkMap, place: Place, load: Vec<ItemStack>) -> (Vec<ItemStack>, u32) {
+    let Some((map, at)) = place.of_mut(world) else {
+        return (load, 0);
+    };
     cargo::contents_mut(map, at);
     let mut moved = 0;
     let mut left = Vec::new();
@@ -213,11 +199,7 @@ mod tests {
     use crate::world::{BlockDirection, Container, ItemId};
 
     fn stones(nb: u32) -> ItemStack {
-        ItemStack {
-            item_id: ItemId::Stone,
-            item_type: ItemId::Stone.get_default_type(),
-            nb,
-        }
+        ItemStack::new(ItemId::Stone, nb)
     }
 
     fn held(map: &ChunkMap, at: IVec3) -> u32 {

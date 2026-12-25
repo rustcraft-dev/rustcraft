@@ -32,7 +32,7 @@ pub mod submarine;
 pub mod swell;
 pub mod trawl;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use bevy::math::{IVec3, Quat, Vec3};
 use serde::{Deserialize, Serialize};
@@ -107,19 +107,10 @@ pub struct ShipUse {
 
 /// Where a vehicle's grid is: the world position of its frame's origin (the corner of the cell
 /// `(0, 0, 0)`), and its rotation.
-#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
+#[derive(Default, Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
 pub struct VehiclePose {
     pub translation: Vec3,
     pub rotation: Quat,
-}
-
-impl Default for VehiclePose {
-    fn default() -> Self {
-        Self {
-            translation: Vec3::ZERO,
-            rotation: Quat::IDENTITY,
-        }
-    }
 }
 
 impl VehiclePose {
@@ -344,7 +335,7 @@ pub struct Vehicle {
     revision: u64,
     /// The cells changed since the last `take_changed_cells`: to send (the server) or to mesh
     /// again (the client).
-    changed: std::collections::BTreeSet<[i32; 3]>,
+    changed: BTreeSet<[i32; 3]>,
     /// The cores of modules taken out for want of room since the last `take_refused`.
     refused: Vec<BlockId>,
     /// What the containers and the furnaces taken out of the grid held since the last `take_spilled`.
@@ -490,12 +481,7 @@ impl Vehicle {
         self.grid.take_changed_blocks();
         self.grid.take_unsent_blocks();
         self.changed.insert(cell.to_array());
-        let emptied = if block.is_none() {
-            vec![cell]
-        } else {
-            Vec::new()
-        };
-        self.rebuild(&emptied);
+        self.rebuild(block.is_none().then_some(cell).as_slice());
         Ok(true)
     }
 
@@ -547,38 +533,15 @@ impl Vehicle {
 
     /// `split_off`, for `room` parts at most: the others stay in the grid.
     pub fn split_off_at_most(&mut self, room: usize) -> Vec<Vehicle> {
-        let blocks: BTreeMap<[i32; 3], BlockData> = self
-            .blocks()
-            .map(|(cell, block)| (cell.to_array(), block))
-            .collect();
-        let mut seen = std::collections::BTreeSet::new();
-        let mut parts: Vec<Vec<IVec3>> = Vec::new();
-        for &start in blocks.keys() {
-            if !seen.insert(start) {
-                continue;
-            }
-            let mut part = vec![IVec3::from_array(start)];
-            let mut next = 0;
-            while next < part.len() {
-                let cell = part[next];
-                next += 1;
-                for side in FACES {
-                    let neighbour = (cell + side).to_array();
-                    if blocks.contains_key(&neighbour) && seen.insert(neighbour) {
-                        part.push(IVec3::from_array(neighbour));
-                    }
-                }
-            }
-            parts.push(part);
-        }
+        let mut parts = joined(self.blocks().map(|(cell, _)| cell));
         if parts.len() < 2 {
             return Vec::new();
         }
         // The part of its pilot stays, else the largest, the first of the equal ones
         let piloted = |part: &[IVec3]| {
-            part.iter().any(|cell| {
-                parts::PartKind::of(blocks[&cell.to_array()].id) == Some(parts::PartKind::Helm)
-            })
+            part.iter()
+                .filter_map(|cell| self.block(*cell))
+                .any(|block| parts::PartKind::of(block.id) == Some(parts::PartKind::Helm))
         };
         let kept = (0..parts.len())
             .max_by_key(|&i| (piloted(&parts[i]), parts[i].len(), std::cmp::Reverse(i)))
@@ -691,11 +654,6 @@ impl Vehicle {
             self.weigh();
         }
         changed
-    }
-
-    #[cfg(test)]
-    pub(crate) fn split_off_is_none(&self) -> bool {
-        self.clone().split_off().is_empty()
     }
 
     /// The cells changed by `set_block` since the previous call, in order.
@@ -816,7 +774,7 @@ impl Vehicle {
 
     /// The velocity of the world point `at` carried by the vehicle.
     pub fn velocity_at(&self, at: Vec3) -> Vec3 {
-        self.velocity_about(self.centre_of_mass(), at)
+        self.velocity + self.spin.cross(at - self.centre_of_mass())
     }
 
     /// Whether its engines and thrusters have fuel to burn (`fuel`).
@@ -879,11 +837,6 @@ impl Vehicle {
             })
     }
 
-    /// The velocity of the world point `at`, `centre` being the world centre of mass.
-    fn velocity_about(&self, centre: Vec3, at: Vec3) -> Vec3 {
-        self.velocity + self.spin.cross(at - centre)
-    }
-
     /// The world box around the blocks, whatever the rotation (the box of the turned box), none
     /// for an empty grid.
     pub fn world_box(&self) -> Option<(Vec3, Vec3)> {
@@ -918,17 +871,15 @@ impl Vehicle {
             self.changed.extend(settled.changed);
             blocks = self.blocks().collect();
         }
-        let mut count = 0;
         let mut bounds: Option<(IVec3, IVec3)> = None;
         self.abilities = flight::Abilities::of(blocks.iter().copied());
+        self.count = blocks.len();
         for (cell, _) in blocks {
-            count += 1;
             bounds = Some(match bounds {
                 None => (cell, cell),
                 Some((lo, hi)) => (lo.min(cell), hi.max(cell)),
             });
         }
-        self.count = count;
         self.bounds = bounds;
         if let Some((lo, hi)) = bounds {
             let (lo, hi) = (
@@ -963,6 +914,27 @@ impl Vehicle {
 
 /// The six neighbours of a cell across its faces.
 pub use crate::world::SIX_OFFSETS as FACES;
+
+/// The cells of `cells` by lumps of those joined by their faces.
+pub fn joined(cells: impl IntoIterator<Item = IVec3>) -> Vec<Vec<IVec3>> {
+    let mut left: BTreeSet<[i32; 3]> = cells.into_iter().map(|cell| cell.to_array()).collect();
+    let mut lumps = Vec::new();
+    while let Some(first) = left.pop_first() {
+        let mut lump = vec![IVec3::from_array(first)];
+        let mut next = 0;
+        while next < lump.len() {
+            for side in FACES {
+                let beside = lump[next] + side;
+                if left.remove(&beside.to_array()) {
+                    lump.push(beside);
+                }
+            }
+            next += 1;
+        }
+        lumps.push(lump);
+    }
+    lumps
+}
 
 /// The share of its rated power that `shares`, sorted by cell (`sort_shares`), gives the motor
 /// or ion thruster at `cell` (`Vehicle::power_asked`, `Vehicle::power_fed`): 0 when it is not

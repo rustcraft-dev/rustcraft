@@ -43,11 +43,6 @@ pub fn hang_depth(player: &Player) -> f32 {
     player.height / 2.0 + ZIP_HANDS_ABOVE_HEAD
 }
 
-/// The up of `player`, in the world.
-fn up(player: &Player) -> Vec3 {
-    player.gravity.to_world(Vec3::Y)
-}
-
 /// Whether the box of `player` centred on `candidate` would overlap a block, its box lying
 /// along its gravity.
 fn blocked(player: &Player, world_map: &ChunkMap, candidate: Vec3) -> bool {
@@ -121,9 +116,9 @@ fn catch_cable(
         return None;
     }
     let depth = hang_depth(player);
-    let hands = player.position + up(player) * depth;
+    let hands = player.position + player.gravity.up() * depth;
     let (line, along) = world_map.ziplines().nearest(hands, ZIP_GRAB)?;
-    let hanging = line.point(along) - up(player) * depth;
+    let hanging = line.point(along) - player.gravity.up() * depth;
     if blocked(player, world_map, hanging) {
         return None;
     }
@@ -172,7 +167,7 @@ fn slide(
 ) {
     let line = zip.line;
     let direction = line.direction();
-    let down = -up(player);
+    let down = -player.gravity.up();
     let mut pull = -player.felt_gravity() * down.dot(direction);
     // Forward and back pull along the cable the way the look goes along it
     let keys = f32::from(action.is_pressed(NetworkAction::MoveForward))
@@ -199,7 +194,7 @@ fn slide(
         along = last;
         speed = speed.min(0.0);
     }
-    let hanging = line.point(along) - up(player) * hang_depth(player);
+    let hanging = line.point(along) - player.gravity.up() * hang_depth(player);
     if blocked(player, world_map, hanging) {
         along = zip.along;
         speed = 0.0;
@@ -452,13 +447,12 @@ mod tests {
         player.gravity = Gravity::Up;
         player.position = line.point(10.0) + Vec3::Y * 1.3;
         player.on_ground = false;
-        let world_map = &world;
         let input = input(&[NetworkAction::RightClick], Vec3::X);
-        assert!(ride_zipline(&mut player, world_map, &input).is_some());
+        assert!(ride_zipline(&mut player, &world, &input).is_some());
         let zip = player.footwork.zip.unwrap();
         assert!(player.position.y > line.point(zip.along).y);
         for _ in 0..30 {
-            ride_zipline(&mut player, world_map, &super::tests::input(&[], Vec3::X));
+            ride_zipline(&mut player, &world, &super::tests::input(&[], Vec3::X));
         }
         assert!(
             player.footwork.zip.unwrap().speed > 0.0,

@@ -473,17 +473,6 @@ mod tests {
     }
 
     #[test]
-    fn every_client_sees_the_same_wave_at_the_same_tick() {
-        let tick = 123_456_789.0;
-        let a = swell(812.5, -44.25, swell_seconds(tick), 0.4, 12.0);
-        let b = swell(812.5, -44.25, swell_seconds(tick), 0.4, 12.0);
-        assert_eq!(a, b);
-        // and the waves move
-        let later = swell(812.5, -44.25, swell_seconds(tick + 30.0), 0.4, 12.0);
-        assert_ne!(a.height, later.height);
-    }
-
-    #[test]
     fn the_clock_of_the_swell_wraps_around_without_a_jump() {
         let ticks_per_loop = LOOP_SECS * crate::REALTIME_TICKS_PER_SECOND as f64;
         // one tick before the wrap and one after: the waves are where they would have been

@@ -51,9 +51,7 @@ pub fn pour(vehicle: &mut Vehicle, player: &mut Player, slot: u32) -> bool {
         return false;
     }
     vehicle.set_ergol(vehicle.ergol() + ERGOL_PER_ITEM);
-    if !player.game_mode.is_creative() {
-        player.inventory.remove_item_from_stack(slot, 1);
-    }
+    player.spend_held(slot);
     true
 }
 
@@ -83,14 +81,7 @@ mod tests {
             game_mode: GameMode::Survival,
             ..Default::default()
         };
-        player.inventory.inner.insert(
-            0,
-            ItemStack {
-                item_id: item,
-                item_type: item.get_default_type(),
-                nb,
-            },
-        );
+        player.inventory.inner.insert(0, ItemStack::new(item, nb));
         player
     }
 

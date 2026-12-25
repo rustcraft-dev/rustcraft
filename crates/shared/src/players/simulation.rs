@@ -1,20 +1,15 @@
 use std::borrow::Cow;
 
-use bevy::math::IVec3;
-
 use crate::{
     messages::{NetworkAction, PlayerFrameInput},
     players::{
-        blocks::{
-            simulate_player_block_interactions, BlockInteractions, BrokenBlock, CallerType,
-            PortalShot, SpawnedMob, UsedBlock, UsedItem,
-        },
+        blocks::{simulate_player_block_interactions, BlockInteractions, CallerType},
         bow::{shoot_bow, BowShot},
         ether::lay_bridge,
         fencing::Swing,
         hunger::BREAK_EXHAUSTION,
         inventory::{simulate_inventory_actions, InventoryActionOutcome},
-        movement::{finish_move, start_move, MoveStart},
+        movement::{finish_move, start_move, MoveStart, MovementOutcome},
         spells::Glyph,
         Player,
     },
@@ -24,10 +19,10 @@ use crate::{
 /// What one input did that the server acts upon.
 #[derive(Debug, Default, PartialEq)]
 pub struct ActionsOutcome {
-    /// The blocks the player broke.
-    pub broken: Vec<BrokenBlock>,
-    /// The mobs the player made appear with a spawn egg.
-    pub spawned: Vec<SpawnedMob>,
+    /// What it did to the blocks. Its `dropped` was moved to the one here.
+    pub blocks: BlockInteractions,
+    /// What the move did. The `exhaustion` here counts its own.
+    pub movement: MovementOutcome,
     /// What the player filled, or put back into its inventory at a close, and had no room for,
     /// to drop.
     pub dropped: Vec<ItemStack>,
@@ -35,61 +30,10 @@ pub struct ActionsOutcome {
     pub thrown: Vec<ItemStack>,
     /// What the player took out of the output of a furnace.
     pub smelted: Vec<(ItemId, u32)>,
-    /// The signs the player reads, and the bedrolls it lies on.
-    pub signs: Vec<IVec3>,
-    pub bedrolls: Vec<IVec3>,
-    /// The beds aboard a vehicle it lies on, with the vehicle.
-    pub berths: Vec<(crate::vehicles::VehicleId, IVec3)>,
-    /// The frames of maps the player clicked, and the slots of the empty maps it used.
-    pub frames: Vec<IVec3>,
-    /// The photo frames it clicked (`world::photos`).
-    pub photo_frames: Vec<IVec3>,
-    /// The item frames and flower pots it clicked, and the banners with patterns it placed.
-    pub displays: Vec<IVec3>,
-    pub banners: Vec<(IVec3, crate::world::BannerPatterns)>,
-    pub drawn_maps: Vec<u32>,
-    /// The saplings the player gave compost (`BlockInteractions::fertilized`).
-    pub fertilized: Vec<IVec3>,
-    /// What the player placed, from its hand.
-    pub placed: Vec<ItemId>,
-    /// The cells it placed a block in (`BlockInteractions::placed_at`).
-    pub placed_at: Vec<IVec3>,
-    /// How many blocks the player fell, when it landed.
-    pub fallen: Option<f32>,
-    /// The speed at which the player gliding hit a wall (`MovementOutcome::crashed`).
-    pub crashed: Option<f32>,
-    /// The ether rune cast, and the column it raised (`MovementOutcome::cast`).
-    pub cast: Option<super::ether::Cast>,
-    /// Whether a slam of the Anvil Heels landed (`MovementOutcome::slammed`).
-    pub slammed: bool,
-    /// Whether the player, thrown by a blow, teched its landing (`MovementOutcome::teched`), or
-    /// splatted against a wall (`MovementOutcome::splatted`).
-    pub teched: bool,
-    pub splatted: bool,
-    /// The blocks a plunge that landed fell (`MovementOutcome::plunged`).
-    pub plunged: Option<f32>,
-    /// The mover that squeezed the player (`MovementOutcome::squeezed`).
-    pub squeezed: Option<crate::world::MoverId>,
-    /// Where the player looked when it blew the Gust Bellows (`MovementOutcome::gusted`).
-    pub gusted: Option<bevy::math::Vec3>,
-    /// The shots of the portal gun.
-    pub shots: Vec<PortalShot>,
-    /// The `Scripted` blocks the player clicked (`BlockInteractions::used`).
-    pub used: Vec<UsedBlock>,
-    /// The deck cranes and the stern ramps it used (`BlockInteractions::ship_uses`).
-    pub ship_uses: Vec<crate::vehicles::ShipUse>,
-    /// The right clicks with the items of the mods (`BlockInteractions::used_items`).
-    pub used_items: Vec<UsedItem>,
     /// The arrow the player let fly.
     pub arrow: Option<BowShot>,
     /// The spell the player cast, and the glyph it learned (`spells`).
     pub spells: super::spells::SpellOutcome,
-    /// The rift pearl the player threw (`world::pearl`).
-    pub pearl: Option<crate::world::pearl::PearlThrow>,
-    /// Why the anchor of a thread it tried to lay was refused (`BlockInteractions::thread_refused`).
-    pub thread_refused: Option<crate::world::solar::station::ThreadRefusal>,
-    /// The anchor whose cabin the player took (`BlockInteractions::boarded`).
-    pub boarded: Option<bevy::math::IVec3>,
     /// How much the move and the broken blocks tired the player, for the server to apply
     /// (`Player::exhaust`).
     pub exhaustion: f32,
@@ -219,7 +163,7 @@ impl ActionsStarted {
         action: &PlayerFrameInput,
     ) -> ActionsOutcome {
         let Some(Started {
-            interactions,
+            mut interactions,
             arrow,
             learned,
             inventory,
@@ -232,51 +176,22 @@ impl ActionsStarted {
         // A held blow charging is no swing of the arm (`fencing`)
         player.is_swinging &= !player.fencing.charging();
         let exhaustion = movement.exhaustion + interactions.broken.len() as f32 * BREAK_EXHAUSTION;
+        let mut dropped = std::mem::take(&mut interactions.dropped);
+        dropped.extend(inventory.iter().flat_map(|o| o.dropped.iter().copied()));
         ActionsOutcome {
-            broken: interactions.broken,
-            spawned: interactions.spawned,
-            dropped: interactions
-                .dropped
-                .into_iter()
-                .chain(inventory.iter().flat_map(|o| o.dropped.iter().copied()))
-                .collect(),
-            signs: interactions.signs,
-            bedrolls: interactions.bedrolls,
-            berths: interactions.berths,
-            frames: interactions.frames,
-            photo_frames: interactions.photo_frames,
-            displays: interactions.displays,
-            banners: interactions.banners,
-            drawn_maps: interactions.drawn_maps,
-            fertilized: interactions.fertilized,
-            placed: interactions.placed,
-            placed_at: interactions.placed_at,
+            blocks: interactions,
+            movement,
+            dropped,
             thrown: inventory
                 .iter()
                 .filter_map(|outcome| outcome.thrown)
                 .collect(),
             smelted: inventory.iter().filter_map(|o| o.smelted).collect(),
-            fallen: movement.fallen,
-            crashed: movement.crashed,
-            cast: movement.cast,
-            slammed: movement.slammed,
-            squeezed: movement.squeezed,
-            teched: movement.teched,
-            splatted: movement.splatted,
-            plunged: movement.plunged,
-            gusted: movement.gusted,
-            shots: interactions.shots,
-            used: interactions.used,
-            ship_uses: interactions.ship_uses,
-            used_items: interactions.used_items,
-            thread_refused: interactions.thread_refused,
-            boarded: interactions.boarded,
             arrow,
             spells: super::spells::SpellOutcome {
                 cast: movement.spell,
                 learned,
             },
-            pearl: interactions.pearl,
             exhaustion,
         }
     }
@@ -287,7 +202,7 @@ mod tests {
     use super::*;
     use crate::players::inventory::InventoryAction;
     use crate::world::stack;
-    use bevy::prelude::{Transform, Vec3};
+    use bevy::prelude::{IVec3, Transform, Vec3};
 
     #[test]
     fn what_a_player_throws_is_in_the_outcome_apart_from_what_it_had_no_room_for() {
@@ -336,7 +251,9 @@ mod tests {
                 },
                 ..Default::default()
             };
-            simulate_player_actions(player, world, &input, CallerType::Server).pearl
+            simulate_player_actions(player, world, &input, CallerType::Server)
+                .blocks
+                .pearl
         };
         let thrown = press(&mut player, &mut world, true, 16).expect("thrown");
         assert!((thrown.velocity().length() - PEARL_SPEED).abs() < 1e-3);
@@ -408,7 +325,6 @@ mod tests {
 
     #[test]
     fn a_broken_block_tires_the_player() {
-        use crate::messages::NetworkAction;
         use crate::world::BlockId;
         let target = IVec3::new(0, 0, -3);
         let camera = Transform::from_translation(Vec3::splat(0.5));

@@ -809,12 +809,21 @@ pub fn is_covered(vehicle: &Vehicle, at: IVec3, block: &BlockData) -> bool {
     })
 }
 
-/// Breaks the module whose core is at `at` down, or repairs it.
-pub fn set_fault(vehicle: &mut Vehicle, at: IVec3, faulty: bool) {
-    set_faults(vehicle, &[at], faulty);
+/// Whether the cells the module at `at` takes as `to` are free of other blocks than its own as
+/// `from`.
+pub(super) fn has_room(vehicle: &Vehicle, at: IVec3, from: &BlockData, to: &BlockData) -> bool {
+    let Some(module) = Module::of(to.id) else {
+        return false;
+    };
+    let own = module.cells_at(at, from);
+    module
+        .cells_at(at, to)
+        .into_iter()
+        .all(|cell| own.contains(&cell) || vehicle.block(cell).is_none())
 }
 
-/// `set_fault` of the modules whose cores are at `cores`, the grid weighed again once.
+/// Breaks the modules whose cores are at `cores` down, or repairs them, the grid weighed again
+/// once.
 pub fn set_faults(vehicle: &mut Vehicle, cores: &[IVec3], faulty: bool) {
     for &at in cores {
         let Some(core) = vehicle.block(at).copied() else {
@@ -1093,7 +1102,11 @@ mod tests {
                     module.id
                 );
                 assert!(cells.iter().all(|cell| cell.dot(toward) >= 0));
-                assert!(ship.split_off_is_none(), "{:?} holds together", module.id);
+                assert!(
+                    ship.clone().split_off().is_empty(),
+                    "{:?} holds together",
+                    module.id
+                );
             }
         }
     }

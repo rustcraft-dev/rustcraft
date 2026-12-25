@@ -16,7 +16,7 @@
 use bevy::math::{IVec3, Vec3};
 
 use super::modules::{axes, Module};
-use super::{Vehicle, VehicleId};
+use super::{swell, Vehicle, VehicleId};
 use crate::world::liquid::{eye_in_liquid, liquid_height, surface_height};
 use crate::world::{BlockData, BlockId, ChunkMap};
 
@@ -181,17 +181,11 @@ pub fn switch_lamp(world: &mut ChunkMap, id: VehicleId, at: IVec3) -> Option<boo
 
 /// How deep `at` is under the surface of the water of `world`, in blocks: none out of the water.
 pub fn depth_at(world: &ChunkMap, at: Vec3) -> Option<f32> {
-    let watery = |cell: IVec3| world.get_block(cell).is_some_and(|b| b.id.is_watery());
-    let mut top = at.floor().as_ivec3();
-    if !watery(top) {
+    let cell = at.floor().as_ivec3();
+    if !swell::is_water(world, cell) {
         return None;
     }
-    for _ in 0..DEPTH_REACH {
-        if !watery(top + IVec3::Y) {
-            break;
-        }
-        top += IVec3::Y;
-    }
+    let top = swell::climb(world, cell, DEPTH_REACH);
     let surface = top.y as f32 + liquid_height(world, top).unwrap_or(surface_height(0));
     Some((surface - at.y).max(0.0))
 }

@@ -30,7 +30,7 @@ pub fn surface(world: &ChunkMap, at: Vec3, seconds: f32, wind: f32) -> Option<(S
 }
 
 /// Whether the world cell `cell` holds water: water, or a plant of the sea floor in it.
-fn is_water(world: &ChunkMap, cell: IVec3) -> bool {
+pub(super) fn is_water(world: &ChunkMap, cell: IVec3) -> bool {
     world
         .get_block(cell)
         .is_some_and(|block| block.id.is_watery())
@@ -40,7 +40,7 @@ fn is_water(world: &ChunkMap, cell: IVec3) -> bool {
 /// down: the cell of water with no water over it. `None` when there is no water there, or when
 /// it is deeper than that under `at`.
 pub fn water_top(world: &ChunkMap, at: Vec3, reach: i32) -> Option<IVec3> {
-    let mut cell = at.floor().as_ivec3();
+    let cell = at.floor().as_ivec3();
     if !is_water(world, cell) {
         let below = (1..=reach)
             .map(|down| cell - IVec3::Y * down)
@@ -50,19 +50,21 @@ pub fn water_top(world: &ChunkMap, at: Vec3, reach: i32) -> Option<IVec3> {
         }
         return Some(below);
     }
-    for _ in 0..reach {
-        if !is_water(world, cell + IVec3::Y) {
-            return Some(cell);
-        }
-        cell += IVec3::Y;
-    }
-    (!is_water(world, cell + IVec3::Y)).then_some(cell)
+    let top = climb(world, cell, reach);
+    (!is_water(world, top + IVec3::Y)).then_some(top)
+}
+
+/// The cell of water reached from `cell` up through the water, `reach` blocks at most.
+pub(super) fn climb(world: &ChunkMap, cell: IVec3, reach: i32) -> IVec3 {
+    let up = (1..=reach)
+        .take_while(|up| is_water(world, cell + IVec3::Y * *up))
+        .count();
+    cell + IVec3::Y * up as i32
 }
 
 /// How many blocks of water there are in the column `column` from the height `top` down, up to
-/// `OPEN`.
-fn depth(world: &ChunkMap, column: IVec2, top: i32) -> f32 {
-    let most = OPEN.ceil() as i32;
+/// `most`.
+pub(super) fn depth(world: &ChunkMap, column: IVec2, top: i32, most: i32) -> f32 {
     (0..most)
         .take_while(|down| is_water(world, IVec3::new(column.x, top - down, column.y)))
         .count() as f32
@@ -81,7 +83,8 @@ pub fn openness(world: &ChunkMap, at: Vec3) -> f32 {
         return 0.0;
     };
     let centre = IVec2::new(top.x, top.z);
-    let here = shoaling(depth(world, centre, top.y));
+    let most = OPEN.ceil() as i32;
+    let here = shoaling(depth(world, centre, top.y, most));
     if here <= 0.0 {
         return 0.0;
     }
@@ -90,7 +93,7 @@ pub fn openness(world: &ChunkMap, at: Vec3) -> f32 {
             let angle = i as f32 * std::f32::consts::FRAC_PI_4;
             let offset = Vec2::from_angle(angle) * FETCH;
             let column = centre + offset.round().as_ivec2();
-            shoaling(depth(world, column, top.y))
+            shoaling(depth(world, column, top.y, most))
         })
         .sum();
     here * (here + around) / 9.0

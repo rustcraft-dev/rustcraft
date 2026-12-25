@@ -93,20 +93,6 @@ impl GlyphSet {
         self.0 |= glyph.bit();
         new
     }
-
-    pub fn iter(self) -> impl Iterator<Item = Glyph> {
-        Glyph::ALL
-            .into_iter()
-            .filter(move |glyph| self.contains(*glyph))
-    }
-
-    pub fn len(self) -> usize {
-        self.0.count_ones() as usize
-    }
-
-    pub fn is_empty(self) -> bool {
-        self.0 == 0
-    }
 }
 
 /// An arch, ∩: two legs and a half circle over them.
@@ -140,8 +126,7 @@ mod tests {
         assert!(set.insert(Glyph::Fire));
         assert!(!set.insert(Glyph::Fire));
         assert!(set.insert(Glyph::Gust));
-        assert_eq!(set.iter().collect::<Vec<_>>(), [Glyph::Fire, Glyph::Gust]);
-        assert_eq!(GlyphSet::ALL.len(), Glyph::ALL.len());
+        assert!(set.contains(Glyph::Gust) && !set.contains(Glyph::Wall));
         for glyph in Glyph::ALL {
             assert_eq!(Glyph::from_name(glyph.name()), Some(glyph));
         }

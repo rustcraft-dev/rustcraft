@@ -19,7 +19,7 @@ use crate::{
     gravity::Gravity,
     messages::{NetworkAction, PlayerFrameInput},
     players::{
-        blocks::{held_item, holds_what_places, BlockInteractions},
+        blocks::{held_item, holds_what_places, pointed, turned_to, BlockInteractions},
         movement::MAX_FRAME_DELTA_MS,
         sitting::sit,
         Player,
@@ -67,14 +67,11 @@ pub fn aimed_at(
     action: &PlayerFrameInput,
 ) -> Option<IVec3> {
     let frame = action.deck_frame?;
-    let mut local = player.clone();
-    local.position = frame.pose.to_local(player.position);
-    let mut action = action.clone();
-    action.camera = frame.camera_to_local(&action.camera);
+    let camera = frame.camera_to_local(&action.camera);
     raycast::raycast(
         &vehicle.grid,
-        &crate::players::blocks::aim_camera(&local, &action),
-        &local.position,
+        &turned_to(&camera, pointed(player, action)),
+        &frame.pose.to_local(player.position),
         action.view_mode,
     )
     .map(|hit| hit.position)
@@ -107,11 +104,13 @@ pub fn interact_on_grid(
     let (world_position, world_velocity) = (player.position, player.velocity);
     let seated = player.sitting.is_some();
     let gravity = player.gravity;
-    player.position = frame.pose.to_local(world_position);
+    let position = frame.pose.to_local(world_position);
+    let ready = player.place_wait_ms <= action.delta_ms.min(MAX_FRAME_DELTA_MS);
+    let livery = held_item(player, action).and_then(Livery::of_dye);
     let aimed = raycast::raycast(
         &vehicle.grid,
         &crate::players::blocks::aim_camera(player, &local),
-        &player.position,
+        &position,
         local.view_mode,
     );
     // A module is used, filled and broken by any of its cells
@@ -128,12 +127,10 @@ pub fn interact_on_grid(
         && !holds_what_places(player, action)
         && player.game_mode.may_build()
     {
-        let ready = player.place_wait_ms <= action.delta_ms.min(MAX_FRAME_DELTA_MS);
         if ready {
             vehicle.anchored = !vehicle.anchored;
         }
         player.place_wait_ms = u64::MAX;
-        player.position = world_position;
         return Some(BlockInteractions::default());
     }
     // One on the coupler of a railway car lets the next car go (`server::trains`)
@@ -144,11 +141,10 @@ pub fn interact_on_grid(
             && !holds_what_places(player, action)
             && player.game_mode.may_build()
     }) {
-        if player.place_wait_ms <= action.delta_ms.min(MAX_FRAME_DELTA_MS) {
+        if ready {
             vehicle.coupler_used = Some(hit.position);
         }
         player.place_wait_ms = u64::MAX;
-        player.position = world_position;
         return Some(BlockInteractions::default());
     }
     // One on a deck crane lifts the cargo ashore into the hold, sneaking the other way, one on a
@@ -156,7 +152,6 @@ pub fn interact_on_grid(
     // lowers it or takes its launch back, one on a conning tower opens or shuts its hatch, one on
     // a searchlight switches it, one on a diving bell's davit lowers or raises the bell, once a
     // press: the server works them (`ShipUse`). A lifeboat used with a dye is painted
-    let dyed = held_item(player, action).and_then(Livery::of_dye).is_some();
     let ship_module = module.filter(|(_, core)| match core.id {
         BlockId::DeckCrane
         | BlockId::SternRamp
@@ -164,7 +159,7 @@ pub fn interact_on_grid(
         | BlockId::ConningTower
         | BlockId::Searchlight
         | BlockId::DivingBell => true,
-        BlockId::Lifeboat => !dyed,
+        BlockId::Lifeboat => livery.is_none(),
         _ => false,
     });
     if let Some((at, core)) = ship_module.filter(|_| {
@@ -172,9 +167,7 @@ pub fn interact_on_grid(
             && !holds_what_places(player, action)
             && player.game_mode.may_build()
     }) {
-        let ready = player.place_wait_ms <= action.delta_ms.min(MAX_FRAME_DELTA_MS);
         player.place_wait_ms = u64::MAX;
-        player.position = world_position;
         let used = ShipUse {
             vehicle: frame.vehicle,
             core: at,
@@ -195,11 +188,10 @@ pub fn interact_on_grid(
         && action.is_pressed(NetworkAction::RightClick)
         && !action.is_pressed(NetworkAction::SneakOrFlyDown)
     {
-        if player.place_wait_ms <= action.delta_ms.min(MAX_FRAME_DELTA_MS) {
+        if ready {
             super::fuel::pour(vehicle, player, action.hotbar_slot);
         }
         player.place_wait_ms = u64::MAX;
-        player.position = world_position;
         return Some(BlockInteractions::default());
     }
     // A right click on an ergol tank with an ergol in the hand pours it into the tanks, as fuel
@@ -210,11 +202,10 @@ pub fn interact_on_grid(
         && action.is_pressed(NetworkAction::RightClick)
         && !action.is_pressed(NetworkAction::SneakOrFlyDown)
     {
-        if player.place_wait_ms <= action.delta_ms.min(MAX_FRAME_DELTA_MS) {
+        if ready {
             super::ergol::pour(vehicle, player, action.hotbar_slot);
         }
         player.place_wait_ms = u64::MAX;
-        player.position = world_position;
         return Some(BlockInteractions::default());
     }
     // A right click on a module broken down with an iron ingot in the hand repairs it
@@ -223,37 +214,25 @@ pub fn interact_on_grid(
         held_item(player, action) == Some(REPAIR_ITEM)
             && action.is_pressed(NetworkAction::RightClick)
     }) {
-        if player.place_wait_ms <= action.delta_ms.min(MAX_FRAME_DELTA_MS) {
-            if !player.game_mode.is_creative() {
-                player
-                    .inventory
-                    .remove_item_from_stack(action.hotbar_slot, 1);
-            }
-            modules::set_fault(vehicle, at, false);
+        if ready {
+            player.spend_held(action.hotbar_slot);
+            modules::set_faults(vehicle, &[at], false);
         }
         player.place_wait_ms = u64::MAX;
-        player.position = world_position;
         return Some(BlockInteractions::default());
     }
     // A right click on a boat's hull or house with a dye in the hand paints it in that dye's
     // livery, once a press: a dye is spent in Survival, none for the livery it already has
-    let livery = held_item(player, action).and_then(Livery::of_dye);
     let painted = module.filter(|(_, core)| super::naval::is_painted(core.id));
     if let Some(((at, core), livery)) = painted
         .zip(livery)
         .filter(|_| action.is_pressed(NetworkAction::RightClick) && player.game_mode.may_build())
     {
-        let ready = player.place_wait_ms <= action.delta_ms.min(MAX_FRAME_DELTA_MS);
         if ready && Livery::of(&core) != Some(livery) {
-            if !player.game_mode.is_creative() {
-                player
-                    .inventory
-                    .remove_item_from_stack(action.hotbar_slot, 1);
-            }
+            player.spend_held(action.hotbar_slot);
             super::naval::paint(vehicle, at, livery);
         }
         player.place_wait_ms = u64::MAX;
-        player.position = world_position;
         return Some(BlockInteractions::default());
     }
     // A wire spool strings no line aboard (`docs/rfcs/electricity-aboard.md`): a press on a pole
@@ -264,10 +243,10 @@ pub fn interact_on_grid(
         aimed.is_some_and(|hit| hit.block.id.power() == Some(crate::world::power::PowerKind::Pole));
     if holds_spool && on_pole && action.is_pressed(NetworkAction::RightClick) {
         player.place_wait_ms = u64::MAX;
-        player.position = world_position;
         return Some(BlockInteractions::default());
     }
     // The grid's down is its own, whatever pulls in the world
+    player.position = position;
     player.gravity = Gravity::Down;
     // a landing leg is the ladder of its ship: it takes the player up to the cockpit
     let aboard_by = module.and_then(|(at, core)| {
@@ -284,7 +263,7 @@ pub fn interact_on_grid(
         is_helm(core.id)
             && action.is_pressed(NetworkAction::RightClick)
             && !action.is_pressed(NetworkAction::SneakOrFlyDown)
-            && player.place_wait_ms <= action.delta_ms.min(MAX_FRAME_DELTA_MS)
+            && ready
     });
     let held = player.inventory.inner.get(&action.hotbar_slot).cloned();
     let mut interactions = match seat {
@@ -310,7 +289,9 @@ pub fn interact_on_grid(
             let inside = || {
                 Module::of(aligned.id).is_some_and(|module| {
                     let cells = module.cells_at(at, &aligned);
-                    cells.into_iter().any(|cell| holds_player(player, cell))
+                    cells
+                        .into_iter()
+                        .any(|cell| holds_player(player.position, player.half_size(), cell))
                 })
             };
             if (at, aligned) != (placed, block) || inside() {
@@ -322,7 +303,7 @@ pub fn interact_on_grid(
                         crate::world::global_block_to_chunk_pos(&at),
                     );
                     vehicle.grid.set_block(at, aligned);
-                    put_cell(&mut vehicle.grid, at, aligned);
+                    vehicle.grid.insert_power_cell(at, Default::default());
                 } else {
                     // no room there: back to the hand
                     interactions.placed.clear();
@@ -447,7 +428,8 @@ pub fn preview(player: &Player, world: &ChunkMap, action: &PlayerFrameInput) -> 
         let block = laid(face, &action.camera);
         let free = module.cells_at(at, &block).into_iter().all(|cell| {
             let there = world.get_block(cell);
-            there.is_none_or(|there| there.id.is_replaceable()) && !holds_player(player, cell)
+            there.is_none_or(|there| there.id.is_replaceable())
+                && !holds_player(player.position, player.half_size(), cell)
         });
         return Some(Preview {
             on: None,
@@ -455,10 +437,9 @@ pub fn preview(player: &Player, world: &ChunkMap, action: &PlayerFrameInput) -> 
         });
     };
     let vehicle = world.vehicles().get(frame.vehicle)?;
-    let mut local = player.clone();
-    local.position = frame.pose.to_local(player.position);
+    let position = frame.pose.to_local(player.position);
     let camera = frame.camera_to_local(&action.camera);
-    let hit = raycast::raycast(&vehicle.grid, &camera, &local.position, action.view_mode)?;
+    let hit = raycast::raycast(&vehicle.grid, &camera, &position, action.view_mode)?;
     let face = hit.face.to_ivec3();
     let placed = (hit.position + face, laid(face, &camera));
     let (at, block) = if action.is_pressed(NetworkAction::SneakOrFlyDown) {
@@ -470,7 +451,7 @@ pub fn preview(player: &Player, world: &ChunkMap, action: &PlayerFrameInput) -> 
         module.cells_at(at, block).into_iter().all(|cell| {
             super::in_grid(cell)
                 && vehicle.grid.get_block(cell).is_none()
-                && !holds_player(&local, cell)
+                && !holds_player(position, player.half_size(), cell)
         })
     };
     let fits = free(at, &block);
@@ -494,19 +475,12 @@ fn is_helm(id: BlockId) -> bool {
     PartKind::of(id) == Some(PartKind::Helm)
 }
 
-/// Whether the cell `cell` of a grid is where `player`, in the frame of that grid, stands.
-fn holds_player(player: &Player, cell: IVec3) -> bool {
-    let half = player.half_size();
-    let (low, high) = (player.position - half, player.position + half);
+/// Whether the cell `cell` of a grid is where a player of half size `half` stands, its centre at
+/// `position` in the frame of that grid.
+fn holds_player(position: Vec3, half: Vec3, cell: IVec3) -> bool {
+    let (low, high) = (position - half, position + half);
     let cell = cell.as_vec3();
     cell.cmplt(high).all() && (cell + Vec3::ONE).cmpgt(low).all()
-}
-
-/// Gives an electrical block put at `at` its cell.
-fn put_cell(grid: &mut ChunkMap, at: IVec3, block: BlockData) {
-    if block.id.holds_power_cell() {
-        grid.insert_power_cell(at, crate::world::power::PowerCell::default());
-    }
 }
 
 /// Puts what the player held before it placed it back in its hand.
@@ -537,21 +511,18 @@ fn place_twin(
     if !free || !holds {
         return;
     }
-    if !player.game_mode.is_creative() {
-        player
-            .inventory
-            .remove_item_from_stack(action.hotbar_slot, 1);
-    }
+    player.spend_held(action.hotbar_slot);
     super::load_chunk(
         &mut vehicle.grid,
         crate::world::global_block_to_chunk_pos(&cell),
     );
     vehicle.grid.set_block(cell, twin);
-    put_cell(&mut vehicle.grid, cell, twin);
+    vehicle.grid.insert_power_cell(cell, Default::default());
 }
 
 #[cfg(test)]
 mod tests {
+    use bevy::platform::collections::HashSet;
     use bevy::prelude::Transform;
 
     use super::*;
@@ -559,6 +530,28 @@ mod tests {
     use crate::players::game_mode::GameMode;
     use crate::vehicles::{Vehicle, VehicleId, VehiclePose};
     use crate::world::{BlockData, BlockDirection, ItemId, ItemStack};
+
+    /// An input of `player` as the server plays it, `inputs` pressed through `camera` at the grid
+    /// of the vehicle `id`, which it must aim at.
+    fn press(
+        player: &mut Player,
+        world: &mut ChunkMap,
+        id: VehicleId,
+        camera: Transform,
+        inputs: HashSet<NetworkAction>,
+    ) {
+        let frame = DeckFrame::of(id, world.vehicles().get(id).unwrap());
+        let input = PlayerFrameInput {
+            inputs,
+            camera,
+            deck_frame: Some(frame),
+            ..Default::default()
+        };
+        assert_eq!(aims_at_grid(player, world, &input), Some(frame));
+        interact_on_grid(player, world, &input, frame, |player, grid, action| {
+            simulate_player_block_interactions(player, grid, action, CallerType::Server)
+        });
+    }
 
     /// The bugs caught: a right click on the Core with a block in the hand dropped or lifted the
     /// anchor instead of placing the block, which only sneaking placed; and a core of another
@@ -586,31 +579,14 @@ mod tests {
             let mut player = Player::new(1, "tester".to_string(), position, camera);
             player.game_mode = GameMode::Creative;
             if let Some(item) = held {
-                player.inventory.inner.insert(
-                    0,
-                    ItemStack {
-                        item_id: item,
-                        item_type: item.get_default_type(),
-                        nb: 1,
-                    },
-                );
+                player.inventory.inner.insert(0, ItemStack::new(item, 1));
             }
-            let frame = DeckFrame::of(id, world.vehicles().get(id).unwrap());
-            let input = PlayerFrameInput {
-                inputs: [NetworkAction::RightClick].into(),
-                camera,
-                deck_frame: Some(frame),
-                ..Default::default()
-            };
-            assert_eq!(aims_at_grid(&player, &world, &input), Some(frame));
-            interact_on_grid(
+            press(
                 &mut player,
                 &mut world,
-                &input,
-                frame,
-                |player, grid, action| {
-                    simulate_player_block_interactions(player, grid, action, CallerType::Server)
-                },
+                id,
+                camera,
+                [NetworkAction::RightClick].into(),
             );
             let vehicle = world.vehicles().get(id).unwrap();
             if held.is_some() {
@@ -639,18 +615,8 @@ mod tests {
         let camera = Transform::from_translation(position).looking_at(target, Vec3::Y);
         let mut player = Player::new(1, "tester".to_string(), position, camera);
         player.game_mode = GameMode::Creative;
-        let frame = DeckFrame::of(id, world.vehicles().get(id).unwrap());
         let mut told = |inputs| {
-            let input = PlayerFrameInput {
-                inputs,
-                camera,
-                deck_frame: Some(frame),
-                ..Default::default()
-            };
-            assert_eq!(aims_at_grid(&player, &world, &input), Some(frame));
-            interact_on_grid(&mut player, &mut world, &input, frame, |p, grid, a| {
-                simulate_player_block_interactions(p, grid, a, CallerType::Server)
-            });
+            press(&mut player, &mut world, id, camera, inputs);
             world
                 .vehicles_mut()
                 .get_mut(id)
@@ -687,23 +653,15 @@ mod tests {
         let mut player = Player::new(1, "tester".to_string(), position, camera);
         player.game_mode = mode;
         player.place_wait_ms = 0;
-        let stack = ItemStack {
-            item_id: dye,
-            item_type: dye.get_default_type(),
-            nb: DYES,
-        };
+        let stack = ItemStack::new(dye, DYES);
         player.inventory.inner.insert(0, stack);
-        let frame = DeckFrame::of(ship, world.vehicles().get(ship).unwrap());
-        let input = PlayerFrameInput {
-            inputs: [NetworkAction::RightClick].into(),
+        press(
+            &mut player,
+            &mut world,
+            ship,
             camera,
-            deck_frame: Some(frame),
-            ..Default::default()
-        };
-        assert_eq!(aims_at_grid(&player, &world, &input), Some(frame), "{id:?}");
-        interact_on_grid(&mut player, &mut world, &input, frame, |p, grid, action| {
-            simulate_player_block_interactions(p, grid, action, CallerType::Server)
-        });
+            [NetworkAction::RightClick].into(),
+        );
         let core = *world
             .vehicles()
             .get(ship)
@@ -770,14 +728,10 @@ mod tests {
         let id = VehicleId(1);
         world.vehicles_mut().insert(id, vehicle);
         let mut player = Player::new(1, "tester".to_string(), Vec3::ZERO, Transform::default());
-        player.inventory.inner.insert(
-            0,
-            ItemStack {
-                item_id: ItemId::WireSpool,
-                item_type: ItemId::WireSpool.get_default_type(),
-                nb: 4,
-            },
-        );
+        player
+            .inventory
+            .inner
+            .insert(0, ItemStack::new(ItemId::WireSpool, 4));
         for at in poles {
             // in front of the pole's south face, looking at it
             let target = Vec3::new(at.x as f32 + 0.5, 64.5, 0.5);
@@ -785,22 +739,12 @@ mod tests {
             let camera = Transform::from_translation(position).looking_at(target, Vec3::Y);
             player.position = position;
             player.place_wait_ms = 0;
-            let frame = DeckFrame::of(id, world.vehicles().get(id).unwrap());
-            let input = PlayerFrameInput {
-                inputs: [NetworkAction::RightClick].into(),
-                camera,
-                deck_frame: Some(frame),
-                ..Default::default()
-            };
-            assert_eq!(aims_at_grid(&player, &world, &input), Some(frame));
-            interact_on_grid(
+            press(
                 &mut player,
                 &mut world,
-                &input,
-                frame,
-                |player, grid, action| {
-                    simulate_player_block_interactions(player, grid, action, CallerType::Server)
-                },
+                id,
+                camera,
+                [NetworkAction::RightClick].into(),
             );
         }
         let grid = &world.vehicles().get(id).unwrap().grid;
@@ -826,29 +770,16 @@ mod tests {
         let position = target + Vec3::Z * 2.5;
         let camera = Transform::from_translation(position).looking_at(target, Vec3::Y);
         let mut player = Player::new(1, "tester".to_string(), position, camera);
-        player.inventory.inner.insert(
-            0,
-            ItemStack {
-                item_id: ItemId::WireSpool,
-                item_type: ItemId::WireSpool.get_default_type(),
-                nb: 1,
-            },
-        );
-        let frame = DeckFrame::of(id, world.vehicles().get(id).unwrap());
-        let input = PlayerFrameInput {
-            inputs: [NetworkAction::RightClick].into(),
-            camera,
-            deck_frame: Some(frame),
-            ..Default::default()
-        };
-        interact_on_grid(
+        player
+            .inventory
+            .inner
+            .insert(0, ItemStack::new(ItemId::WireSpool, 1));
+        press(
             &mut player,
             &mut world,
-            &input,
-            frame,
-            |player, grid, action| {
-                simulate_player_block_interactions(player, grid, action, CallerType::Server)
-            },
+            id,
+            camera,
+            [NetworkAction::RightClick].into(),
         );
         let turned = world
             .vehicles()
@@ -895,11 +826,7 @@ mod tests {
             let mut player = Player::new(1, "tester".to_string(), position, camera);
             player.game_mode = GameMode::Creative;
             let item_id = id.picked_item().expect("an item");
-            let stack = ItemStack {
-                item_id,
-                item_type: item_id.get_default_type(),
-                nb: 1,
-            };
+            let stack = ItemStack::new(item_id, 1);
             player.inventory.inner.insert(0, stack);
             let frame = DeckFrame::of(VehicleId(1), world.vehicles().get(VehicleId(1)).unwrap());
             let input = PlayerFrameInput {

@@ -27,11 +27,6 @@ impl Default for MassReport {
     }
 }
 
-/// The mass of one block, in blocks of water.
-pub fn block_mass(block: &BlockData) -> f32 {
-    block.id.density()
-}
-
 /// The mass report of these blocks, each a unit cube of its density at its cell, with `ergol`
 /// shared by their ergol tanks, each weighing its share on top (`ergol::mass_of`), and what `cargo`
 /// says is carried at these cells (`cargo::mass_of`).
@@ -61,7 +56,7 @@ pub fn mass_report(
             };
             (
                 cell.as_vec3() + Vec3::splat(0.5),
-                block_mass(&block) + carried,
+                block.id.density() + carried,
             )
         })
         .chain(
@@ -105,8 +100,8 @@ mod tests {
 
     #[test]
     fn wood_floats_and_stone_sinks() {
-        assert!(block_mass(&block(BlockId::OakPlanks)) < 1.0);
-        assert!(block_mass(&block(BlockId::Stone)) > 1.0);
+        assert!(BlockId::OakPlanks.density() < 1.0);
+        assert!(BlockId::Stone.density() > 1.0);
     }
 
     #[test]

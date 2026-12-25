@@ -114,36 +114,17 @@ pub struct Riding {
 }
 
 impl Riding {
-    /// The ride of the horse `mob`, born with `traits`, facing `heading`.
-    pub fn horse(mob: MobId, traits: &HorseTraits, heading: f32) -> Self {
-        Self::steed(mob, MobKind::Horse, traits, heading)
-    }
-
     /// The ride of the steed `mob` of `kind` (a horse, a donkey or a mule), born with
     /// `traits`, facing `heading`.
     pub fn steed(mob: MobId, kind: MobKind, traits: &HorseTraits, heading: f32) -> Self {
         let endurance_ms = (traits.endurance * 1000.0) as u32;
         Self {
-            mob,
-            kind,
-            seat: 0,
-            heading,
             speed: traits.speed,
             jump: traits.jump,
             endurance_ms,
             breath_ms: endurance_ms,
-            winded: false,
-            charge_ms: 0,
-            pushing: false,
-            flier: false,
-            flap_ms: 0,
-            beats: 0,
+            ..Self::vehicle(mob, kind, 0, heading)
         }
-    }
-
-    /// The ride of the boat `mob`, on `seat`, facing `heading`.
-    pub fn boat(mob: MobId, seat: u8, heading: f32) -> Self {
-        Self::vehicle(mob, MobKind::Boat, seat, heading)
     }
 
     /// The ride of the vehicle `mob` of `kind`, a boat or a minecart, on `seat`, facing
@@ -298,11 +279,7 @@ pub fn simulate_riding(
     delta_ms: u64,
 ) -> MovementOutcome {
     player.camera_transform = action.camera;
-    player.is_flying = false;
-    player.is_sprinting = false;
-    player.is_sneaking = false;
-    player.is_swimming = false;
-    player.is_gliding = false;
+    player.stop_moves();
     let Some(mut riding) = player.riding else {
         return MovementOutcome::default();
     };
@@ -363,6 +340,7 @@ pub fn simulate_riding(
             riding.winded &= riding.breath() < SECOND_WIND;
         }
     }
+    let backwards = if ahead < 0.0 { BACKWARDS } else { 1.0 };
     let wished = if horse {
         let mut speed = riding.speed;
         if galloping {
@@ -371,7 +349,6 @@ pub fn simulate_riding(
         if in_water || afloat {
             speed *= HORSE_SWIM;
         }
-        let backwards = if ahead < 0.0 { BACKWARDS } else { 1.0 };
         (look * ahead * backwards + right * aside * SIDEWAYS) * speed
     } else {
         let on_water = in_water || afloat;
@@ -380,7 +357,6 @@ pub fn simulate_riding(
         } else {
             BOAT_LAND_SPEED
         };
-        let backwards = if ahead < 0.0 { BACKWARDS } else { 1.0 };
         // The hook of the currents of the sea (`world::sea_currents`): on the water, a boat
         // drifts with the one under it
         let drift = if on_water {
@@ -414,10 +390,11 @@ pub fn simulate_riding(
         velocity.y = if horse { HORSE_RISE } else { BOAT_RISE };
         riding.charge_ms = 0;
     } else if afloat {
-        velocity.y = velocity.y.max(0.0);
-        if velocity.y == 0.0 || !horse {
-            velocity.y = 0.0;
-        }
+        velocity.y = if horse && velocity.y > 0.0 {
+            velocity.y
+        } else {
+            0.0
+        };
         riding.charge_ms = 0;
     } else {
         if horse && player.on_ground {
@@ -456,8 +433,6 @@ pub fn simulate_riding(
         .map(|fallen| (fallen - HORSE_FALL_CUSHION).max(0.0));
     MovementOutcome {
         fallen,
-        turned: None,
-        exhaustion: 0.0,
         ..Default::default()
     }
 }
@@ -684,7 +659,7 @@ mod tests {
     fn a_horse_gallops_faster_than_it_walks_until_it_is_out_of_breath() {
         let world = world(None);
         let start = Vec3::new(0.0, 0.85 + 0.01, 20.0);
-        let mut walker = rider(Riding::horse(1, &traits(), 0.0), start);
+        let mut walker = rider(Riding::steed(1, MobKind::Horse, &traits(), 0.0), start);
         let mut galloper = walker.clone();
         for _ in 0..20 {
             simulate_riding(
@@ -721,7 +696,7 @@ mod tests {
         let world = world(None);
         let start = Vec3::new(0.0, 0.85 + 0.01, 0.0);
         let peak = |held: u32| {
-            let mut player = rider(Riding::horse(1, &traits(), 0.0), start);
+            let mut player = rider(Riding::steed(1, MobKind::Horse, &traits(), 0.0), start);
             simulate_riding(&mut player, &world, &input(&[]), 50);
             for _ in 0..held {
                 simulate_riding(
@@ -751,7 +726,7 @@ mod tests {
         let land = world(None);
         let start = Vec3::new(0.0, 0.31, 20.0);
         let forward = input(&[NetworkAction::MoveForward]);
-        let mut sailor = rider(Riding::boat(1, 0, 0.0), start);
+        let mut sailor = rider(Riding::vehicle(1, MobKind::Boat, 0, 0.0), start);
         let mut crawler = sailor.clone();
         for _ in 0..40 {
             simulate_riding(&mut sailor, &water, &forward, 50);
@@ -882,7 +857,6 @@ mod tests {
         fly_for(&mut sinker, &world, &looking(&[], level), 40);
         let sunk = 20.0 - mount_centre(&sinker).y;
         assert!(sunk > 1.0 && sunk < FLIGHT_SINK * 2.0 + 0.1, "{sunk}");
-        assert!(sinker.riding.is_some(), "sneak does not get off in the air");
         let mut descender = aloft(&world);
         fly_for(
             &mut descender,

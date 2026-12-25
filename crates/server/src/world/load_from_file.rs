@@ -667,7 +667,7 @@ mod tests {
         let paths = paths(&tmp);
         let mut saved = Player::new(7, "rider".into(), Vec3::ZERO, Transform::default());
         let traits = HorseTraits::of_kind(MobKind::Horse, &mut shared::dice::rng());
-        let riding = Riding::horse(42, &traits, 1.0);
+        let riding = Riding::steed(42, MobKind::Horse, &traits, 1.0);
         saved.riding = Some(riding);
         save_player_data(&saved, &player_file(&tmp, 7)).unwrap();
         let loaded =

@@ -154,9 +154,6 @@ fn slide_into_gap(position: Vec3, moved: Vec3, free: impl Fn(Vec3) -> bool) -> O
         .into_iter()
         .filter(|axis| still(moved.dot(*axis)))
         .collect();
-    if axes.is_empty() {
-        return None;
-    }
     let steps = ((NUDGE_MARGIN + 2.0 * NUDGE_STEP) / NUDGE_STEP).round() as i32;
     for step in 1..=steps {
         let by = step as f32 * NUDGE_STEP;
@@ -303,8 +300,7 @@ mod tests {
 
     #[test]
     fn a_platform_carries_who_stands_on_it() {
-        let world = ChunkMap::with_loaded_region(IVec3::splat(-32), IVec3::splat(31));
-        let mut world = world;
+        let mut world = ChunkMap::with_loaded_region(IVec3::splat(-32), IVec3::splat(31));
         let mut player = Player::new(1, "me".into(), Vec3::ZERO, Default::default());
         player.position = Vec3::new(0.5, 1.0 + player.half_size().y, 0.5);
         player.on_ground = true;

@@ -13,7 +13,7 @@ use std::f32::consts::FRAC_PI_2;
 
 use bevy::math::{IVec3, Vec3};
 
-use super::modules::{self, Module};
+use super::modules::{self, has_room};
 use super::{Vehicle, VehicleId};
 use crate::world::{BlockData, BlockHitbox, BlockId, ChunkMap};
 
@@ -34,20 +34,12 @@ pub fn is_lowered(block: &BlockData) -> bool {
     block.id == BlockId::SternRamp && block.level & LOWERED != 0
 }
 
-/// How far under the deck the end of the flap of `block` is, in blocks: none raised.
-pub fn drop_of(block: &BlockData) -> f32 {
-    if is_lowered(block) {
-        f32::from(block.level & DROP_BITS) / 4.0
-    } else {
-        0.0
-    }
-}
-
 /// How far the flap of `block` is turned up from level about its hinge, in radians: straight up
 /// raised, down to its quay lowered.
 pub fn flap_angle(block: &BlockData) -> f32 {
     if is_lowered(block) {
-        -(drop_of(block) / FLAP_LENGTH).asin()
+        let drop = f32::from(block.level & DROP_BITS) / 4.0;
+        -(drop / FLAP_LENGTH).asin()
     } else {
         FRAC_PI_2
     }
@@ -117,18 +109,6 @@ pub fn swing(world: &mut ChunkMap, id: VehicleId, at: IVec3) -> Result<bool, Ram
         .set_block(at, Some(turned))
         .map_err(|_| RampRefusal::InTheWay)?;
     Ok(is_lowered(&turned))
-}
-
-/// Whether the cells the ramp takes as `to` are free of other blocks than its own as `from`.
-fn has_room(vehicle: &Vehicle, at: IVec3, from: &BlockData, to: &BlockData) -> bool {
-    let Some(module) = Module::of(to.id) else {
-        return false;
-    };
-    let own = module.cells_at(at, from);
-    module
-        .cells_at(at, to)
-        .into_iter()
-        .all(|cell| own.contains(&cell) || vehicle.block(cell).is_none())
 }
 
 /// How far down the flap of the ramp `core` at `at` of `vehicle` goes to rest on the ground under

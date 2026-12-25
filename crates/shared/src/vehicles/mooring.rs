@@ -7,7 +7,7 @@
 use bevy::math::{IVec3, Vec3};
 use serde::{Deserialize, Serialize};
 
-use super::{Vehicle, VehiclePose};
+use super::{swell, Vehicle, VehiclePose};
 use crate::world::liquid::surface_height;
 use crate::world::{BlockId, ChunkMap};
 
@@ -100,14 +100,7 @@ pub fn cleat_at(pose: &VehiclePose, cleat: IVec3) -> Vec3 {
 /// The top of the water over the buoy at `post`: the height of its surface at rest. The buoy's
 /// own cell when no water is over it.
 pub fn surface_over(world: &ChunkMap, post: IVec3) -> f32 {
-    let watery = |cell: IVec3| world.get_block(cell).is_some_and(|b| b.id.is_watery());
-    let mut top = post;
-    for _ in 0..SURFACE_REACH {
-        if !watery(top + IVec3::Y) {
-            break;
-        }
-        top += IVec3::Y;
-    }
+    let top = swell::climb(world, post, SURFACE_REACH);
     top.y as f32 + surface_height(0)
 }
 

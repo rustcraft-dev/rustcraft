@@ -45,12 +45,7 @@ impl Holds {
     /// Whether the point `at` of the grid is in the box of a hold: dry, whatever the water of
     /// the world around it.
     pub fn holds(&self, at: Vec3) -> bool {
-        self.box_at(at).is_some()
-    }
-
-    /// The box of the hold the point `at` of the grid is in, if any.
-    pub fn box_at(&self, at: Vec3) -> Option<(IVec3, IVec3)> {
-        self.boxes.iter().copied().find(|(lo, hi)| {
+        self.boxes.iter().any(|(lo, hi)| {
             at.cmpge(lo.as_vec3()).all() && at.cmplt((*hi + IVec3::ONE).as_vec3()).all()
         })
     }
@@ -121,36 +116,16 @@ fn sealed_air(vehicle: &Vehicle) -> Vec<IVec3> {
     air
 }
 
-/// The boxes of the runs of `cells` (sorted) that touch by a face.
+/// The boxes of the runs of `cells` that touch by a face.
 fn runs(cells: &[IVec3]) -> Vec<(IVec3, IVec3)> {
-    let mut seen = vec![false; cells.len()];
-    let mut boxes = Vec::new();
-    for start in 0..cells.len() {
-        if seen[start] {
-            continue;
-        }
-        seen[start] = true;
-        let mut run = (cells[start], cells[start]);
-        let mut queue = VecDeque::from([cells[start]]);
-        while let Some(cell) = queue.pop_front() {
-            run = (run.0.min(cell), run.1.max(cell));
-            for step in super::FACES {
-                if let Ok(next) = cells.binary_search_by(|other| cmp(*other, cell + step)) {
-                    if !seen[next] {
-                        seen[next] = true;
-                        queue.push_back(cells[next]);
-                    }
-                }
-            }
-        }
-        boxes.push(run);
-    }
-    boxes
-}
-
-/// The order of `sealed_air`'s cells: by `x`, then `y`, then `z`.
-fn cmp(a: IVec3, b: IVec3) -> std::cmp::Ordering {
-    a.to_array().cmp(&b.to_array())
+    super::joined(cells.iter().copied())
+        .into_iter()
+        .map(|run| {
+            let start = (run[0], run[0]);
+            run.into_iter()
+                .fold(start, |(lo, hi), cell| (lo.min(cell), hi.max(cell)))
+        })
+        .collect()
 }
 
 #[cfg(test)]

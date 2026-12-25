@@ -77,14 +77,7 @@ mod tests {
             game_mode,
             ..Default::default()
         };
-        player.inventory.inner.insert(
-            0,
-            ItemStack {
-                item_id: item,
-                item_type: item.get_default_type(),
-                nb,
-            },
-        );
+        player.inventory.inner.insert(0, ItemStack::new(item, nb));
         player
     }
 

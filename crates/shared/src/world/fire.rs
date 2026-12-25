@@ -42,15 +42,7 @@ pub fn flammability(block: BlockId) -> Option<Flammability> {
         | BlockId::OakStairs
         | BlockId::Fence
         | BlockId::CraftingTable => (5, 20),
-        BlockId::OakLog
-        | BlockId::SpruceLog
-        | BlockId::JungleLog
-        | BlockId::WillowLog
-        | BlockId::AcaciaLog
-        | BlockId::BirchLog
-        | BlockId::DarkOakLog
-        | BlockId::MapleLog
-        | BlockId::LarchLog => (5, 5),
+        log if log.is_log() => (5, 5),
         BlockId::OakLeaves
         | BlockId::SpruceLeaves
         | BlockId::JungleLeaves

@@ -125,11 +125,7 @@ pub fn lie_down(player: &mut Player, rest: Rest) -> bool {
     player.velocity = Vec3::ZERO;
     player.fall_distance = 0.0;
     player.on_ground = true;
-    player.is_flying = false;
-    player.is_sprinting = false;
-    player.is_sneaking = false;
-    player.is_swimming = false;
-    player.is_gliding = false;
+    player.stop_moves();
     true
 }
 
@@ -175,11 +171,7 @@ pub fn simulate_sleeping(
     action: &PlayerFrameInput,
 ) -> MovementOutcome {
     player.camera_transform = action.camera;
-    player.is_flying = false;
-    player.is_sprinting = false;
-    player.is_sneaking = false;
-    player.is_swimming = false;
-    player.is_gliding = false;
+    player.stop_moves();
     let Some(mut rest) = player.sleeping else {
         return MovementOutcome::default();
     };

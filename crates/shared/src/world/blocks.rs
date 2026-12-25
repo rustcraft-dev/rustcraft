@@ -1324,6 +1324,23 @@ impl BlockId {
         self.has(BlockFlags::CONTAINER)
     }
 
+    /// Whether it is the log of a tree, of any wood.
+    #[inline]
+    pub fn is_log(self) -> bool {
+        matches!(
+            self,
+            BlockId::OakLog
+                | BlockId::SpruceLog
+                | BlockId::JungleLog
+                | BlockId::WillowLog
+                | BlockId::AcaciaLog
+                | BlockId::BirchLog
+                | BlockId::DarkOakLog
+                | BlockId::MapleLog
+                | BlockId::LarchLog
+        )
+    }
+
     /// The sapling the leaves sometimes drop.
     #[inline]
     pub fn sapling(&self) -> Option<ItemId> {

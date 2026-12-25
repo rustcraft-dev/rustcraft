@@ -138,11 +138,7 @@ mod tests {
 
     fn stones(nb: u32) -> Container {
         let mut contents = Container::default();
-        contents.slots[3] = Some(ItemStack {
-            item_id: ItemId::Stone,
-            item_type: ItemId::Stone.get_default_type(),
-            nb,
-        });
+        contents.slots[3] = Some(ItemStack::new(ItemId::Stone, nb));
         contents
     }
 
@@ -221,11 +217,7 @@ mod tests {
         let mut world = ChunkMap::default();
         world.vehicles_mut().insert(VehicleId(1), ship);
 
-        let coal = ItemStack {
-            item_id: ItemId::Coal,
-            item_type: ItemId::Coal.get_default_type(),
-            nb: 3,
-        };
+        let coal = ItemStack::new(ItemId::Coal, 3);
         let mut player = Player {
             position: at.as_vec3() + Vec3::new(0.5, 1.0, 1.5),
             ..Default::default()

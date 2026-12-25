@@ -73,21 +73,10 @@ fn sorted_cores(blocks: impl IntoIterator<Item = (IVec3, BlockData)>) -> Vec<Blo
     cores
 }
 
-/// How many blocks a launch has, and the cores of its modules, sorted.
-fn launch_shape() -> (usize, Vec<BlockId>) {
-    let launch = Vehicle::from_blocks(launch_blocks(None), VehiclePose::default());
-    (launch.len(), sorted_cores(launch.blocks()))
-}
-
-/// Whether `vehicle` is a launch of the shape `shape` (`launch_shape`): its modules and nothing
-/// else, none taken away.
-fn is_of_shape(vehicle: &Vehicle, shape: &(usize, Vec<BlockId>)) -> bool {
-    vehicle.len() == shape.0 && sorted_cores(vehicle.blocks()) == shape.1
-}
-
 /// Whether `vehicle` is a launch as lowered: its modules and nothing else, none taken away.
 pub fn is_launch(vehicle: &Vehicle) -> bool {
-    is_of_shape(vehicle, &launch_shape())
+    let launch = Vehicle::from_blocks(launch_blocks(None), VehiclePose::default());
+    vehicle.len() == launch.len() && sorted_cores(vehicle.blocks()) == sorted_cores(launch.blocks())
 }
 
 /// Why a lifeboat is not lowered or taken back.
@@ -216,15 +205,14 @@ pub fn hoist(world: &mut ChunkMap, id: VehicleId, at: IVec3) -> Result<VehicleId
     }
     let ship = world.vehicles().get(id).ok_or(LifeboatRefusal::Gone)?;
     let chocks = ship.pose.to_world(at.as_vec3() + Vec3::splat(0.5));
-    let shape = launch_shape();
     let alongside = world
         .vehicles()
         .iter()
-        .filter(|(other, vehicle)| *other != id && is_of_shape(vehicle, &shape))
-        .map(|(other, vehicle)| (vehicle.centre_of_mass().distance(chocks), other))
-        .filter(|(far, _)| *far <= ALONGSIDE)
+        .filter(|(other, _)| *other != id)
+        .map(|(other, vehicle)| (vehicle.centre_of_mass().distance(chocks), other, vehicle))
+        .filter(|(far, _, vehicle)| *far <= ALONGSIDE && is_launch(vehicle))
         .min_by(|a, b| a.0.total_cmp(&b.0))
-        .map(|(_, other)| other)
+        .map(|(_, other, _)| other)
         .ok_or(LifeboatRefusal::NoLaunch)?;
     world.vehicles_mut().remove(alongside);
     let ship = world

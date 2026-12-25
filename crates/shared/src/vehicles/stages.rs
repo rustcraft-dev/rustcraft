@@ -15,7 +15,7 @@ use super::modules::{self, Module};
 use serde::{Deserialize, Serialize};
 
 use super::parts::{facing, is_cockpit, parts_of, PartKind};
-use super::{Vehicle, FACES};
+use super::{joined, Vehicle};
 use crate::world::{BlockData, BlockId};
 
 /// The bits of the `level` of a solid booster: it burns, or has burnt.
@@ -70,20 +70,10 @@ pub fn burn(vehicle: &mut Vehicle, cell: IVec3) -> bool {
 /// The cells that go when the decoupler at `at` lets go: its own, and those no face joins to the
 /// cockpit any more.
 fn dropped_by(blocks: &HashSet<IVec3>, cockpit: IVec3, ring: &HashSet<IVec3>) -> Vec<IVec3> {
-    let mut kept = HashSet::from([cockpit]);
-    let mut next = vec![cockpit];
-    while let Some(cell) = next.pop() {
-        for side in FACES {
-            let beside = cell + side;
-            if blocks.contains(&beside) && !ring.contains(&beside) && kept.insert(beside) {
-                next.push(beside);
-            }
-        }
-    }
-    blocks
-        .iter()
-        .filter(|cell| !kept.contains(cell) && !ring.contains(cell))
-        .copied()
+    joined(blocks.difference(ring).copied())
+        .into_iter()
+        .filter(|part| !part.contains(&cockpit))
+        .flatten()
         .collect()
 }
 

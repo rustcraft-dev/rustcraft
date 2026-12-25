@@ -161,11 +161,6 @@ pub(super) fn keep_hold(player: &mut Player, map: &ChunkMap) {
     }
 }
 
-/// Lets the hold of the magnetic boots go when `player` jumps off the face it walks on.
-pub(super) fn jump_off(player: &mut Player) {
-    player.footwork.magnetised = false;
-}
-
 /// The magnetic boots of `player` after its move, `going` its velocity before it, `was_held`
 /// whether they held it as the input began. Held, they let go once the face under its feet no
 /// longer holds (`MAGNET_GRIP`): an edge walked off. Not held, nor let go in this input (by a
@@ -194,11 +189,9 @@ pub(super) fn magnetise(
     }
     let footwork = &player.footwork;
     if was_held
-        || player.is_dead()
         || player.is_gliding
         || !weighs_little(player)
         || footwork.rope.is_some()
-        || footwork.zip.is_some()
         || footwork.cling.is_some()
         || footwork.mantle.is_some()
         || !player.may(AccessoryMove::Magnetise)

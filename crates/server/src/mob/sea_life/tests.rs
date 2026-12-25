@@ -706,7 +706,12 @@ fn a_shark_leaves_a_player_in_a_boat_and_every_player_in_a_peaceful_world_alone(
         if peaceful {
             map.difficulty = Difficulty::Peaceful;
         } else {
-            player.riding = Some(shared::players::riding::Riding::boat(99, 0, 0.0));
+            player.riding = Some(shared::players::riding::Riding::vehicle(
+                99,
+                MobKind::Boat,
+                0,
+                0.0,
+            ));
         }
         map.players.insert(7, player);
         let map = run(map, seconds(30.0), |map| {

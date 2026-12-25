@@ -11,7 +11,7 @@
 
 use bevy::math::{IVec3, Vec3};
 
-use super::modules::{self, Box3, Module};
+use super::modules::{self, has_room, Box3};
 use super::{Vehicle, VehicleId};
 use crate::world::{BlockData, BlockId, ChunkMap};
 
@@ -156,16 +156,4 @@ fn water_under(world: &ChunkMap, vehicle: &Vehicle, at: IVec3, core: &BlockData)
             world.get_block(cell).is_some_and(|b| b.id.is_watery())
         })
         .count() as i32
-}
-
-/// Whether the cells the bell takes as `to` are free of other blocks than its own as `from`.
-fn has_room(vehicle: &Vehicle, at: IVec3, from: &BlockData, to: &BlockData) -> bool {
-    let Some(module) = Module::of(to.id) else {
-        return false;
-    };
-    let own = module.cells_at(at, from);
-    module
-        .cells_at(at, to)
-        .into_iter()
-        .all(|cell| own.contains(&cell) || vehicle.block(cell).is_none())
 }

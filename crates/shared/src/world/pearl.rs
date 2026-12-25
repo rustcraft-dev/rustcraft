@@ -49,7 +49,7 @@ pub struct PearlFlight {
     pub ticks: u32,
 }
 
-/// A pearl a player threw, from its input (`ActionsOutcome::pearl`): the server makes it fly
+/// A pearl a player threw, from its input (`BlockInteractions::pearl`): the server makes it fly
 /// from the thrower's eyes.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct PearlThrow {

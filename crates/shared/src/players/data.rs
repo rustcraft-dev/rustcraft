@@ -899,6 +899,23 @@ impl Player {
         self.sky_anchor = state.sky_anchor;
     }
 
+    /// Takes one item off the stack of `slot`, unless the player is in Creative.
+    pub(crate) fn spend_held(&mut self, slot: u32) {
+        if !self.game_mode.is_creative() {
+            self.inventory.remove_item_from_stack(slot, 1);
+        }
+    }
+
+    /// Ends the flight, the sprint, the sneak, the swim and the glide of the player, whom
+    /// something else carries: a seat, a bed, a mount.
+    pub(super) fn stop_moves(&mut self) {
+        self.is_flying = false;
+        self.is_sprinting = false;
+        self.is_sneaking = false;
+        self.is_swimming = false;
+        self.is_gliding = false;
+    }
+
     /// Moves the player by a teleport (`MovementState::teleported`).
     pub fn teleport(&mut self, position: Vec3, gravity: Gravity) {
         self.set_movement_state(self.movement_state().teleported(position, gravity));

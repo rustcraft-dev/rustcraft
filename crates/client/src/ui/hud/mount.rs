@@ -360,7 +360,7 @@ mod tests {
 
     #[test]
     fn a_boat_tells_only_how_to_get_off_and_a_horse_its_breath() {
-        let boat = mount_text(&Riding::boat(1, 0, 0.0), None);
+        let boat = mount_text(&Riding::vehicle(1, MobKind::Boat, 0, 0.0), None);
         assert!(boat.starts_with("Boat"), "{boat}");
         assert!(boat.contains("Sneak"), "{boat}");
         let traits = shared::world::HorseTraits {
@@ -369,7 +369,7 @@ mod tests {
             jump: 2.0,
             endurance: 4.0,
         };
-        let mut riding = Riding::horse(1, &traits, 0.0);
+        let mut riding = Riding::steed(1, MobKind::Horse, &traits, 0.0);
         riding.charge_ms = 500;
         let horse = mount_text(&riding, None);
         assert!(horse.contains("Breath 100%"), "{horse}");

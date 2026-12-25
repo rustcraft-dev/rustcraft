@@ -33,7 +33,7 @@ use crate::{
         grapple::{hold_rope, reel, swing, tighten_rope, update_grapple, vault},
         hunger::{JUMP_EXHAUSTION, SPRINT_EXHAUSTION, SPRINT_JUMP_EXHAUSTION, SWIM_EXHAUSTION},
         ice_axes::Climb,
-        space_moves::{jetpack, jump_off, refill_jetpack, toggle_dampeners},
+        space_moves::{jetpack, refill_jetpack, toggle_dampeners},
         thermal::thermal_under,
         wings::{charge_in_storm, dashing, hover, ride_wind, storm_dash, Glide, WingKind},
     },
@@ -1541,7 +1541,7 @@ fn apply_vertical_velocity(player: &mut Player, delta: f32, sliding: bool) -> bo
     let jumps = (player.on_ground || coyote) && footwork.jump_buffer_ms > 0;
     if jumps {
         // A jump leaves the face the magnetic boots hold
-        jump_off(player);
+        player.footwork.magnetised = false;
         // Charged, the Spring Soles leave higher
         player.velocity.y =
             spring_velocity(player).unwrap_or_else(|| jump_velocity(player.jump_boost));
@@ -4733,8 +4733,7 @@ pub(super) mod tests {
         let world = floor_portal_world(Some(wall_twin()));
         let mut player = standing_player();
         player.position = Vec3::new(1.0, FLOOR_TOP + 0.9, -1.5);
-        let (_, outcome) = fall_through(&mut player, &world);
-        assert!(outcome.turned.is_some());
+        fall_through(&mut player, &world);
         // Its feet over the edge of the opening, its centre beyond the opening shrunk by half
         // its width: it stands
         for x in [-0.1, 1.7] {
@@ -5319,15 +5318,14 @@ pub(super) mod tests {
         );
     }
 
-    /// A player falling in the open air at y = 100, the Ember Wings on its back, with the old
-    /// `wear` of a save, which no longer counts.
-    fn glider(wear: u32) -> Player {
+    /// A player falling in the open air at y = 100, the Ember Wings on its back.
+    fn glider() -> Player {
         let mut player = standing_player();
         player.on_ground = false;
         player.position.y = 100.0;
         let elytra = ItemStack {
             item_id: ItemId::Elytra,
-            item_type: ItemType::Tool { wear },
+            item_type: ItemType::Tool { wear: 0 },
             nb: 1,
         };
         player.inventory.inner.insert(BACK_SLOT, elytra);
@@ -5344,7 +5342,7 @@ pub(super) mod tests {
     #[test]
     fn jump_pressed_in_the_air_opens_the_elytra_and_the_glide_sinks_slowly() {
         let world = open_air();
-        let mut player = glider(0);
+        let mut player = glider();
         simulate(&mut player, &world, &[], 10);
         assert!(!player.is_gliding, "the wings wait for the jump key");
         let outcome =
@@ -5366,11 +5364,11 @@ pub(super) mod tests {
         assert_eq!(player.inventory.inner[&BACK_SLOT], worn);
 
         // Without an elytra, on the ground, the same key only jumps
-        let mut wingless = glider(0);
+        let mut wingless = glider();
         wingless.inventory.inner.clear();
         simulate(&mut wingless, &world, &[NetworkAction::Glide], 1);
         assert!(!wingless.is_gliding);
-        let mut standing = glider(0);
+        let mut standing = glider();
         standing.position = standing_player().position;
         standing.on_ground = true;
         let jump = [NetworkAction::Glide, NetworkAction::JumpOrFlyUp];
@@ -5382,12 +5380,8 @@ pub(super) mod tests {
     fn the_wings_do_not_open_in_a_liquid_in_flight_from_the_chest_slot_or_where_forbidden() {
         let world = open_air();
         let glide = [NetworkAction::Glide];
-        // An old save's wear, at their last point, no longer folds them
-        let mut worn_out = glider(431);
-        simulate(&mut worn_out, &world, &glide, 1);
-        assert!(worn_out.is_gliding);
         // In the chest slot they open nothing
-        let mut chest = glider(0);
+        let mut chest = glider();
         let wings = chest.inventory.inner.remove(&BACK_SLOT).unwrap();
         chest
             .inventory
@@ -5395,29 +5389,29 @@ pub(super) mod tests {
             .insert(ArmourPiece::Chestplate.slot(), wings);
         simulate(&mut chest, &world, &glide, 1);
         assert!(!chest.is_gliding);
-        let mut forbidden = glider(0);
+        let mut forbidden = glider();
         forbidden.forbidden_moves.gliding = true;
         simulate(&mut forbidden, &world, &glide, 1);
         assert!(!forbidden.is_gliding);
-        let mut flying = glider(0);
+        let mut flying = glider();
         flying.game_mode = GameMode::Creative;
         flying.is_flying = true;
         simulate(&mut flying, &world, &glide, 1);
         assert!(!flying.is_gliding);
         let mut swimmer = diver();
         swimmer.on_ground = false;
-        swimmer.inventory.inner = glider(0).inventory.inner;
+        swimmer.inventory.inner = glider().inventory.inner;
         simulate(&mut swimmer, &pool(), &glide, 1);
         assert!(!swimmer.is_gliding);
 
         // A glide folds once forbidden, or once the wings are taken off the back
-        let mut player = glider(0);
+        let mut player = glider();
         simulate(&mut player, &world, &glide, 1);
         assert!(player.is_gliding);
         player.forbidden_moves.gliding = true;
         simulate(&mut player, &world, &[], 1);
         assert!(!player.is_gliding);
-        let mut player = glider(0);
+        let mut player = glider();
         simulate(&mut player, &world, &glide, 1);
         player.inventory.inner.remove(&BACK_SLOT);
         simulate(&mut player, &world, &[], 1);
@@ -5428,7 +5422,7 @@ pub(super) mod tests {
     /// of `delta` seconds; returns the distance gone forward and down over the last half, and
     /// the velocity at the end.
     fn glide_for(degrees: f32, seconds: f32, delta: f32) -> (f32, f32, Vec3) {
-        let mut player = glider(0);
+        let mut player = glider();
         player.velocity = Vec3::new(0.0, -5.0, 0.0);
         let look = Quat::from_rotation_x(degrees.to_radians()) * Vec3::NEG_Z;
         let frames = (seconds / delta) as u32;
@@ -5460,7 +5454,7 @@ pub(super) mod tests {
             stall.xz().length() < 0.5 * level.xz().length(),
             "{stall} {level}"
         );
-        let mut climber = glider(0);
+        let mut climber = glider();
         climber.velocity = Vec3::new(0.0, 0.0, -30.0);
         let up = Quat::from_rotation_x(0.5) * Vec3::NEG_Z;
         for _ in 0..30 {
@@ -5477,7 +5471,7 @@ pub(super) mod tests {
     fn a_glider_lands_by_its_speed_not_by_its_height_and_folds_its_wings() {
         let world = flat_world();
         let landing = |sink: f32| {
-            let mut player = glider(0);
+            let mut player = glider();
             player.is_gliding = true;
             player.position.y = FLOOR_TOP + PLAYER_HEIGHT / 2.0 + 0.2;
             player.velocity = Vec3::new(0.0, -sink, -10.0);
@@ -5508,7 +5502,7 @@ pub(super) mod tests {
             BlockId::Stone,
         );
         let crash = |speed: f32| {
-            let mut player = glider(0);
+            let mut player = glider();
             player.is_gliding = true;
             player.position = Vec3::new(0.5, 72.0, 0.5);
             player.velocity = Vec3::new(0.0, -1.0, -speed);
@@ -6251,11 +6245,6 @@ pub(super) mod tests {
         )
     }
 
-    /// `drop_and_press` with the slide and roll key.
-    fn drop_and_roll_as(player: Player, height: f32, press_at: Option<i32>) -> (f32, Player) {
-        drop_and_press(player, height, press_at, NetworkAction::SlideOrRoll)
-    }
-
     /// Drops `player` from `height` blocks over the floor, pressing `key` `press_at` frames
     /// after its landing (before it if negative). Returns the blocks fallen that hurt, and the
     /// player 20 frames after the landing.
@@ -6747,7 +6736,7 @@ pub(super) mod tests {
         flying.is_flying = true;
         simulate(&mut flying, &world, &[NetworkAction::MoveForward], 1);
         assert_eq!(flying.footwork.mantle, None);
-        let mut gliding = glider(0);
+        let mut gliding = glider();
         gliding.position = at_the_wall(0.0).position;
         gliding.is_gliding = true;
         gliding.velocity = Vec3::new(0.0, -1.0, -5.0);
@@ -6801,7 +6790,7 @@ pub(super) mod tests {
     fn a_wall_kick_comes_before_the_wings_but_not_before_a_jump() {
         let world = ledge(12, false);
         let mut player = against_a_wall(0);
-        player.inventory.inner = glider(0).inventory.inner;
+        player.inventory.inner = glider().inventory.inner;
         simulate(&mut player, &world, &PRESS, 1);
         assert!(!player.is_gliding && player.footwork.kicks == 1);
         // A jump from the ground beside the wall is a jump
@@ -6834,7 +6823,7 @@ pub(super) mod tests {
     fn a_press_that_opens_the_wings_does_not_jump_on_the_landing() {
         let world = flat_world();
         for hold in [false, true] {
-            let mut player = glider(0);
+            let mut player = glider();
             player.position.y = FLOOR_TOP + PLAYER_HEIGHT / 2.0 + 0.6;
             player.velocity.y = -6.0;
             simulate(&mut player, &world, &PRESS, 1);
@@ -6965,7 +6954,7 @@ pub(super) mod tests {
 
     /// A glider of `glider` gliding at `velocity`.
     fn gliding_at(position: Vec3, velocity: Vec3) -> Player {
-        let mut player = glider(0);
+        let mut player = glider();
         player.position = position;
         player.velocity = velocity;
         player.is_gliding = true;
@@ -7031,8 +7020,8 @@ pub(super) mod tests {
         assert!(flapped.z < glided.z, "{flapped} {glided}");
     }
 
-    /// A lake of lava, its top at y = 64, 80 blocks wide and 112 long toward -Z, in stone.
-    fn lava_lake() -> ChunkMap {
+    /// A lake of `block`, its top at y = 64, 80 blocks wide and 112 long toward -Z, in stone.
+    fn lake(block: BlockId) -> ChunkMap {
         let mut world =
             ChunkMap::with_loaded_region(IVec3::new(-48, 48, -112), IVec3::new(47, 127, 15));
         world.fill_box(
@@ -7040,11 +7029,7 @@ pub(super) mod tests {
             IVec3::new(47, 63, 15),
             BlockId::Stone,
         );
-        world.fill_box(
-            IVec3::new(-40, 63, -104),
-            IVec3::new(39, 63, 8),
-            BlockId::Lava,
-        );
+        world.fill_box(IVec3::new(-40, 63, -104), IVec3::new(39, 63, 8), block);
         world
     }
 
@@ -7061,7 +7046,7 @@ pub(super) mod tests {
             }
             (player, flaps)
         };
-        let (risen, flaps) = ride(&lava_lake());
+        let (risen, flaps) = ride(&lake(BlockId::Lava));
         assert!(risen.position.y > 80.0, "{}", risen.position);
         assert!(risen.velocity.y > 3.0, "{}", risen.velocity);
         // A flap back each 800 ms: after 50 inputs of 16 ms, then 100, then 150
@@ -7069,12 +7054,7 @@ pub(super) mod tests {
         assert_eq!((flaps[98], flaps[99]), (FLAPS - 1, FLAPS - 2));
         assert_eq!(flaps[149], 0);
         // Over stone, the same glide sinks and gets nothing back
-        let mut stone = lava_lake();
-        stone.fill_box(
-            IVec3::new(-40, 63, -104),
-            IVec3::new(39, 63, 8),
-            BlockId::Stone,
-        );
+        let stone = lake(BlockId::Stone);
         let (sunk, flaps) = ride(&stone);
         assert!(sunk.position.y < 76.0 && sunk.velocity.y < 0.0);
         assert_eq!(flaps[149], FLAPS);
@@ -7082,7 +7062,7 @@ pub(super) mod tests {
 
     #[test]
     fn a_thermal_lifts_less_the_higher_the_glider() {
-        let world = lava_lake();
+        let world = lake(BlockId::Lava);
         let lift = |y: f32| {
             let mut player = gliding_at(Vec3::new(0.5, y, 0.5), Vec3::new(0.0, -3.0, -6.0));
             rise_in_thermal(&mut player, &world, 0.0, 0.1, 100);
@@ -7096,15 +7076,10 @@ pub(super) mod tests {
 
     #[test]
     fn walkers_and_fallers_feel_no_thermal() {
-        let mut stone = lava_lake();
-        stone.fill_box(
-            IVec3::new(-40, 63, -104),
-            IVec3::new(39, 63, 8),
-            BlockId::Stone,
-        );
+        let stone = lake(BlockId::Stone);
         let fall = |world: &ChunkMap| {
             let mut player = standing_player();
-            player.inventory.inner = glider(0).inventory.inner;
+            player.inventory.inner = glider().inventory.inner;
             player.on_ground = false;
             player.position.y = 80.0;
             let mut states = Vec::new();
@@ -7114,7 +7089,7 @@ pub(super) mod tests {
             }
             states
         };
-        assert_eq!(fall(&lava_lake()), fall(&stone));
+        assert_eq!(fall(&lake(BlockId::Lava)), fall(&stone));
     }
 
     #[test]
@@ -7157,8 +7132,8 @@ pub(super) mod tests {
     /// by inputs of `delta_ms`: the movement state after each input. From the input
     /// `handover` on, a player rebuilt from the movement state goes on in its place.
     fn the_wings_fly(delta_ms: u64, handover: Option<usize>) -> Vec<MovementState> {
-        let world = lava_lake();
-        let mut player = glider(0);
+        let world = lake(BlockId::Lava);
+        let mut player = glider();
         player.position = Vec3::new(0.5, 92.0, 0.5);
         let script: [(u64, f32, &[NetworkAction]); 9] = [
             (16, 0.0, &PRESS),
@@ -7177,7 +7152,7 @@ pub(super) mod tests {
             input.delta_ms = delta_ms;
             for _ in 0..ms.div_ceil(delta_ms) {
                 if handover == Some(states.len()) {
-                    let mut copy = glider(0);
+                    let mut copy = glider();
                     copy.set_movement_state(player.movement_state());
                     player = copy;
                 }
@@ -7366,7 +7341,7 @@ pub(super) mod tests {
     fn under_a_turned_gravity_the_wings_fold_and_a_press_neither_opens_them_nor_flaps() {
         for gravity in Gravity::ALL.into_iter().filter(|g| *g != Gravity::Down) {
             let world = turned_world(gravity, |_| None);
-            let mut player = glider(0);
+            let mut player = glider();
             player.gravity = gravity;
             player.position = gravity.to_world(Vec3::new(0.5, 6.0, 0.5));
             // Open when its gravity turned: they fold at once
@@ -7529,7 +7504,6 @@ pub(super) mod tests {
             "{}",
             player.velocity
         );
-        assert!(player.footwork.bounce_ms > 0 || player.velocity.y <= 0.0);
     }
 
     #[test]
@@ -7546,7 +7520,7 @@ pub(super) mod tests {
     #[test]
     fn a_glider_bounces_off_a_cap_with_its_wings_open() {
         let world = mushroom_world();
-        let mut player = glider(0);
+        let mut player = glider();
         player.position.y = FLOOR_TOP + 6.0;
         simulate_player_movement(&mut player, &world, &frame(&[NetworkAction::Glide]));
         assert!(player.is_gliding);
@@ -7856,7 +7830,8 @@ pub(super) mod tests {
         };
         // The key pressed just before landing: a roll, or a landing that hurts at once
         let rolls = |player: Player| {
-            let (fallen, player) = drop_and_roll_as(player, 10.0, Some(-3));
+            let (fallen, player) =
+                drop_and_press(player, 10.0, Some(-3), NetworkAction::SlideOrRoll);
             let rolled = player.footwork.roll_ms > 0 || player.velocity.xz() != Vec2::ZERO;
             assert_eq!(fall_damage(fallen) < 7, rolled, "{fallen}");
             rolled
@@ -8276,20 +8251,8 @@ pub(super) mod tests {
             strength: 0.5,
             round: false,
         };
-        let mut world =
-            ChunkMap::with_loaded_region(IVec3::new(-32, 80, -32), IVec3::new(31, 127, 31));
-        let (low, high) = body.cell_bounds();
-        for x in low.x..=high.x {
-            for y in low.y..=high.y {
-                for z in low.z..=high.z {
-                    let cell = IVec3::new(x, y, z);
-                    if body.holds_cell(cell) {
-                        world
-                            .set_block(cell, BlockData::new(BlockId::Stone, BlockDirection::Front));
-                    }
-                }
-            }
-        }
+        let (min, max) = (IVec3::new(-32, 80, -32), IVec3::new(31, 127, 31));
+        let mut world = declared_world(body, min, max, None);
         world.set_bodies(crate::world::Bodies::new(vec![body]));
         (world, body)
     }

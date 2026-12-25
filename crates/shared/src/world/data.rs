@@ -15,6 +15,15 @@ pub struct ItemStack {
 }
 
 impl ItemStack {
+    /// `nb` of `item_id`, of its default type.
+    pub fn new(item_id: ItemId, nb: u32) -> Self {
+        Self {
+            item_id,
+            item_type: item_id.get_default_type(),
+            nb,
+        }
+    }
+
     /// Whether the items of `other` go on this stack, but for its room: the same item, of the
     /// same type, which one of the two would lose, such as where a crate of cargo goes.
     pub fn stacks_with(&self, other: &ItemStack) -> bool {

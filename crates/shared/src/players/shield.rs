@@ -358,7 +358,7 @@ mod tests {
         assert!(is_raised(&player));
     }
 
-    /// A shield raised by `ms` of the right button under crossing blades, toward -Z.
+    /// The player of `guard`, under crossing blades.
     fn crossed(items: &[(u32, ItemId)]) -> Player {
         let mut player = guard(items);
         player.combat = CombatStyle::Crossed;

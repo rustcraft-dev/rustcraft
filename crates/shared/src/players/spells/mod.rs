@@ -21,12 +21,13 @@ use serde::{Deserialize, Serialize};
 
 pub use glyphs::{Glyph, GlyphSet};
 
-use super::{ether::blink_along, movement::MAX_FRAME_DELTA_MS, turned::Turned, Player};
+use super::{
+    blocks::held_item, ether::blink_along, movement::MAX_FRAME_DELTA_MS, turned::Turned, Player,
+};
 use crate::{
     gravity::Gravity,
     messages::{NetworkAction, PlayerFrameInput},
     world::{raycast::raycast_colliding, BlockId, ChunkMap, EtherColumn, ItemId},
-    MAX_INVENTORY_SLOTS,
 };
 
 /// The most ether a wizard holds.
@@ -183,8 +184,6 @@ pub struct Spellbook {
     /// Whether the player holds its staff raised (the right button, on the ring): the others
     /// see it.
     pub tracing: bool,
-    /// How long the player has stood in a thunderstorm tracing, toward learning the storm, in ms.
-    pub storm_ms: u32,
     /// Whether the right button was down in the last input, for a tablet to be read once.
     pub right_held: bool,
 }
@@ -198,7 +197,6 @@ impl Default for Spellbook {
             spark_ms: 0,
             rest_ms: 0,
             tracing: false,
-            storm_ms: 0,
             right_held: false,
         }
     }
@@ -302,7 +300,6 @@ pub fn target(world: &ChunkMap, from: Vec3, aim: Vec3, reach: f32) -> (Vec3, Opt
 }
 
 /// Counts the rests of the staff and the ether down by `delta_ms`, and lets the ether come
-/// back.
 /// back, up to what the staff in hand (`held`) holds: ether held beyond it is kept.
 fn count_down(book: &mut Spellbook, delta_ms: u32, held: Option<ItemId>) {
     book.cooldown_ms = book.cooldown_ms.saturating_sub(delta_ms);
@@ -328,14 +325,6 @@ pub fn max_ether(held: Option<ItemId>) -> f32 {
     }
 }
 
-/// The item in the hand of `player` for the input `action`.
-fn in_hand(player: &Player, action: &PlayerFrameInput) -> Option<ItemId> {
-    if action.hotbar_slot >= MAX_INVENTORY_SLOTS {
-        return None;
-    }
-    Some(player.inventory.inner.get(&action.hotbar_slot)?.item_id)
-}
-
 /// Reads the tablet in the hand of `player` by a press of the right button in `action` (down,
 /// and up in the input before, `Spellbook::right_held`, which `simulate_spells` keeps after it):
 /// its glyph is learned and the tablet crumbles. The server's alone, as the inventory is.
@@ -344,7 +333,7 @@ pub fn read_tablet(player: &mut Player, action: &PlayerFrameInput) -> Option<Gly
     if !pressed || player.is_dead() {
         return None;
     }
-    let glyph = in_hand(player, action).and_then(Glyph::of_tablet)?;
+    let glyph = held_item(player, action).and_then(Glyph::of_tablet)?;
     if !player.spellbook.known.insert(glyph) {
         return None;
     }
@@ -368,7 +357,7 @@ pub fn simulate_spells(
     // The right button, for the press that reads a tablet (`read_tablet`), here where the
     // client's prediction keeps it too
     player.spellbook.right_held = action.is_pressed(NetworkAction::RightClick);
-    let held = in_hand(player, action);
+    let held = held_item(player, action);
     count_down(&mut player.spellbook, delta_ms, held);
     let staff = held.is_some_and(is_staff);
     player.spellbook.tracing =
@@ -464,7 +453,6 @@ pub fn simulate_spells(
             if player.gravity != Gravity::Down {
                 return None;
             }
-            let feet = player.position - Vec3::Y * (player.height / 2.0);
             let across = (target - feet).xz().length();
             // traced at its own feet, or into the air, the updraft rises under the caster
             let base = if across <= SELF_LIFT_REACH || block.is_none() {

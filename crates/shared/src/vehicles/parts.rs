@@ -6,7 +6,6 @@
 //! it: a propeller put on a stern faces back.
 
 use bevy::math::{IVec3, Vec3};
-use serde::{Deserialize, Serialize};
 
 use super::modules::Module;
 use crate::world::{BlockData, BlockDirection, BlockId};
@@ -17,7 +16,7 @@ pub const FACING_UP: u8 = 1 << 6;
 pub const FACING_DOWN: u8 = 1 << 7;
 
 /// What a block does for its vehicle.
-#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum PartKind {
     Core,
     Helm,

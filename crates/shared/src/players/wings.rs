@@ -124,8 +124,8 @@ pub fn charge_in_storm(player: &mut Player, delta_ms: u32) {
 /// The dash of the Storm Wings, on a press of sneak (`tapped`) while gliding on them with a
 /// full charge: the velocity goes straight along `look` at `STORM_DASH_SPEED` (or faster, if
 /// the glide already was), for `STORM_DASH_MS` without gravity nor glide (`dashing`). The
-/// charge is spent. Returns whether it dashed.
-pub fn storm_dash(player: &mut Player, look: Vec3, tapped: bool) -> bool {
+/// charge is spent.
+pub fn storm_dash(player: &mut Player, look: Vec3, tapped: bool) {
     let footwork = &player.footwork;
     if !tapped
         || !player.is_gliding
@@ -134,10 +134,10 @@ pub fn storm_dash(player: &mut Player, look: Vec3, tapped: bool) -> bool {
         || footwork.dash_ms > 0
         || player.inventory.wings() != Some(WingKind::Storm)
     {
-        return false;
+        return;
     }
     let Some(look) = look.try_normalize() else {
-        return false;
+        return;
     };
     let speed = player.velocity.dot(look).max(STORM_DASH_SPEED);
     player.velocity = look * speed;
@@ -145,7 +145,6 @@ pub fn storm_dash(player: &mut Player, look: Vec3, tapped: bool) -> bool {
     footwork.storm_charge_ms = 0;
     footwork.dash_ms = STORM_DASH_MS;
     footwork.dive_ms = 0;
-    true
 }
 
 /// One input of a dash under way (`Footwork::dash_ms`), `delta_ms` of it: the velocity is
@@ -162,8 +161,8 @@ pub fn dashing(player: &mut Player, delta_ms: u32) -> bool {
 /// The hover of the Veil Wings, while jump is `held` by a glider on them, not the press that
 /// opened them (`Footwork::jump_spent`), for at most `VEIL_HOVER_MS` before it touches the ground
 /// again: the sink eases toward `VEIL_HOVER_SINK` and the speed across is braked by
-/// `VEIL_HOVER_BRAKE`. Returns whether it hovers.
-pub fn hover(player: &mut Player, held: bool, delta: f32, delta_ms: u32) -> bool {
+/// `VEIL_HOVER_BRAKE`.
+pub fn hover(player: &mut Player, held: bool, delta: f32, delta_ms: u32) {
     let footwork = &player.footwork;
     let hovers = held
         && !footwork.jump_spent
@@ -173,7 +172,7 @@ pub fn hover(player: &mut Player, held: bool, delta: f32, delta_ms: u32) -> bool
         && player.inventory.wings() == Some(WingKind::Veil);
     player.footwork.hovering = hovers;
     if !hovers {
-        return false;
+        return;
     }
     let velocity = &mut player.velocity;
     let grip = (VEIL_HOVER_GRIP * delta).min(1.0);
@@ -183,22 +182,20 @@ pub fn hover(player: &mut Player, held: bool, delta: f32, delta_ms: u32) -> bool
     velocity.z *= brake;
     let footwork = &mut player.footwork;
     footwork.hover_ms = (footwork.hover_ms + delta_ms).min(VEIL_HOVER_MS);
-    true
 }
 
 /// The push of the wind river a glider on wings gliding as `glide` is in
 /// (`ChunkMap::wind_rivers`), by `delta` seconds: along its axis toward `WIND_SPEED` at
 /// `WIND_GRIP` per second, a lift that bears what the wings do not of the gravity at the
 /// horizon, and a pull of `WIND_CENTRING` per second toward the axis, all by the strength of the
-/// air there. Walkers and fallers feel nothing: only gliders look it up. Returns whether the
-/// glider is in a river.
-pub fn ride_wind(player: &mut Player, world_map: &ChunkMap, glide: &Glide, delta: f32) -> bool {
+/// air there. Walkers and fallers feel nothing: only gliders look it up.
+pub fn ride_wind(player: &mut Player, world_map: &ChunkMap, glide: &Glide, delta: f32) {
     let weight = player.weight;
     let Some(draught) = world_map
         .wind_rivers()
         .and_then(|rivers| rivers.draught_at(player.position))
     else {
-        return false;
+        return;
     };
     let strength = draught.strength;
     let velocity = &mut player.velocity;
@@ -211,5 +208,4 @@ pub fn ride_wind(player: &mut Player, world_map: &ChunkMap, glide: &Glide, delta
     let off = draught.centre - player.position;
     let across = off - draught.axis * off.dot(draught.axis);
     *velocity += across * (WIND_CENTRING * strength * delta);
-    true
 }

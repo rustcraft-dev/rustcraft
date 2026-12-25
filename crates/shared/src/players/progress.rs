@@ -278,21 +278,7 @@ impl Player {
         if !self.game_mode.takes_damage() {
             return;
         }
-        let log = |b| {
-            matches!(
-                b,
-                BlockId::OakLog
-                    | BlockId::SpruceLog
-                    | BlockId::JungleLog
-                    | BlockId::WillowLog
-                    | BlockId::AcaciaLog
-                    | BlockId::BirchLog
-                    | BlockId::DarkOakLog
-                    | BlockId::MapleLog
-                    | BlockId::LarchLog
-            )
-        };
-        if broken.any(log) {
+        if broken.any(BlockId::is_log) {
             self.learn(FirstStep::Wood);
         }
         if placed.contains(&ItemId::Torch) {

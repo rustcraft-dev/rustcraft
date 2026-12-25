@@ -290,11 +290,7 @@ pub fn board(
 /// What riding takes of the other moves: no flight, no glide, no hold, nothing fallen.
 fn hold(player: &mut Player) {
     player.on_ground = false;
-    player.is_flying = false;
-    player.is_gliding = false;
-    player.is_sneaking = false;
-    player.is_sprinting = false;
-    player.is_swimming = false;
+    player.stop_moves();
     player.fall_distance = 0.0;
     let footwork = &mut player.footwork;
     footwork.sliding = false;

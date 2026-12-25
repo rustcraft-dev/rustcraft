@@ -11,7 +11,7 @@
 //! bursts into plates (`break_up`). The part of the pilot stays the vehicle, whatever is left
 //! around it, and never bursts.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use bevy::math::{IVec3, Vec3};
 use rand::Rng;
@@ -21,7 +21,7 @@ use shared::vehicles::crash::{
     crew_damage, is_wreck, stands, BLOWS_FROM, BURSTS_FROM, FAULTS_FROM, LEGS_TAKE, SAFE,
 };
 use shared::vehicles::parts::{worth, PartKind};
-use shared::vehicles::{aboard, ergol, modules, Vehicle, VehicleId, FACES, MAX_VEHICLES};
+use shared::vehicles::{aboard, ergol, joined, modules, Vehicle, VehicleId, FACES, MAX_VEHICLES};
 use shared::world::{BlockData, BlockDirection, BlockId, ChunkMap};
 
 use super::physics::from_r;
@@ -395,27 +395,6 @@ fn on_its_legs(ship: &Vehicle, parts: &[Part], way: Vec3, touched: &HashSet<IVec
     !legs.is_empty()
         && first.is_finite()
         && hit().all(|cell| legs.contains(cell) || along(cell) < first - 0.5)
-}
-
-/// The cells of `cells` by lumps of those joined by their faces.
-fn joined(cells: impl IntoIterator<Item = IVec3>) -> Vec<Vec<IVec3>> {
-    let mut left: BTreeSet<[i32; 3]> = cells.into_iter().map(|cell| cell.to_array()).collect();
-    let mut lumps = Vec::new();
-    while let Some(first) = left.pop_first() {
-        let mut lump = vec![IVec3::from_array(first)];
-        let mut next = 0;
-        while next < lump.len() {
-            for side in FACES {
-                let beside = lump[next] + side;
-                if left.remove(&beside.to_array()) {
-                    lump.push(beside);
-                }
-            }
-            next += 1;
-        }
-        lumps.push(lump);
-    }
-    lumps
 }
 
 /// The lump a loose cell comes off in.

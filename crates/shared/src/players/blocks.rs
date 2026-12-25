@@ -673,11 +673,7 @@ fn throw_pearl(player: &mut Player, action: &PlayerFrameInput) -> Result<PearlTh
     if player.pearl_wait_ms > 0 {
         return Err(refused(Refusal::Recharging));
     }
-    if !player.game_mode.is_creative() {
-        player
-            .inventory
-            .remove_item_from_stack(action.hotbar_slot, 1);
-    }
+    player.spend_held(action.hotbar_slot);
     player.pearl_wait_ms = player.pearl_cooldown_ms;
     let (_, direction) = raycast::aim_ray(&action.camera, &player.position, action.view_mode);
     Ok(PearlThrow {
@@ -1992,11 +1988,7 @@ fn drop_pot(
     if crate::world::pots::drop_pot(world_map, target.position, facing).is_none() {
         return Err(Refused::at(target.position, Refusal::Occupied));
     }
-    if !player.game_mode.is_creative() {
-        player
-            .inventory
-            .remove_item_from_stack(action.hotbar_slot, 1);
-    }
+    player.spend_held(action.hotbar_slot);
     Ok(())
 }
 

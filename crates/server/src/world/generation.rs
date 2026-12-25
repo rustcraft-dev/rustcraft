@@ -833,8 +833,8 @@ fn layered_block(y: i32, column: &Column) -> Option<BlockId> {
 /// mushroom, which beat leaves, leaves beat tall grass and tall grass beats flowers. Equal ranks keep the
 /// block placed first; columns are visited in world coordinate order, so that choice is the
 /// same in every chunk. The logs the shapes of trees of the content name rank as those of oak
-/// (`the_woods_of_the_tree_shapes_rank_as_logs_and_leaves`): a new wood adds its log here, and a
-/// new plant its block; the leaves are those that drop a sapling.
+/// (`the_woods_of_the_tree_shapes_rank_as_logs_and_leaves`): a new wood adds its log to
+/// `BlockId::is_log`, and a new plant its block here; the leaves are those that drop a sapling.
 fn precedence(block: BlockId) -> u8 {
     match block {
         BlockId::Dandelion
@@ -848,16 +848,8 @@ fn precedence(block: BlockId) -> u8 {
         | BlockId::RipeBerryBush => 1,
         BlockId::TallGrass | BlockId::Fern | BlockId::LargeFern | BlockId::Vine => 2,
         BlockId::Cocoa | BlockId::BounceMushroomCap | BlockId::BounceMushroomStem => 4,
-        BlockId::OakLog
-        | BlockId::JungleLog
-        | BlockId::WillowLog
-        | BlockId::AcaciaLog
-        | BlockId::SpruceLog
-        | BlockId::BirchLog
-        | BlockId::DarkOakLog
-        | BlockId::MapleLog
-        | BlockId::LarchLog
-        | BlockId::Cactus => 5,
+        BlockId::Cactus => 5,
+        log if log.is_log() => 5,
         leaves if leaves.sapling().is_some() => 3,
         _ => 6,
     }

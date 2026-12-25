@@ -501,7 +501,10 @@ fn the_server_lays_the_slabs_of_a_bridge_before_each_input() {
     let walk = |time: u64, actions: &[NetworkAction]| input(actions, Vec3::X, time);
     let outcome =
         simulate_player_actions(&mut player, &mut world, &walk(16, &USE), CallerType::Server);
-    assert_eq!(outcome.cast.map(|cast| cast.rune), Some(Rune::EtherBridge));
+    assert_eq!(
+        outcome.movement.cast.map(|cast| cast.rune),
+        Some(Rune::EtherBridge)
+    );
     for i in 2..60 {
         simulate_player_actions(
             &mut player,

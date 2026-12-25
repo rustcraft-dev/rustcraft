@@ -8,7 +8,7 @@
 
 use std::collections::HashMap;
 
-use bevy::math::{IVec3, Vec3};
+use bevy::math::{IVec2, IVec3, Vec3};
 
 use super::{cargo, modules, swell, Vehicle, VehicleId};
 use crate::world::{logistics, stack, BlockData, BlockId, ChunkMap, ItemId, ItemTag};
@@ -81,13 +81,7 @@ pub fn depth(world: &ChunkMap, at: Vec3) -> f32 {
     let Some(top) = swell::water_top(world, at, 4) else {
         return 0.0;
     };
-    (0..SOUNDING)
-        .take_while(|down| {
-            world
-                .get_block(top - IVec3::Y * *down)
-                .is_some_and(|block| block.id.is_watery())
-        })
-        .count() as f32
+    swell::depth(world, IVec2::new(top.x, top.z), top.y, SOUNDING)
 }
 
 /// How many fish a second the trawl whose core is at `at` of `vehicle` takes now: none unless
