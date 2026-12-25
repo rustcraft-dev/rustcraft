@@ -7,7 +7,7 @@ use super::parts::PartKind;
 use super::Vehicle;
 use crate::players::Player;
 use crate::world::furnace::{fuel_remains, fuel_ticks};
-use crate::world::{BlockId, ItemStack};
+use crate::world::BlockId;
 
 /// The most fuel a vehicle holds, in ticks of a furnace's burning: twenty coals.
 pub const MAX_FUEL: f32 = 32_000.0;
@@ -44,16 +44,10 @@ pub fn pour(vehicle: &mut Vehicle, player: &mut Player, slot: u32) -> bool {
     }
     vehicle.fuel += ticks;
     if !player.game_mode.is_creative() {
-        player.inventory.remove_item_from_stack(slot, 1);
         if let Some(remains) = fuel_remains(stack.item_id) {
-            player.inventory.inner.insert(
-                slot,
-                ItemStack {
-                    item_id: remains,
-                    item_type: remains.get_default_type(),
-                    nb: 1,
-                },
-            );
+            player.inventory.swap_one(slot, remains);
+        } else {
+            player.inventory.remove_item_from_stack(slot, 1);
         }
     }
     true
@@ -66,7 +60,7 @@ mod tests {
     use super::*;
     use crate::players::game_mode::GameMode;
     use crate::vehicles::VehiclePose;
-    use crate::world::{BlockData, BlockDirection, ItemId};
+    use crate::world::{BlockData, BlockDirection, ItemId, ItemStack};
 
     fn engine() -> Vehicle {
         Vehicle::from_blocks(

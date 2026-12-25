@@ -135,6 +135,18 @@ impl Inventory {
             .sum()
     }
 
+    /// Turns one of the stack of `slot` into `item`: in its place when it was the last, else
+    /// anywhere in the inventory. Returns it when there is no room for it.
+    pub fn swap_one(&mut self, slot: u32, item: ItemId) -> Option<ItemStack> {
+        self.remove_item_from_stack(slot, 1);
+        let one = crate::world::stack(item, 1);
+        if !self.inner.contains_key(&slot) {
+            self.inner.insert(slot, one);
+            return None;
+        }
+        (self.add_item_to_inventory(one) > 0).then_some(one)
+    }
+
     /// Closes the table, the chest, the furnace, the engraving table or the anvil the player is
     /// using.
     pub fn close_blocks(&mut self) {
@@ -1338,10 +1350,6 @@ impl ViewMode {
         }
     }
 
-    pub fn toggle(&mut self) {
-        *self = self.next();
-    }
-
     pub fn is_first_person(self) -> bool {
         self == ViewMode::FirstPerson
     }
@@ -1379,7 +1387,7 @@ mod tests {
         let mut view = ViewMode::FirstPerson;
         let mut seen = vec![];
         for _ in 0..4 {
-            view.toggle();
+            view = view.next();
             seen.push(view);
         }
         assert_eq!(

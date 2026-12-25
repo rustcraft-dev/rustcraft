@@ -151,6 +151,14 @@ impl Refused {
             predicted_at: Some(position),
         }
     }
+
+    /// A refusal where no client predicted a change.
+    fn nowhere(reason: Refusal) -> Self {
+        Self {
+            reason,
+            predicted_at: None,
+        }
+    }
 }
 
 /// A block a player broke. Its items are not given to the player: the server drops them.
@@ -365,21 +373,7 @@ pub fn simulate_player_block_interactions(
         };
     }
 
-    let mut broken = Vec::new();
-    let mut spawned = Vec::new();
-    let mut dropped = Vec::new();
-    let mut placed = Vec::new();
-    let mut placed_at = Vec::new();
-    let mut thread_refused = None;
-    let mut boarded = None;
-    let (mut signs, mut bedrolls, mut fertilized) = (Vec::new(), Vec::new(), Vec::new());
-    let (mut frames, mut drawn_maps) = (Vec::new(), Vec::new());
-    let mut photo_frames = Vec::new();
-    let (mut displays, mut banners) = (Vec::new(), Vec::new());
-    let mut used = Vec::new();
-    let mut used_items = Vec::new();
-    let mut buckles = Vec::new();
-    let mut pearl = None;
+    let mut done = BlockInteractions::default();
     // Both count the time the button is held, so that a block takes as long to break, and
     // blocks are placed as often, at any frame rate.
     let hits = mining_hits(player, action);
@@ -397,13 +391,9 @@ pub fn simulate_player_block_interactions(
         let mut hand = Hand::Main;
         let (verb, outcome) = match network_action {
             NetworkAction::LeftClick if hits == 0 => continue,
-            NetworkAction::LeftClick if !player.game_mode.may_build() => (
-                "break a block",
-                Err(Refused {
-                    reason: Refusal::MayNotBuild,
-                    predicted_at: None,
-                }),
-            ),
+            NetworkAction::LeftClick if !player.game_mode.may_build() => {
+                ("break a block", Err(Refused::nowhere(Refusal::MayNotBuild)))
+            }
             // A hit puts out the fire aimed at, whatever is held, before it reaches a block
             NetworkAction::LeftClick if put_out_fire(player, world_map, action) => continue,
             // In creative, a sword, a spear, a mace or a dagger strikes the mobs and players
@@ -417,7 +407,7 @@ pub fn simulate_player_block_interactions(
             }
             NetworkAction::LeftClick => (
                 "break a block",
-                break_block(player, world_map, action, hits).map(|block| broken.extend(block)),
+                break_block(player, world_map, action, hits).map(|block| done.broken.extend(block)),
             ),
             NetworkAction::RightClick if !may_place => continue,
             // A bow being drawn uses nothing it is swept over
@@ -428,7 +418,7 @@ pub fn simulate_player_block_interactions(
                 if held_item(player, action)
                     .is_some_and(|item| player.scripted_items.contains(&item)) =>
             {
-                used_items.extend(used_item(player, world_map, action));
+                done.used_items.extend(used_item(player, world_map, action));
                 player.place_wait_ms = UNTIL_RELEASED_MS;
                 player.hand_uses.count(Hand::Main);
                 continue;
@@ -436,23 +426,9 @@ pub fn simulate_player_block_interactions(
             // A linked anchor of a thread calls its cabin, which takes the player along it
             NetworkAction::RightClick if aims_at_anchor(player, world_map, action) => (
                 "ride a thread",
-                ride_thread(player, world_map, action).map(|at| boarded = Some(at)),
+                ride_thread(player, world_map, action).map(|at| done.boarded = Some(at)),
             ),
-            NetworkAction::RightClick
-                if use_block(
-                    player,
-                    world_map,
-                    action,
-                    &mut dropped,
-                    &mut signs,
-                    &mut bedrolls,
-                    &mut frames,
-                    &mut photo_frames,
-                    &mut displays,
-                    &mut fertilized,
-                    &mut used,
-                ) =>
-            {
+            NetworkAction::RightClick if use_block(player, world_map, action, &mut done) => {
                 player.place_wait_ms = UNTIL_RELEASED_MS;
                 player.hand_uses.count(Hand::Main);
                 continue;
@@ -473,7 +449,7 @@ pub fn simulate_player_block_interactions(
                 Some(ItemId::Bucket) => (
                     "fill a bucket",
                     fill_bucket(player, world_map, action).map(|left| {
-                        dropped.extend(left);
+                        done.dropped.extend(left);
                         player.place_wait_ms = UNTIL_RELEASED_MS
                     }),
                 ),
@@ -512,7 +488,7 @@ pub fn simulate_player_block_interactions(
                     player.place_wait_ms = UNTIL_RELEASED_MS;
                     (
                         "throw a rift pearl",
-                        throw_pearl(player, action).map(|thrown| pearl = Some(thrown)),
+                        throw_pearl(player, action).map(|thrown| done.pearl = Some(thrown)),
                     )
                 }
                 // An accessory works only worn: used in the hand, it goes to its slot
@@ -526,7 +502,7 @@ pub fn simulate_player_block_interactions(
                     player.place_wait_ms = UNTIL_RELEASED_MS;
                     (
                         "use a harness buckle",
-                        use_buckle(player, action, &mut buckles),
+                        use_buckle(player, action, &mut done.buckles),
                     )
                 }
                 Some(ItemId::MilkBucket) => (
@@ -536,7 +512,7 @@ pub fn simulate_player_block_interactions(
                 Some(ItemId::GlassVial) => (
                     "fill a vial",
                     fill_vial(player, world_map, action).map(|left| {
-                        dropped.extend(left);
+                        done.dropped.extend(left);
                         player.place_wait_ms = UNTIL_RELEASED_MS
                     }),
                 ),
@@ -548,17 +524,21 @@ pub fn simulate_player_block_interactions(
                 ),
                 // The server draws it, as it gives it an id
                 Some(ItemId::EmptyMap) => {
-                    drawn_maps.push(action.hotbar_slot);
+                    done.drawn_maps.push(action.hotbar_slot);
                     player.place_wait_ms = UNTIL_RELEASED_MS;
                     player.hand_uses.count(Hand::Main);
                     continue;
                 }
                 // A crab pot used on the water sinks to its bottom, its buoy at the surface
-                Some(ItemId::CrabPot) if aims_at_water(player, world_map, action) => (
-                    "drop a crab pot",
-                    drop_pot(player, world_map, action)
-                        .map(|()| player.place_wait_ms = UNTIL_RELEASED_MS),
-                ),
+                Some(ItemId::CrabPot)
+                    if player.game_mode.may_build() && aims_at_water(player, world_map, action) =>
+                {
+                    (
+                        "drop a crab pot",
+                        drop_pot(player, world_map, action)
+                            .map(|()| player.place_wait_ms = UNTIL_RELEASED_MS),
+                    )
+                }
                 Some(ItemId::FlintAndSteel) => (
                     "light a fire",
                     light_fire(player, world_map, action)
@@ -583,7 +563,7 @@ pub fn simulate_player_block_interactions(
                 // As a zipline cable, the press spent whatever comes of it
                 Some(ItemId::WireSpool) => {
                     player.place_wait_ms = UNTIL_RELEASED_MS;
-                    let strung = string_line(player, world_map, action, &mut dropped);
+                    let strung = string_line(player, world_map, action, &mut done.dropped);
                     // Whatever comes of it, the server tells the lines again: a client may have
                     // predicted a line it did not string, its first pole gone since
                     if let CallerType::Server = caller_type {
@@ -600,21 +580,21 @@ pub fn simulate_player_block_interactions(
                     (
                         "place a block",
                         place_block(player, world_map, action, slot).map(|(mob, at)| {
-                            placed.extend(held);
-                            spawned.extend(mob);
+                            done.placed.extend(held);
+                            done.spawned.extend(mob);
                             if let Some(at) = at {
-                                placed_at.push(at);
+                                done.placed_at.push(at);
                                 // A sign just placed is written on at once
                                 if world_map
                                     .get_block(at)
                                     .is_some_and(|b| b.id == BlockId::Sign)
                                 {
-                                    signs.push(at);
+                                    done.signs.push(at);
                                 }
                                 // The patterns of a banner stay with it
                                 if let Some(ItemType::Banner { patterns }) = held_type {
                                     if !patterns.is_empty() {
-                                        banners.push((at, patterns));
+                                        done.banners.push((at, patterns));
                                     }
                                 }
                             }
@@ -647,7 +627,7 @@ pub fn simulate_player_block_interactions(
             refused.reason
         );
         if let Refusal::Thread(reason) = refused.reason {
-            thread_refused = Some(reason);
+            done.thread_refused = Some(reason);
         }
         // The server re-states the block to the clients, which corrects whatever one of them
         // predicted there. A client has nobody to correct, so it does nothing.
@@ -655,30 +635,7 @@ pub fn simulate_player_block_interactions(
             world_map.touch_block(position);
         }
     }
-    BlockInteractions {
-        broken,
-        spawned,
-        dropped,
-        signs,
-        bedrolls,
-        berths: Vec::new(),
-        frames,
-        photo_frames,
-        displays,
-        banners,
-        drawn_maps,
-        fertilized,
-        placed,
-        placed_at,
-        shots: Vec::new(),
-        used,
-        used_items,
-        buckles,
-        pearl,
-        ship_uses: Vec::new(),
-        thread_refused,
-        boarded,
-    }
+    done
 }
 
 /// Whether `player` aims at an anchor of a thread to call its cabin: not sneaking, which places
@@ -687,10 +644,7 @@ fn aims_at_anchor(player: &Player, world_map: &ChunkMap, action: &PlayerFrameInp
     if action.is_pressed(NetworkAction::SneakOrFlyDown) || !super::cabin::may_board(player) {
         return false;
     }
-    aimed_block(player, world_map, action, INTERACTION_DISTANCE, |target| {
-        target.position
-    })
-    .is_ok_and(|target| End::of(target.block.id).is_some())
+    aimed_block(player, world_map, action).is_ok_and(|target| End::of(target.block.id).is_some())
 }
 
 /// Takes `player` into the cabin of the thread of the anchor it aims at, in the first seat
@@ -701,34 +655,23 @@ fn ride_thread(
     action: &PlayerFrameInput,
 ) -> Result<IVec3, Refused> {
     player.place_wait_ms = UNTIL_RELEASED_MS;
-    let target = aimed_block(player, world_map, action, INTERACTION_DISTANCE, |target| {
-        target.position
-    })?;
+    let target = aimed_block(player, world_map, action)?;
     let time = (world_map.planet_clock()).at(action.sim_tick.unwrap_or(0) as f64);
     super::cabin::board(player, world_map, target.position, 0, time)
         .map(|()| target.position)
-        .map_err(|reason| Refused {
-            reason: Refusal::Thread(reason),
-            predicted_at: None,
-        })
+        .map_err(|reason| Refused::nowhere(Refusal::Thread(reason)))
 }
 
 /// Throws the rift pearl in the selected slot where the player looks, with its own speed
 /// added: one is used, but in creative, and the player waits `Player::pearl_cooldown_ms`
 /// before the next.
 fn throw_pearl(player: &mut Player, action: &PlayerFrameInput) -> Result<PearlThrow, Refused> {
-    let refused = |reason| Refused {
-        reason,
-        predicted_at: None,
-    };
+    let refused = Refused::nowhere;
     if player.forbidden_moves.rift_pearls {
         return Err(refused(Refusal::Forbidden));
     }
     if player.pearl_wait_ms > 0 {
         return Err(refused(Refusal::Recharging));
-    }
-    if held_item(player, action) != Some(ItemId::RiftPearl) {
-        return Err(refused(Refusal::EmptySlot(action.hotbar_slot)));
     }
     if !player.game_mode.is_creative() {
         player
@@ -752,18 +695,12 @@ fn use_buckle(
 ) -> Result<(), Refused> {
     let slot = action.hotbar_slot;
     let Some(&stack) = player.inventory.inner.get(&slot) else {
-        return Err(Refused {
-            reason: Refusal::EmptySlot(slot),
-            predicted_at: None,
-        });
+        return Err(Refused::nowhere(Refusal::EmptySlot(slot)));
     };
     let buckle = stack.item_id;
     if !player.inventory.use_buckle(buckle) {
         buckles.push(BuckleUse::AlreadyUsed(buckle));
-        return Err(Refused {
-            reason: Refusal::BuckleUsed(buckle),
-            predicted_at: None,
-        });
+        return Err(Refused::nowhere(Refusal::BuckleUsed(buckle)));
     }
     player.inventory.remove_item_from_stack(slot, 1);
     buckles.push(BuckleUse::Opened(buckle));
@@ -775,10 +712,7 @@ fn use_buckle(
 /// work only from there. Nothing happens when no such slot is free, or while a game lent the
 /// accessories.
 fn wear_accessory(player: &mut Player, action: &PlayerFrameInput) -> Result<(), Refused> {
-    let refused = |reason| Refused {
-        reason,
-        predicted_at: None,
-    };
+    let refused = Refused::nowhere;
     let slot = action.hotbar_slot;
     let Some(&stack) = player.inventory.inner.get(&slot) else {
         return Err(refused(Refusal::EmptySlot(slot)));
@@ -786,7 +720,10 @@ fn wear_accessory(player: &mut Player, action: &PlayerFrameInput) -> Result<(), 
     if player.inventory.accessories_locked() {
         return Err(refused(Refusal::AccessoriesLocked));
     }
-    let Some(worn) = player.inventory.free_accessory_slot(stack.item_id) else {
+    player.inventory.in_creative = player.game_mode.is_creative();
+    let free = player.inventory.free_accessory_slot(stack.item_id);
+    player.inventory.in_creative = false;
+    let Some(worn) = free else {
         return Err(refused(Refusal::NoFreeSlot));
     };
     player.inventory.inner.remove(&slot);
@@ -803,15 +740,10 @@ fn string_cable(
     world_map: &mut ChunkMap,
     action: &PlayerFrameInput,
 ) -> Result<(), Refused> {
-    let target = aimed_block(player, world_map, action, INTERACTION_DISTANCE, |target| {
-        target.position
-    })?;
+    let target = aimed_block(player, world_map, action)?;
     // two ends on two sheets of a round world are too far: no cable goes over an edge
     let post = world_map.place_of(target.position);
-    let refused = |reason| Refused {
-        reason,
-        predicted_at: None,
-    };
+    let refused = Refused::nowhere;
     let is_post = |cell| world_map.get_block(cell).map(|b| b.id) == Some(BlockId::ZiplinePost);
     if !is_post(post) {
         return Err(refused(Refusal::NotAPost));
@@ -844,14 +776,9 @@ fn string_line(
     action: &PlayerFrameInput,
     dropped: &mut Vec<ItemStack>,
 ) -> Result<(), Refused> {
-    let target = aimed_block(player, world_map, action, INTERACTION_DISTANCE, |target| {
-        target.position
-    })?;
+    let target = aimed_block(player, world_map, action)?;
     let pole = world_map.place_of(target.position);
-    let refused = |reason| Refused {
-        reason,
-        predicted_at: None,
-    };
+    let refused = Refused::nowhere;
     let is_pole = |cell| world_map.get_block(cell).map(|b| b.id) == Some(BlockId::PowerPole);
     if !is_pole(pole) {
         return Err(refused(Refusal::NotAPole));
@@ -883,10 +810,7 @@ fn string_line(
 /// The right click of `player` with the item of a mod it holds, and what it aims at.
 fn used_item(player: &Player, world_map: &ChunkMap, action: &PlayerFrameInput) -> Option<UsedItem> {
     let item = held_item(player, action)?;
-    let target = aimed_block(player, world_map, action, INTERACTION_DISTANCE, |target| {
-        target.position
-    })
-    .ok();
+    let target = aimed_block(player, world_map, action).ok();
     Some(UsedItem {
         item,
         target: target.as_ref().map(|target| target.position),
@@ -929,9 +853,7 @@ fn mining_hits(player: &mut Player, action: &PlayerFrameInput) -> u8 {
 /// creative. It drops nothing, wears no tool, and the block behind it takes no hit: the button
 /// held hits again after `BREAK_DELAY_MS`. Returns whether it put one out.
 fn put_out_fire(player: &mut Player, world_map: &mut ChunkMap, action: &PlayerFrameInput) -> bool {
-    let Ok(target) = aimed_block(player, world_map, action, INTERACTION_DISTANCE, |target| {
-        target.position
-    }) else {
+    let Ok(target) = aimed_block(player, world_map, action) else {
         return false;
     };
     let burning = |at: IVec3| {
@@ -1111,12 +1033,22 @@ fn shoot_portal(
 }
 
 /// The block the player aims at with the item it holds, or points at with its finger
-/// (`aim_camera`), if it is within `reach` of its centre. An out of reach refusal names `predicted_at(target)` as the block to re-state.
+/// (`aim_camera`), if its centre is within `INTERACTION_DISTANCE`. An out of reach refusal names
+/// it as the block to re-state.
 fn aimed_block(
     player: &Player,
     world_map: &ChunkMap,
     action: &PlayerFrameInput,
-    reach: f32,
+) -> Result<RaycastResponse, Refused> {
+    aimed_block_predicting(player, world_map, action, |target| target.position)
+}
+
+/// `aimed_block`, whose out of reach refusal names `predicted_at(target)` as the block to
+/// re-state.
+fn aimed_block_predicting(
+    player: &Player,
+    world_map: &ChunkMap,
+    action: &PlayerFrameInput,
     predicted_at: impl Fn(&RaycastResponse) -> IVec3,
 ) -> Result<RaycastResponse, Refused> {
     let target = aim(
@@ -1126,13 +1058,10 @@ fn aimed_block(
         action.view_mode,
         held_item(player, action),
     )
-    .ok_or(Refused {
-        reason: Refusal::NoTarget,
-        predicted_at: None,
-    })?;
+    .ok_or(Refused::nowhere(Refusal::NoTarget))?;
 
     let distance = (target.position.as_vec3() + HALF_BLOCK).distance(player.position);
-    if distance > reach {
+    if distance > INTERACTION_DISTANCE {
         return Err(Refused::at(
             predicted_at(&target),
             Refusal::TooFar { distance },
@@ -1163,10 +1092,7 @@ pub fn holds_what_places(player: &Player, action: &PlayerFrameInput) -> bool {
 /// placed by no click (nothing, a tool), the off hand, as a torch held there while mining.
 pub fn placing_slot(player: &Player, action: &PlayerFrameInput) -> u32 {
     let inner = &player.inventory.inner;
-    let main = inner
-        .get(&action.hotbar_slot)
-        .filter(|_| action.hotbar_slot < HOTBAR_SLOTS);
-    if main.is_none_or(|stack| !places(stack)) && inner.get(&OFFHAND_SLOT).is_some_and(places) {
+    if !holds_what_places(player, action) && inner.get(&OFFHAND_SLOT).is_some_and(places) {
         OFFHAND_SLOT
     } else {
         action.hotbar_slot
@@ -1183,12 +1109,7 @@ pub fn held_item(player: &Player, action: &PlayerFrameInput) -> Option<ItemId> {
 
 /// Whether the player aims at a bed, which even a sword breaks.
 fn aims_at_bed(player: &Player, world_map: &ChunkMap, action: &PlayerFrameInput) -> bool {
-    aimed_block(player, world_map, action, INTERACTION_DISTANCE, |target| {
-        target.position
-    })
-    .ok()
-    .and_then(|target| world_map.get_block(target.position))
-    .is_some_and(|block| block.id.is_bedroll())
+    aimed_block(player, world_map, action).is_ok_and(|target| target.block.id.is_bedroll())
 }
 
 /// Whether a left click of `player` in `action` breaks the block it aims at, or cracks it: one
@@ -1203,14 +1124,10 @@ pub(crate) fn aims_at_breakable(
     if !player.game_mode.may_build() {
         return false;
     }
-    let Ok(target) = aimed_block(player, world_map, action, INTERACTION_DISTANCE, |target| {
-        target.position
-    }) else {
+    let Ok(target) = aimed_block(player, world_map, action) else {
         return false;
     };
-    let Some(block) = world_map.get_block(target.position) else {
-        return false;
-    };
+    let block = target.block;
     if !player.may_build_at(target.position)
         || !WeaponClass::of(held_item(player, action)).breaks_blocks(player.game_mode)
             && !block.id.is_bedroll()
@@ -1241,9 +1158,14 @@ fn is_ripe_crop(id: BlockId) -> bool {
     )
 }
 
-/// Breaks the ripe crops within `reach` of `centre` along x and z, on its level, but `centre`:
-/// the reaping of a hoe (`Enchantment::Reaping`).
-fn reap_around(world_map: &mut ChunkMap, centre: IVec3, reach: i32) -> Vec<BrokenBlock> {
+/// Breaks the ripe crops within `reach` of `centre` along x and z, on its level, but `centre`
+/// and where `player` may not build: the reaping of a hoe (`Enchantment::Reaping`).
+fn reap_around(
+    player: &Player,
+    world_map: &mut ChunkMap,
+    centre: IVec3,
+    reach: i32,
+) -> Vec<BrokenBlock> {
     let mut reaped = Vec::new();
     for dx in -reach..=reach {
         for dz in -reach..=reach {
@@ -1251,7 +1173,7 @@ fn reap_around(world_map: &mut ChunkMap, centre: IVec3, reach: i32) -> Vec<Broke
             let Some(crop) = world_map.get_block(position).map(|block| block.id) else {
                 continue;
             };
-            if position == centre || !is_ripe_crop(crop) {
+            if position == centre || !is_ripe_crop(crop) || !player.may_build_at(position) {
                 continue;
             }
             world_map.remove_block(position);
@@ -1278,17 +1200,13 @@ fn break_block(
     action: &PlayerFrameInput,
     hits: u8,
 ) -> Result<Vec<BrokenBlock>, Refused> {
-    let position = aimed_block(player, world_map, action, INTERACTION_DISTANCE, |target| {
-        target.position
-    })?
-    .position;
+    let RaycastResponse {
+        position, block, ..
+    } = aimed_block(player, world_map, action)?;
     if !player.may_build_at(position) {
         return Err(Refused::at(position, Refusal::OutsideBuildZones));
     }
 
-    let Some(block) = world_map.get_block(position).copied() else {
-        return Err(Refused::at(position, Refusal::NoTarget));
-    };
     let tool = held_tool(player, action);
     let speed = tool.map_or(1, |tool| held_speed(player, action, tool));
     let Some(break_hits) = block.id.break_hits(tool, speed) else {
@@ -1345,7 +1263,7 @@ fn break_block(
             .inner
             .get(&action.hotbar_slot)
             .map_or(0, |hoe| hoe.enchantment_level(Enchantment::Reaping));
-        broken.extend(reap_around(world_map, position, reaping as i32));
+        broken.extend(reap_around(player, world_map, position, reaping as i32));
     }
     for (next, held) in fall_held_blocks(world_map, position) {
         broken.push(BrokenBlock {
@@ -1364,14 +1282,12 @@ fn break_block(
 /// or a door goes with it, dropping nothing, so that it drops once.
 pub fn remove_broken_block(world_map: &mut ChunkMap, position: IVec3, block: &BlockData) {
     world_map.remove_block(position);
-    // A plant of the sea leaves the water it grew in
     if block.id.is_submerged() {
         world_map.set_block(
             position,
             BlockData::new(BlockId::Water, BlockDirection::Front),
         );
     }
-    // The other half of a canvas of two blocks goes with it
     if let Some((other_half, step)) = block.id.other_painting_half(block.direction) {
         if world_map
             .get_block(position + step)
@@ -1380,11 +1296,9 @@ pub fn remove_broken_block(world_map: &mut ChunkMap, position: IVec3, block: &Bl
             world_map.remove_block(position + step);
         }
     }
-    // The other half of a bed goes with it, and drops nothing: the bed drops once
     if let Some(other) = bed_other_half(position, block, |at| world_map.get_block(at).copied()) {
         world_map.remove_block(other);
     }
-    // The other half of a door goes with it
     if let Some((_, step)) = block.id.door() {
         let other = position + step;
         if world_map
@@ -1420,6 +1334,10 @@ pub fn switch_block(world_map: &mut ChunkMap, pos: IVec3) -> bool {
         return false;
     };
     if block.id.door().is_some() {
+        // Only the signal opens the vaults of the great structures
+        if !block.id.is_usable() {
+            return false;
+        }
         // Both halves turn, and those of the other door of a double door with them
         let partner = double_door_partner(world_map, pos);
         for door in [Some(pos), partner].into_iter().flatten() {
@@ -1457,21 +1375,12 @@ fn use_block(
     player: &mut Player,
     world_map: &mut ChunkMap,
     action: &PlayerFrameInput,
-    dropped: &mut Vec<ItemStack>,
-    signs: &mut Vec<IVec3>,
-    bedrolls: &mut Vec<IVec3>,
-    frames: &mut Vec<IVec3>,
-    photo_frames: &mut Vec<IVec3>,
-    displays: &mut Vec<IVec3>,
-    fertilized: &mut Vec<IVec3>,
-    used: &mut Vec<UsedBlock>,
+    done: &mut BlockInteractions,
 ) -> bool {
     if action.is_pressed(NetworkAction::SneakOrFlyDown) {
         return false;
     }
-    let Ok(target) = aimed_block(player, world_map, action, INTERACTION_DISTANCE, |target| {
-        target.position
-    }) else {
+    let Ok(target) = aimed_block(player, world_map, action) else {
         return false;
     };
     let (pos, block) = (target.position, target.block);
@@ -1484,7 +1393,7 @@ fn use_block(
         let stack = stack(item_id, nb);
         let left = player.inventory.add_item_to_inventory(stack);
         if left > 0 {
-            dropped.push(ItemStack { nb: left, ..stack });
+            done.dropped.push(ItemStack { nb: left, ..stack });
         }
     };
     if switch_block(world_map, pos) {
@@ -1502,15 +1411,18 @@ fn use_block(
             Some(DecorKind::Painting { right: true, .. })
         );
         let left = if is_right { pos - right } else { pos };
-        become_block(world_map, left, next);
-        if let Some(next_right) = next_right {
-            become_block(world_map, left + right, next_right);
+        let next_right = next_right.map(|next_right| (left + right, next_right));
+        if player.may_build_at(left) && next_right.is_none_or(|(at, _)| player.may_build_at(at)) {
+            become_block(world_map, left, next);
+            if let Some((at, next_right)) = next_right {
+                become_block(world_map, at, next_right);
+            }
+            return true;
         }
-        return true;
     }
     // A mod uses it, on the server: both sides change nothing here, the neutral prediction
     if block.id.behaviour() == Behaviour::Scripted {
-        used.push(UsedBlock { pos, slot });
+        done.used.push(UsedBlock { pos, slot });
         return true;
     }
     // In adventure, the doors, the blocks of the signal and the blocks of the mods above, and
@@ -1519,24 +1431,25 @@ fn use_block(
         return sitting::is_seat(block.id) && sitting::sit(player, pos, block.direction);
     }
     match (block.id, held) {
-        (BlockId::Sign, _) => signs.push(pos),
-        (id, _) if id.is_bedroll() => bedrolls.push(pos),
+        (BlockId::Sign, _) => done.signs.push(pos),
+        (id, _) if id.is_bedroll() => done.bedrolls.push(pos),
         // a respawn beacon sets the respawn point as a bed does (`server::world::home`)
-        (BlockId::RespawnBeacon, _) => bedrolls.push(pos),
+        (BlockId::RespawnBeacon, _) => done.bedrolls.push(pos),
         (id, _) if sitting::is_seat(id) => {
             if !sitting::sit(player, pos, block.direction) {
                 return false;
             }
         }
-        (BlockId::FlowerPot | BlockId::ItemFrame, _) => displays.push(pos),
-        (BlockId::MapFrame, _) => frames.push(pos),
-        (BlockId::PhotoFrame, _) => photo_frames.push(pos),
-        (BlockId::RipeBerryBush, _) => {
+        (BlockId::FlowerPot | BlockId::ItemFrame, _) => done.displays.push(pos),
+        (BlockId::MapFrame, _) => done.frames.push(pos),
+        (BlockId::PhotoFrame, _) => done.photo_frames.push(pos),
+        (BlockId::RipeBerryBush, _) if player.may_build_at(pos) => {
             become_block(world_map, pos, BlockId::BerryBush);
             give(player, ItemId::Berries, 2);
         }
         (BlockId::Dirt | BlockId::Grass | BlockId::Podzol | BlockId::Peat, Some(item))
             if item.tool().is_some_and(|tool| tool.kind == ToolKind::Hoe)
+                && player.may_build_at(pos)
                 && world_map.get_block(pos + IVec3::Y).is_none() =>
         {
             become_block(world_map, pos, BlockId::TilledSoil);
@@ -1544,7 +1457,8 @@ fn use_block(
         }
         // A carrot or a potato is planted rather than eaten
         (BlockId::TilledSoil, Some(seed @ (ItemId::Carrot | ItemId::Potato)))
-            if world_map.get_block(pos + IVec3::Y).is_none()
+            if player.may_build_at(pos + IVec3::Y)
+                && world_map.get_block(pos + IVec3::Y).is_none()
                 && world_map.is_chunk_loaded(global_block_to_chunk_pos(&(pos + IVec3::Y))) =>
         {
             let ItemType::Block(sprout) = seed.get_default_type() else {
@@ -1559,7 +1473,8 @@ fn use_block(
         // Compost grows a crop by a stage, ripens a bush, and may grow a sapling at once,
         // which only the server can (`fertilized`)
         (id, Some(ItemId::Compost))
-            if next_stage(id).is_some() || id == BlockId::BerryBush || is_sapling(id) =>
+            if player.may_build_at(pos)
+                && (next_stage(id).is_some() || id == BlockId::BerryBush || is_sapling(id)) =>
         {
             player.inventory.remove_item_from_stack(slot, 1);
             if let Some(grown) = next_stage(id) {
@@ -1567,26 +1482,26 @@ fn use_block(
             } else if id == BlockId::BerryBush {
                 become_block(world_map, pos, BlockId::RipeBerryBush);
             } else {
-                fertilized.push(pos);
+                done.fertilized.push(pos);
             }
         }
-        (BlockId::FullRainCistern, Some(ItemId::Bucket)) => {
+        (BlockId::FullRainCistern, Some(ItemId::Bucket)) if player.may_build_at(pos) => {
             become_block(world_map, pos, BlockId::RainCistern);
             player.inventory.remove_item_from_stack(slot, 1);
             give(player, ItemId::WaterBucket, 1);
         }
-        (BlockId::RainCistern, Some(ItemId::WaterBucket)) => {
+        (BlockId::RainCistern, Some(ItemId::WaterBucket)) if player.may_build_at(pos) => {
             become_block(world_map, pos, BlockId::FullRainCistern);
             player.inventory.remove_item_from_stack(slot, 1);
             give(player, ItemId::Bucket, 1);
         }
-        (BlockId::UnlitCampfire, Some(ItemId::Torch | ItemId::Flint | ItemId::FlintAndSteel)) => {
+        (BlockId::UnlitCampfire, Some(ItemId::Torch | ItemId::Flint | ItemId::FlintAndSteel))
+            if player.may_build_at(pos) =>
+        {
             become_block(world_map, pos, BlockId::Campfire);
         }
         // A flint and steel lights a TNT, which the server primes (`explosion::LIT_TNT`)
-        (BlockId::Tnt, Some(ItemId::FlintAndSteel))
-            if player.game_mode.may_build() && player.may_build_at(pos) =>
-        {
+        (BlockId::Tnt, Some(ItemId::FlintAndSteel)) if player.may_build_at(pos) => {
             world_map.set_block(
                 pos,
                 BlockData {
@@ -1598,7 +1513,7 @@ fn use_block(
         }
         // A pot of the sea floor, or its buoy, is hauled: its catch to the hand, the pot baited
         // again where it lies (`pots`)
-        (BlockId::CrabPot | BlockId::PotBuoy, _) if player.game_mode.may_build() => {
+        (BlockId::CrabPot | BlockId::PotBuoy, _) => {
             for stack in crate::world::pots::haul(world_map, pos).unwrap_or_default() {
                 give(player, stack.item_id, stack.nb);
             }
@@ -1647,23 +1562,13 @@ fn use_signal_block(block: &BlockData) -> Option<BlockData> {
 }
 
 /// Refuses a right click on a block that it uses, like a chest, unless the player sneaks.
-fn refuse_used_block(
-    world_map: &ChunkMap,
-    target: &RaycastResponse,
-    action: &PlayerFrameInput,
-) -> Result<(), Refused> {
-    match world_map.get_block(target.position) {
-        Some(aimed)
-            if aimed.id.is_usable() && !action.is_pressed(NetworkAction::SneakOrFlyDown) =>
-        {
-            // The client opens the block instead, and predicts no change either
-            Err(Refused {
-                reason: Refusal::UsesBlock(aimed.id),
-                predicted_at: None,
-            })
-        }
-        _ => Ok(()),
+fn refuse_used_block(target: &RaycastResponse, action: &PlayerFrameInput) -> Result<(), Refused> {
+    let aimed = target.block.id;
+    if aimed.is_usable() && !action.is_pressed(NetworkAction::SneakOrFlyDown) {
+        // The client opens the block instead, and predicts no change either
+        return Err(Refused::nowhere(Refusal::UsesBlock(aimed)));
     }
+    Ok(())
 }
 
 /// The aimed block and the cell against its aimed face, where a block can be placed: empty or
@@ -1674,14 +1579,8 @@ fn cell_against_aimed_face(
     action: &PlayerFrameInput,
 ) -> Result<(RaycastResponse, IVec3), Refused> {
     let new_block_position = |target: &RaycastResponse| target.position + target.face.to_ivec3();
-    let target = aimed_block(
-        player,
-        world_map,
-        action,
-        INTERACTION_DISTANCE,
-        new_block_position,
-    )?;
-    refuse_used_block(world_map, &target, action)?;
+    let target = aimed_block_predicting(player, world_map, action, new_block_position)?;
+    refuse_used_block(&target, action)?;
     let position = new_block_position(&target);
     if !player.may_build_at(position) {
         return Err(Refused::at(position, Refusal::OutsideBuildZones));
@@ -1696,10 +1595,7 @@ fn cell_against_aimed_face(
     // A block is never placed into terrain that is not loaded, and must not use up the item
     // then. There is no block to re-state either: neither side has this chunk.
     if !world_map.is_chunk_loaded(global_block_to_chunk_pos(&position)) {
-        return Err(Refused {
-            reason: Refusal::ChunkNotLoaded,
-            predicted_at: None,
-        });
+        return Err(Refused::nowhere(Refusal::ChunkNotLoaded));
     }
     Ok((target, position))
 }
@@ -1804,6 +1700,9 @@ fn place_block(
     let door_top = match block_id.door_top() {
         Some(top) => {
             let above = position + IVec3::Y;
+            if !player.may_build_at(above) {
+                return refused(Refusal::OutsideBuildZones);
+            }
             if world_map.get_block(above).is_some()
                 || !world_map.is_chunk_loaded(global_block_to_chunk_pos(&above))
             {
@@ -1872,6 +1771,9 @@ fn place_block(
     // A canvas of two blocks takes the cell on its right too
     if let Some((right_half, step)) = block_id.other_painting_half(direction) {
         let right = position + step;
+        if !player.may_build_at(right) {
+            return refused(Refusal::OutsideBuildZones);
+        }
         let right_block = BlockData::new(right_half, direction);
         let free = world_map
             .get_block(right)
@@ -1887,6 +1789,9 @@ fn place_block(
     // A bed takes the cell beyond its foot, away from the player, for its head
     if block_id.is_bedroll() {
         let head = position + bed_head_step(direction);
+        if !player.may_build_at(head) {
+            return refused(Refusal::OutsideBuildZones);
+        }
         let head_block = BlockData {
             level: BED_HEAD,
             ..BlockData::new(block_id, direction)
@@ -1956,10 +1861,7 @@ fn chew(player: &mut Player, action: &PlayerFrameInput) -> Result<bool, Refused>
 /// its food, so that no food is lost, unless the food heals.
 fn may_eat(player: &Player, action: &PlayerFrameInput) -> Result<ItemId, Refused> {
     let slot = action.hotbar_slot;
-    let refused = |reason| Refused {
-        reason,
-        predicted_at: None,
-    };
+    let refused = Refused::nowhere;
     let item = held_item(player, action)
         .filter(|item| item.food_value().is_some())
         .ok_or(refused(Refusal::EmptySlot(slot)))?;
@@ -1976,23 +1878,15 @@ fn eat(player: &mut Player, action: &PlayerFrameInput) -> Result<(), Refused> {
     let slot = action.hotbar_slot;
     let item = may_eat(player, action)?;
     let (food, saturation) = item.food_value().expect("may_eat holds a food");
-    player.inventory.remove_item_from_stack(slot, 1);
     player.eat(food, saturation);
     if let Some((kind, level, ticks)) = item.food_effect() {
         player.effects.give(kind, level, ticks);
     }
     // The bowl of a soup is left in the hand
     if let Some(remains) = item.eaten_remains() {
-        let bowl = ItemStack {
-            item_id: remains,
-            item_type: remains.get_default_type(),
-            nb: 1,
-        };
-        if player.inventory.inner.contains_key(&slot) {
-            player.inventory.add_item_to_inventory(bowl);
-        } else {
-            player.inventory.inner.insert(slot, bowl);
-        }
+        player.inventory.swap_one(slot, remains);
+    } else {
+        player.inventory.remove_item_from_stack(slot, 1);
     }
     Ok(())
 }
@@ -2002,13 +1896,7 @@ fn eat(player: &mut Player, action: &PlayerFrameInput) -> Result<(), Refused> {
 /// no milk is lost.
 fn drink_milk(player: &mut Player, action: &PlayerFrameInput) -> Result<(), Refused> {
     let slot = action.hotbar_slot;
-    let refused = |reason| Refused {
-        reason,
-        predicted_at: None,
-    };
-    if held_item(player, action) != Some(ItemId::MilkBucket) {
-        return Err(refused(Refusal::EmptySlot(slot)));
-    }
+    let refused = Refused::nowhere;
     if player.effects.is_empty() {
         return Err(refused(Refusal::NotHungry));
     }
@@ -2016,14 +1904,7 @@ fn drink_milk(player: &mut Player, action: &PlayerFrameInput) -> Result<(), Refu
     player.slowness = 0;
     player.swiftness = 0;
     player.jump_boost = 0;
-    player.inventory.inner.insert(
-        slot,
-        ItemStack {
-            item_id: ItemId::Bucket,
-            item_type: ItemId::Bucket.get_default_type(),
-            nb: 1,
-        },
-    );
+    player.inventory.swap_one(slot, ItemId::Bucket);
     Ok(())
 }
 
@@ -2031,10 +1912,7 @@ fn drink_milk(player: &mut Player, action: &PlayerFrameInput) -> Result<(), Refu
 /// (`alchemy::potion_effect`), and leaves the empty vial in its place.
 fn drink_potion(player: &mut Player, action: &PlayerFrameInput) -> Result<(), Refused> {
     let slot = action.hotbar_slot;
-    let refused = |reason| Refused {
-        reason,
-        predicted_at: None,
-    };
+    let refused = Refused::nowhere;
     let stack = *player
         .inventory
         .inner
@@ -2043,17 +1921,7 @@ fn drink_potion(player: &mut Player, action: &PlayerFrameInput) -> Result<(), Re
     let (kind, level, ticks) =
         crate::world::alchemy::potion_effect(&stack).ok_or(refused(Refusal::EmptySlot(slot)))?;
     player.take_effect(kind, level, ticks);
-    player.inventory.remove_item_from_stack(slot, 1);
-    let vial = ItemStack {
-        item_id: ItemId::GlassVial,
-        item_type: ItemId::GlassVial.get_default_type(),
-        nb: 1,
-    };
-    if player.inventory.inner.contains_key(&slot) {
-        player.inventory.add_item_to_inventory(vial);
-    } else {
-        player.inventory.inner.insert(slot, vial);
-    }
+    player.inventory.swap_one(slot, ItemId::GlassVial);
     Ok(())
 }
 
@@ -2065,34 +1933,14 @@ fn fill_vial(
     world_map: &mut ChunkMap,
     action: &PlayerFrameInput,
 ) -> Result<Option<ItemStack>, Refused> {
-    let target = aimed_block(player, world_map, action, INTERACTION_DISTANCE, |target| {
-        target.position
-    })?;
-    refuse_used_block(world_map, &target, action)?;
+    let target = aimed_block(player, world_map, action)?;
+    refuse_used_block(&target, action)?;
     if target.block.id != BlockId::Water || !is_source(&target.block) {
-        return Err(Refused {
-            reason: Refusal::NotASource(target.block.id),
-            predicted_at: None,
-        });
+        return Err(Refused::nowhere(Refusal::NotASource(target.block.id)));
     }
-    let water = ItemStack {
-        item_id: ItemId::WaterVial,
-        item_type: ItemId::WaterVial.get_default_type(),
-        nb: 1,
-    };
-    let slot = action.hotbar_slot;
-    if player
+    Ok(player
         .inventory
-        .inner
-        .get(&slot)
-        .is_some_and(|held| held.nb == 1)
-    {
-        player.inventory.inner.insert(slot, water);
-        return Ok(None);
-    }
-    player.inventory.remove_item_from_stack(slot, 1);
-    let left = player.inventory.add_item_to_inventory(water);
-    Ok((left > 0).then_some(water))
+        .swap_one(action.hotbar_slot, ItemId::WaterVial))
 }
 
 /// Fills the bucket held in the selected hotbar slot from the source the player aims at, water
@@ -2103,10 +1951,8 @@ fn fill_bucket(
     world_map: &mut ChunkMap,
     action: &PlayerFrameInput,
 ) -> Result<Option<ItemStack>, Refused> {
-    let target = aimed_block(player, world_map, action, INTERACTION_DISTANCE, |target| {
-        target.position
-    })?;
-    refuse_used_block(world_map, &target, action)?;
+    let target = aimed_block(player, world_map, action)?;
+    refuse_used_block(&target, action)?;
     if !player.may_build_at(target.position) {
         return Err(Refused::at(target.position, Refusal::OutsideBuildZones));
     }
@@ -2123,32 +1969,12 @@ fn fill_bucket(
         ItemId::WaterBucket
     };
     world_map.remove_block(target.position);
-    let water_bucket = ItemStack {
-        item_id: full,
-        item_type: full.get_default_type(),
-        nb: 1,
-    };
-    let slot = action.hotbar_slot;
-    if player
-        .inventory
-        .inner
-        .get(&slot)
-        .is_some_and(|held| held.nb == 1)
-    {
-        player.inventory.inner.insert(slot, water_bucket);
-        return Ok(None);
-    }
-    player.inventory.remove_item_from_stack(slot, 1);
-    let left = player.inventory.add_item_to_inventory(water_bucket);
-    Ok((left > 0).then_some(water_bucket))
+    Ok(player.inventory.swap_one(action.hotbar_slot, full))
 }
 
 /// Whether the player aims at the water, through the eyes of what it holds.
 fn aims_at_water(player: &Player, world_map: &ChunkMap, action: &PlayerFrameInput) -> bool {
-    aimed_block(player, world_map, action, INTERACTION_DISTANCE, |target| {
-        target.position
-    })
-    .is_ok_and(|target| target.block.id == BlockId::Water)
+    aimed_block(player, world_map, action).is_ok_and(|target| target.block.id == BlockId::Water)
 }
 
 /// Drops the crab pot held in the selected hotbar slot into the water aimed at: it sinks to the
@@ -2158,14 +1984,11 @@ fn drop_pot(
     world_map: &mut ChunkMap,
     action: &PlayerFrameInput,
 ) -> Result<(), Refused> {
-    let target = aimed_block(player, world_map, action, INTERACTION_DISTANCE, |target| {
-        target.position
-    })?;
+    let target = aimed_block(player, world_map, action)?;
     if !player.may_build_at(target.position) {
         return Err(Refused::at(target.position, Refusal::OutsideBuildZones));
     }
-    let facing =
-        BlockDirection::toward(-horizontal_look(&action.camera)).unwrap_or(BlockDirection::Front);
+    let facing = facing(&action.camera);
     if crate::world::pots::drop_pot(world_map, target.position, facing).is_none() {
         return Err(Refused::at(target.position, Refusal::Occupied));
     }
@@ -2175,16 +1998,6 @@ fn drop_pot(
             .remove_item_from_stack(action.hotbar_slot, 1);
     }
     Ok(())
-}
-
-/// The horizontal step of the grid nearest to where `camera` looks, along x or z.
-fn horizontal_look(camera: &Transform) -> IVec3 {
-    let look = camera.forward();
-    if look.x.abs() > look.z.abs() {
-        IVec3::new(look.x.signum() as i32, 0, 0)
-    } else {
-        IVec3::new(0, 0, look.z.signum() as i32)
-    }
 }
 
 /// Pours the `liquid` of the full bucket held in the selected hotbar slot against the aimed
@@ -2203,14 +2016,9 @@ fn pour_liquid(
     }
 
     world_map.set_block(position, liquid.at(0));
-    player.inventory.inner.insert(
-        action.hotbar_slot,
-        ItemStack {
-            item_id: ItemId::Bucket,
-            item_type: ItemId::Bucket.get_default_type(),
-            nb: 1,
-        },
-    );
+    player
+        .inventory
+        .swap_one(action.hotbar_slot, ItemId::Bucket);
     Ok(())
 }
 
@@ -2253,16 +2061,12 @@ fn placement(
     // A part of a vehicle faces the way it is placed (`vehicles::parts::placed`)
     let part = PartKind::of(block_id)
         .map(|kind| crate::vehicles::parts::placed(block_id, kind, face, look));
+    let toward_wall = || BlockDirection::toward(-face).ok_or(Refusal::NotASide);
     // A vine is turned toward the block it is placed against, a furnace or a chest toward the
     // player
     let direction = match block_id {
         _ if part.is_some() => part.map_or(BlockDirection::Front, |(direction, _)| direction),
-        BlockId::Vine | BlockId::Ladder | BlockId::WallTorch => {
-            let Some(toward) = BlockDirection::toward(-face) else {
-                return Err(Refusal::NotASide);
-            };
-            toward
-        }
+        BlockId::Vine | BlockId::Ladder | BlockId::WallTorch => toward_wall()?,
         BlockId::Furnace
         | BlockId::Still
         | BlockId::Chest
@@ -2273,19 +2077,11 @@ fn placement(
         | BlockId::PhotoFrame => facing_look(look),
         id if id.form().is_some_and(Form::faces_placer) => facing_look(look),
         // A frame, a canvas or a banner hangs on the wall it is placed against
-        id if id.decor_kind().is_some_and(DecorKind::on_wall) => {
-            let Some(toward) = BlockDirection::toward(-face) else {
-                return Err(Refusal::NotASide);
-            };
-            toward
-        }
+        id if id.decor_kind().is_some_and(DecorKind::on_wall) => toward_wall()?,
         id if id.decor_kind().is_some_and(DecorKind::faces_placer) => facing_look(look),
         id if id.power().is_some_and(PowerKind::faces_placer) => facing_look(look),
         // A lever or a button on a wall is turned toward it
-        _ if on_wall => match BlockDirection::toward(-face) {
-            Some(toward) => toward,
-            None => return Err(Refusal::NotASide),
-        },
+        _ if on_wall => toward_wall()?,
         // A funnel placed against the side of a block passes its items on into it
         BlockId::Funnel => BlockDirection::toward(-face).unwrap_or(BlockDirection::Front),
         // A gravity crystal faces the block holding it
@@ -2416,9 +2212,6 @@ mod tests {
     use crate::players::game_mode::GameMode;
     use crate::players::hands::HandUses;
     use crate::world::FaceDirection;
-    use crate::world::{stack, BlockId, Furnace, ItemId, ItemStack, PortalColor};
-    use bevy::math::IVec3;
-    use bevy::prelude::Transform;
 
     const TARGET: IVec3 = IVec3::new(0, 0, -3);
 
@@ -2908,18 +2701,7 @@ mod tests {
     #[test]
     fn placing_a_chest_gives_it_empty_contents() {
         let mut world = ChunkMap::with_loaded_region(IVec3::new(0, 0, -1), IVec3::new(0, 0, 0));
-        let position = Vec3::new(0.5, 0.5, 2.5);
-        let camera = Transform::from_translation(position);
-        let mut player = Player::new(1, "tester".to_string(), position, camera);
-        player.inventory.inner.insert(0, stack(ItemId::Chest, 1));
-        world.fill_box(IVec3::new(0, 0, -1), IVec3::new(0, 0, -1), BlockId::Stone);
-        let input = PlayerFrameInput {
-            inputs: [NetworkAction::RightClick].into(),
-            camera,
-            ..Default::default()
-        };
-
-        simulate_player_block_interactions(&mut player, &mut world, &input, CallerType::Server);
+        place_across_a_chunk_border_holding(&mut world, ItemId::Chest);
 
         assert_eq!(
             world.get_block(IVec3::ZERO).map(|b| b.id),
@@ -2938,18 +2720,7 @@ mod tests {
             (ItemId::AirGenerator, BlockId::AirGenerator),
         ] {
             let mut world = ChunkMap::with_loaded_region(IVec3::new(0, 0, -1), IVec3::new(0, 0, 0));
-            let position = Vec3::new(0.5, 0.5, 2.5);
-            let camera = Transform::from_translation(position);
-            let mut player = Player::new(1, "tester".to_string(), position, camera);
-            player.inventory.inner.insert(0, stack(item, 1));
-            world.fill_box(IVec3::new(0, 0, -1), IVec3::new(0, 0, -1), BlockId::Stone);
-            let input = PlayerFrameInput {
-                inputs: [NetworkAction::RightClick].into(),
-                camera,
-                ..Default::default()
-            };
-
-            simulate_player_block_interactions(&mut player, &mut world, &input, CallerType::Server);
+            place_across_a_chunk_border_holding(&mut world, item);
 
             assert_eq!(world.get_block(IVec3::ZERO).map(|b| b.id), Some(block));
             assert_eq!(world.furnace(IVec3::ZERO), Some(&Furnace::default()));
@@ -2990,15 +2761,20 @@ mod tests {
         assert_eq!(player.inventory.inner[&0].nb, 1);
     }
 
-    /// A player holding a vine two blocks away from the stone at `stone` on the side `side`,
+    /// A player holding `item` two blocks away from the stone at `stone` on the side `side`,
     /// right-clicking the face of the stone toward it. Returns what the world and the player
     /// become.
-    fn place_a_vine_against(stone: IVec3, side: IVec3) -> (ChunkMap, Player) {
-        place_against(ItemId::Vine, stone, side)
+    fn place_against(item: ItemId, stone: IVec3, side: IVec3) -> (ChunkMap, Player) {
+        place_against_in(item, stone, side, None)
     }
 
-    /// `place_a_vine_against`, with `item` in place of the vine.
-    fn place_against(item: ItemId, stone: IVec3, side: IVec3) -> (ChunkMap, Player) {
+    /// `place_against`, by a player who may build in `zones` alone, if any.
+    fn place_against_in(
+        item: ItemId,
+        stone: IVec3,
+        side: IVec3,
+        zones: Option<Vec<(IVec3, IVec3)>>,
+    ) -> (ChunkMap, Player) {
         let mut world = ChunkMap::with_loaded_region(IVec3::splat(-16), IVec3::splat(15));
         world.fill_box(stone, stone, BlockId::Stone);
         world.take_changed_blocks();
@@ -3007,6 +2783,7 @@ mod tests {
         let up = if side.y == 0 { Vec3::Y } else { Vec3::X };
         let camera = Transform::from_translation(position).looking_at(stone_centre, up);
         let mut player = Player::new(1, "tester".to_string(), position, camera);
+        player.build_zones = zones;
         player.inventory.inner.insert(0, stack(item, 1));
         let input = PlayerFrameInput {
             inputs: [NetworkAction::RightClick].into(),
@@ -3113,7 +2890,7 @@ mod tests {
             (IVec3::X, BlockDirection::Left),
             (IVec3::NEG_X, BlockDirection::Right),
         ] {
-            let (world, player) = place_a_vine_against(stone, side);
+            let (world, player) = place_against(ItemId::Vine, stone, side);
             assert_eq!(
                 world.get_block(stone + side).copied(),
                 Some(BlockData::new(BlockId::Vine, toward_the_stone)),
@@ -3480,7 +3257,7 @@ mod tests {
     fn a_vine_aimed_at_a_top_or_bottom_face_is_refused_and_kept() {
         let stone = IVec3::new(0, 0, -3);
         for side in [IVec3::Y, IVec3::NEG_Y] {
-            let (mut world, player) = place_a_vine_against(stone, side);
+            let (mut world, player) = place_against(ItemId::Vine, stone, side);
             assert_eq!(world.get_block(stone + side), None, "{side}");
             assert_eq!(player.inventory.inner[&0].nb, 1, "{side}");
             // the server re-states the cell a client may have predicted a vine in
@@ -3569,6 +3346,7 @@ mod tests {
         if let Some(held) = held {
             player.inventory.inner.insert(input.hotbar_slot, held);
         }
+        assert!(aims_at_breakable(&player, &world, &input), "{held:?}");
         for hits in 1..=hand_hits(id) {
             let mut done = simulate_player_block_interactions(
                 &mut player,
@@ -3577,6 +3355,7 @@ mod tests {
                 CallerType::Server,
             );
             if let Some(broken) = done.broken.pop() {
+                assert_eq!(world.get_block(TARGET), None, "{id:?} broken by {held:?}");
                 return (hits, player, broken);
             }
         }
@@ -3779,27 +3558,7 @@ mod tests {
     fn in_survival_a_sword_a_spear_a_mace_or_a_dagger_breaks_a_block() {
         for item in BLADES {
             for block in [BlockId::OakLeaves, BlockId::Stone, BlockId::OakLog] {
-                let (mut player, mut world, input) = left_click_on(block);
-                player.game_mode = GameMode::Survival;
-                player
-                    .inventory
-                    .inner
-                    .insert(input.hotbar_slot, stack(item, 1));
-                assert!(aims_at_breakable(&player, &world, &input), "{item:?}");
-                let mut broken = Vec::new();
-                for _ in 0..=hand_hits(block) {
-                    broken.extend(
-                        simulate_player_block_interactions(
-                            &mut player,
-                            &mut world,
-                            &input,
-                            CallerType::Server,
-                        )
-                        .broken,
-                    );
-                }
-                assert!(!broken.is_empty(), "{item:?} on {block:?}");
-                assert_eq!(world.get_block(TARGET), None, "{item:?} on {block:?}");
+                break_holding(block, tool(item));
             }
         }
     }
@@ -3837,25 +3596,7 @@ mod tests {
     #[test]
     fn a_sword_a_spear_a_mace_or_a_dagger_breaks_a_bed() {
         for item in BLADES {
-            let (mut player, mut world, input) = left_click_on(BlockId::Bedroll);
-            player
-                .inventory
-                .inner
-                .insert(input.hotbar_slot, stack(item, 1));
-            assert!(aims_at_breakable(&player, &world, &input), "{item:?}");
-            let mut broken = Vec::new();
-            for _ in 0..=hand_hits(BlockId::Bedroll) {
-                broken.extend(
-                    simulate_player_block_interactions(
-                        &mut player,
-                        &mut world,
-                        &input,
-                        CallerType::Server,
-                    )
-                    .broken,
-                );
-            }
-            assert!(!broken.is_empty(), "{item:?}");
+            break_holding(BlockId::Bedroll, tool(item));
         }
     }
 
@@ -3866,25 +3607,7 @@ mod tests {
             (ItemId::IronAxe, BlockId::Stone),
             (ItemId::ThrowingAxe, BlockId::OakLeaves),
         ] {
-            let (mut player, mut world, input) = left_click_on(block);
-            player
-                .inventory
-                .inner
-                .insert(input.hotbar_slot, stack(item, 1));
-            assert!(aims_at_breakable(&player, &world, &input), "{item:?}");
-            let mut broken = Vec::new();
-            for _ in 0..=hand_hits(block) {
-                broken.extend(
-                    simulate_player_block_interactions(
-                        &mut player,
-                        &mut world,
-                        &input,
-                        CallerType::Server,
-                    )
-                    .broken,
-                );
-            }
-            assert!(!broken.is_empty(), "{item:?} on {block:?}");
+            break_holding(block, tool(item));
         }
     }
 
@@ -4362,9 +4085,7 @@ mod tests {
     fn a_hit_puts_out_a_fire_dropping_nothing_and_leaving_the_block_under_it() {
         for mode in [GameMode::Survival, GameMode::Creative] {
             let (mut player, mut world, input) = hitting_a_fire(mode, None, true);
-            let aimed = aimed_block(&player, &world, &input, INTERACTION_DISTANCE, |t| {
-                t.position
-            });
+            let aimed = aimed_block(&player, &world, &input);
             assert_eq!(
                 aimed.map(|t| t.block.id).ok(),
                 Some(BlockId::Fire),
@@ -4407,9 +4128,7 @@ mod tests {
     fn a_hit_on_a_block_puts_out_the_fire_against_the_aimed_face_first() {
         for mode in [GameMode::Survival, GameMode::Creative] {
             let (mut player, mut world, input) = hitting_a_fire(mode, None, false);
-            let aimed = aimed_block(&player, &world, &input, INTERACTION_DISTANCE, |t| {
-                t.position
-            });
+            let aimed = aimed_block(&player, &world, &input);
             assert_eq!(aimed.map(|t| t.position).ok(), Some(TARGET), "{mode:?}");
 
             simulate_player_block_interactions(&mut player, &mut world, &input, CallerType::Server);
@@ -4538,14 +4257,14 @@ mod tests {
         world: &mut ChunkMap,
         buttons: &[NetworkAction],
         caller_type: CallerType,
-    ) {
+    ) -> Vec<PortalShot> {
         let input = PlayerFrameInput {
             delta_ms: 16,
             inputs: buttons.iter().cloned().collect(),
             camera: player.camera_transform,
             ..Default::default()
         };
-        simulate_player_block_interactions(player, world, &input, caller_type);
+        simulate_player_block_interactions(player, world, &input, caller_type).shots
     }
 
     fn anchor(world: &ChunkMap, color: PortalColor) -> Option<IVec3> {
@@ -4759,13 +4478,12 @@ mod tests {
 
     /// The shots of one input of `player` pressing the left button, aiming as its camera does.
     fn shots_of(player: &mut Player, world: &mut ChunkMap) -> Vec<PortalShot> {
-        let input = PlayerFrameInput {
-            delta_ms: 16,
-            inputs: [NetworkAction::LeftClick].into(),
-            camera: player.camera_transform,
-            ..Default::default()
-        };
-        simulate_player_block_interactions(player, world, &input, CallerType::Server).shots
+        shoot(
+            player,
+            world,
+            &[NetworkAction::LeftClick],
+            CallerType::Server,
+        )
     }
 
     #[test]
@@ -4792,20 +4510,10 @@ mod tests {
         // Released, the button shoots nothing
         player.portal_triggers_held = [false; 2];
         assert_eq!(
-            shoot_nothing(&mut player, &mut world),
+            shoot(&mut player, &mut world, &[], CallerType::Server),
             [],
             "a shot without a press"
         );
-    }
-
-    /// The shots of one input of `player` pressing nothing.
-    fn shoot_nothing(player: &mut Player, world: &mut ChunkMap) -> Vec<PortalShot> {
-        let input = PlayerFrameInput {
-            delta_ms: 16,
-            camera: player.camera_transform,
-            ..Default::default()
-        };
-        simulate_player_block_interactions(player, world, &input, CallerType::Server).shots
     }
 
     #[test]
@@ -4838,7 +4546,6 @@ mod tests {
     /// leaves or a cocoa pod, stops it, and no portal goes there.
     #[test]
     fn the_gun_shoots_through_what_a_player_walks_through() {
-        use crate::world::BlockDirection;
         let walk_through = [
             (IVec3::new(1, 11, 1), BlockId::Vine),
             (IVec3::new(1, 11, 2), BlockId::TallGrass),
@@ -4972,6 +4679,80 @@ mod tests {
             Some(BlockId::Dirt)
         );
         assert!(player.inventory.inner.is_empty());
+    }
+
+    #[test]
+    fn a_bed_a_door_or_a_wide_painting_half_outside_the_build_zones_is_not_placed() {
+        let stone = IVec3::new(0, 0, -3);
+        for (item, side) in [
+            (ItemId::Bedroll, IVec3::Y),
+            (ItemId::Door, IVec3::Z),
+            (ItemId::WidePainting, IVec3::Z),
+        ] {
+            let cell = stone + side;
+            let placed = |zones| {
+                let (mut world, player) = place_against_in(item, stone, side, zones);
+                let blocks = world.take_changed_blocks().into_iter();
+                let left = blocks.filter(|&at| world.get_block(at).is_some()).count();
+                (left, player.inventory.inner.is_empty())
+            };
+            assert_eq!(placed(None), (2, true), "{item:?}");
+            assert_eq!(placed(Some(vec![(cell, cell)])), (0, false), "{item:?}");
+        }
+    }
+
+    #[test]
+    fn a_right_click_in_creative_wears_an_accessory_in_a_slot_only_creative_opens() {
+        use crate::players::accessories::PASSIVE_SLOT_START;
+        for (game_mode, worn) in [(GameMode::Creative, true), (GameMode::Survival, false)] {
+            let camera = Transform::from_translation(HALF_BLOCK);
+            let mut player = Player::new(1, "tester".into(), HALF_BLOCK, camera);
+            player.game_mode = game_mode;
+            let own = [ItemId::KneePads, ItemId::SlideGreaves];
+            for (slot, item) in (PASSIVE_SLOT_START..).zip(own) {
+                player.inventory.inner.insert(slot, stack(item, 1));
+            }
+            let held = stack(ItemId::GripGloves, 1);
+            player.inventory.inner.insert(0, held);
+            let mut world = ChunkMap::with_loaded_region(IVec3::splat(-16), IVec3::splat(15));
+            let input = PlayerFrameInput {
+                inputs: [NetworkAction::RightClick].into(),
+                camera,
+                ..Default::default()
+            };
+            simulate_player_block_interactions(&mut player, &mut world, &input, CallerType::Server);
+            let third = player.inventory.inner.get(&(PASSIVE_SLOT_START + 2));
+            assert_eq!(third, worn.then_some(&held), "{game_mode:?}");
+            assert!(!player.inventory.in_creative, "only while it is worn");
+        }
+    }
+
+    #[test]
+    fn a_crab_pot_sinks_where_its_player_may_build_only() {
+        for (game_mode, sinks) in [(GameMode::Survival, true), (GameMode::Adventure, false)] {
+            let position = Vec3::new(0.5, 3.0, 0.5);
+            let camera = Transform::from_translation(position).looking_to(Vec3::NEG_Y, Vec3::NEG_Z);
+            let mut player = Player::new(1, "tester".into(), position, camera);
+            player.game_mode = game_mode;
+            player.inventory.inner.insert(0, stack(ItemId::CrabPot, 1));
+            let mut world = ChunkMap::with_loaded_region(IVec3::splat(-16), IVec3::splat(15));
+            world.fill_box(IVec3::new(0, -8, 0), IVec3::ZERO, BlockId::Water);
+            world.fill_box(IVec3::NEG_Y * 9, IVec3::NEG_Y * 9, BlockId::Stone);
+            let input = PlayerFrameInput {
+                inputs: [NetworkAction::RightClick].into(),
+                camera,
+                ..Default::default()
+            };
+            simulate_player_block_interactions(&mut player, &mut world, &input, CallerType::Server);
+            let surface = world.get_block(IVec3::ZERO).map(|block| block.id);
+            let expected = if sinks {
+                BlockId::PotBuoy
+            } else {
+                BlockId::Water
+            };
+            assert_eq!(surface, Some(expected), "{game_mode:?}");
+            assert_eq!(player.inventory.inner.is_empty(), sinks, "{game_mode:?}");
+        }
     }
 
     #[test]
@@ -5189,6 +4970,52 @@ mod use_tests {
                 .look_to(Vec3::new(0.0, -0.1, -1.0), Vec3::Y);
             click(&mut player, &mut world, NetworkAction::RightClick);
             assert_eq!(id(&world, AT), Some(after), "{block:?}");
+        }
+    }
+
+    #[test]
+    fn outside_its_build_zones_a_player_changes_no_block_it_uses() {
+        for (block, item) in [
+            (BlockId::RipeBerryBush, None),
+            (BlockId::BerryBush, Some(ItemId::Compost)),
+            (BlockId::YoungRye, Some(ItemId::Compost)),
+            (BlockId::Grass, Some(ItemId::StoneHoe)),
+            (BlockId::TilledSoil, Some(ItemId::Carrot)),
+            (BlockId::FullRainCistern, Some(ItemId::Bucket)),
+            (BlockId::RainCistern, Some(ItemId::WaterBucket)),
+            (BlockId::UnlitCampfire, Some(ItemId::Flint)),
+            (BlockId::ValleyPainting, None),
+        ] {
+            for (zones, changes) in [
+                (vec![(AT - IVec3::X, AT + IVec3::ONE)], true),
+                (vec![], false),
+            ] {
+                let (mut player, mut world) = facing_a(block, item);
+                player.build_zones = Some(zones);
+                player
+                    .camera_transform
+                    .look_to(Vec3::new(0.0, -0.1, -1.0), Vec3::Y);
+                world.take_changed_blocks();
+                click(&mut player, &mut world, NetworkAction::RightClick);
+                let now = (id(&world, AT), id(&world, AT + IVec3::Y));
+                assert_eq!(
+                    now != (Some(block), None),
+                    changes,
+                    "{block:?} and {item:?}"
+                );
+            }
+        }
+    }
+
+    /// The bug caught: a hand opened the vaults of the great structures, whose doors only the
+    /// signal of their puzzles does.
+    #[test]
+    fn a_right_click_opens_a_door_but_not_one_only_the_signal_opens() {
+        let vault = BlockId::from_name("vault_door").unwrap();
+        for (door, opens) in [(BlockId::Door, true), (vault, false)] {
+            let (mut player, mut world) = facing_a(door, None);
+            click(&mut player, &mut world, NetworkAction::RightClick);
+            assert_eq!(id(&world, AT) != Some(door), opens, "{door:?}");
         }
     }
 
@@ -5559,7 +5386,8 @@ mod use_tests {
         );
         world.fill_box(centre + IVec3::X, centre + IVec3::X, BlockId::YoungRye);
         world.fill_box(centre + IVec3::Y, centre + IVec3::Y, BlockId::RipeCarrots);
-        let reaped = reap_around(&mut world, centre, 1);
+        let mut player = Player::default();
+        let reaped = reap_around(&player, &mut world, centre, 1);
         assert_eq!(reaped.len(), 7);
         assert!(reaped
             .iter()
@@ -5569,7 +5397,16 @@ mod use_tests {
         assert!(world.get_block(centre + IVec3::new(2, 0, 0)).is_some());
         assert!(world.get_block(centre + IVec3::Y).is_some());
         assert!(world.get_block(centre + IVec3::new(1, 0, 1)).is_none());
-        assert!(reap_around(&mut world, centre, 0).is_empty());
+        assert!(reap_around(&player, &mut world, centre, 0).is_empty());
+
+        // nor those where the player may not build
+        world.fill_box(centre - IVec3::X, centre + IVec3::X, BlockId::RipeRye);
+        player.build_zones = Some(vec![(centre, centre + IVec3::X)]);
+        let reaped = reap_around(&player, &mut world, centre, 1);
+        assert_eq!(
+            reaped.iter().map(|b| b.position).collect::<Vec<_>>(),
+            [centre + IVec3::X]
+        );
     }
 }
 

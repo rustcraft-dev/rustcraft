@@ -24,8 +24,8 @@ use shared::{
     },
     world::{
         aabb_ray_hit, depths::DepthTier, stack, CombatStyle, DroppedItem, Enchantment,
-        FaceDirectionExt, ItemId, ItemStack, Leash, MobAction, MobId, MobKind, MobTarget,
-        ServerMob, KNOCKBACK_PER_LEVEL, LIFE_STEAL_PER_LEVEL, PLUNDER_PER_LEVEL,
+        FaceDirectionExt, ItemId, Leash, MobAction, MobId, MobKind, MobTarget, ServerMob,
+        KNOCKBACK_PER_LEVEL, LIFE_STEAL_PER_LEVEL, PLUNDER_PER_LEVEL,
     },
 };
 
@@ -1067,7 +1067,9 @@ pub fn interact(
         world.changed.insert(id);
     }
     if milks && pressed {
-        milk(player, input.hotbar_slot, &mut drops);
+        if let Some(milk) = (player.inventory).swap_one(input.hotbar_slot, ItemId::MilkBucket) {
+            drops.push((milk.item_id, milk.nb));
+        }
     }
     if mounts && pressed {
         super::riding::mount(player, id, mob, rng);
@@ -1260,27 +1262,6 @@ fn give(player: &mut Player, item: ItemId, drops: &mut Vec<(ItemId, u32)>) {
     let stack = stack(item, 1);
     if player.inventory.add_item_to_inventory(stack) > 0 {
         drops.push((item, 1));
-    }
-}
-
-/// Fills a bucket of the hotbar slot `slot` of `player` with milk: a single bucket becomes the
-/// bucket of milk, one of a stack goes into the inventory, or into `drops` without room.
-fn milk(player: &mut Player, slot: u32, drops: &mut Vec<(ItemId, u32)>) {
-    let Some(stack) = player.inventory.inner.get(&slot).copied() else {
-        return;
-    };
-    let milk = ItemStack {
-        item_id: ItemId::MilkBucket,
-        item_type: ItemId::MilkBucket.get_default_type(),
-        nb: 1,
-    };
-    if stack.nb == 1 {
-        player.inventory.inner.insert(slot, milk);
-        return;
-    }
-    player.inventory.remove_item_from_stack(slot, 1);
-    if player.inventory.add_item_to_inventory(milk) > 0 {
-        drops.push((ItemId::MilkBucket, 1));
     }
 }
 

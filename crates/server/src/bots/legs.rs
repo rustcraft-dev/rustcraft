@@ -837,11 +837,12 @@ fn overlaps(player: &Player, feet: Vec3, cell: IVec3) -> bool {
         && feet.y + player.height > low.y
 }
 
-/// Whether `block` is a shut door or gate, or an open one.
+/// Whether `block` is a shut door or gate that a hand opens, or an open one. A shut door that only
+/// the signal opens (the vaults' of the great structures) is a wall.
 fn door_state(block: Option<&BlockData>) -> Option<bool> {
     let id = block?.id;
     match id.form()? {
-        Form::Door { open, .. } if id.door().is_some() => Some(open),
+        Form::Door { open, .. } if open || id.is_usable() => Some(open),
         Form::FenceGate { open } => Some(open),
         _ => None,
     }
@@ -1526,6 +1527,18 @@ mod tests {
             found.legs.iter().all(|leg| leg.breaks.is_empty()),
             "{found:?}"
         );
+    }
+
+    #[test]
+    fn there_is_no_way_through_a_door_only_the_signal_opens() {
+        let (mut chunks, player) = floor();
+        wall(&mut chunks, BlockId::OakPlanks);
+        let vault = |name| BlockId::from_name(name).unwrap();
+        put(&mut chunks, IVec3::new(3, 1, 0), vault("vault_door"));
+        put(&mut chunks, IVec3::new(3, 2, 0), vault("vault_door_top"));
+        let (from, to) = (IVec3::new(0, 1, 0), IVec3::new(6, 1, 0));
+        let found = find(&chunks, &player, &[], from, to);
+        assert!(!found.is_some_and(|found| found.reaches));
     }
 
     /// The bug caught: a body broke its way through what someone built. Through a wall of

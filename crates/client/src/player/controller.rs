@@ -444,7 +444,7 @@ pub fn first_and_third_person_view_system(
     if *ui_mode == UIMode::Closed
         && is_action_just_pressed(GameAction::ToggleViewMode, &keyboard_input, &key_map)
     {
-        view_mode.toggle();
+        *view_mode = view_mode.next();
     }
 
     // a camera away from the eyes sees the body, as in third person

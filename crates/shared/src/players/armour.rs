@@ -182,11 +182,7 @@ impl Inventory {
 
     /// The percentage of a hit the armour worn absorbs, its enchantments included.
     fn absorbed_percent(&self) -> u32 {
-        let protection: u32 = ArmourPiece::ALL
-            .iter()
-            .filter_map(|piece| self.inner.get(&piece.slot()))
-            .map(|stack| stack.enchantment_level(Enchantment::Protection))
-            .sum();
+        let protection = self.worn_level(Enchantment::Protection);
         let absorbed =
             self.armour_points() * ABSORBED_PER_POINT + protection * PROTECTION_PER_LEVEL;
         absorbed.min(MAX_ABSORBED)
@@ -225,10 +221,10 @@ impl Inventory {
     }
 
     /// The damage of a fall of `damage` points, less what the cushioning of the boots takes off:
-    /// at most three quarters, never a fall that hurts to none but a whole one.
+    /// at most three quarters, rounded up so that a fall that hurts always takes something.
     pub fn cushioned_fall(&self, damage: u32) -> u32 {
         let percent = self.worn_level(Enchantment::Cushioning) * crate::world::CUSHIONING_PER_LEVEL;
-        damage * (100 - percent.min(75)) / 100
+        (damage * (100 - percent.min(75))).div_ceil(100)
     }
 
     /// Adds `wear` to every piece worn: those worn out break.
@@ -295,6 +291,22 @@ mod tests {
             player.inventory.inner.insert(slot, stack(item_id, 1));
         }
         player
+    }
+
+    #[test]
+    fn cushioning_softens_a_fall_and_never_takes_all_of_it_off() {
+        let mut boots = stack(ItemId::IronBoots, 1);
+        while let Some(better) = boots.enchanted(Enchantment::Cushioning) {
+            boots = better;
+            let mut inventory = Inventory::new();
+            inventory.inner.insert(ArmourPiece::Boots.slot(), boots);
+            for damage in 1..=MAX_HEALTH {
+                let hurt = inventory.cushioned_fall(damage);
+                assert!((1..=damage).contains(&hurt), "{damage}: {hurt}");
+            }
+            assert!(inventory.cushioned_fall(MAX_HEALTH) < MAX_HEALTH);
+        }
+        assert!(boots.is_enchanted());
     }
 
     #[test]

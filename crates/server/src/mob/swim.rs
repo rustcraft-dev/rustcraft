@@ -101,10 +101,10 @@ pub fn act(
         return flop(mob, chunks, rng);
     }
     mob.velocity = Vec3::ZERO;
-    // A player close by scares it, one that struck it until it is far
+    // A player close by scares it, but a spectator, and one that struck it until it is far
     let nearest = players
         .values()
-        .filter(|player| !player.is_dead())
+        .filter(|player| !player.is_dead() && !player.game_mode.is_spectator())
         .map(|player| (player.id, player.position.distance(mob.position)))
         .min_by(|a, b| a.1.total_cmp(&b.1));
     if mob.action != MobAction::Flee {
@@ -213,6 +213,7 @@ pub(super) fn flop(mob: &mut ServerMob, chunks: &ChunkMap, rng: &mut impl Rng) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use shared::world::BlockId;
 
     /// Before the first player of a world comes, every fish of it is awake and about to choose.
     #[test]
@@ -229,5 +230,26 @@ mod tests {
         let loaded = ChunkMap::with_loaded_region(IVec3::ZERO, IVec3::splat(31));
         assert!(goes_back(&loaded));
         assert!(!goes_back(&ChunkMap::default()));
+    }
+
+    #[test]
+    fn a_player_close_by_scares_a_fish_but_a_spectator_does_not() {
+        use shared::players::game_mode::GameMode;
+        let at = Vec3::new(8.5, 8.5, 8.5);
+        let mut chunks = ChunkMap::with_loaded_region(IVec3::ZERO, IVec3::splat(15));
+        chunks.fill_box(IVec3::splat(4), IVec3::splat(12), BlockId::Water);
+        for game_mode in [GameMode::Survival, GameMode::Spectator] {
+            let player = Player {
+                id: 1,
+                position: at + Vec3::X,
+                game_mode,
+                ..Default::default()
+            };
+            let players = HashMap::from_iter([(player.id, player)]);
+            let mut fish = ServerMob::new(MobKind::Shoalback, at);
+            act(&mut fish, &chunks, &players, 0.05, &mut shared::dice::rng());
+            let scared = fish.action == MobAction::Flee;
+            assert_eq!(scared, game_mode == GameMode::Survival, "{game_mode:?}");
+        }
     }
 }
