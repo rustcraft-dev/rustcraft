@@ -2,33 +2,9 @@ mod common;
 
 use std::{path::Path, sync::Arc};
 
-use axum::{body::Body, http::Response};
-use common::TestHub;
-use http_body_util::BodyExt;
+use common::{body, new_session as new_account, TestHub, PEER};
 use rustcraft_hub::{admin, config::RoleArg, router, update::Updates};
 use serde_json::{json, Value};
-
-const PASSWORD: &str = "correct horse battery staple";
-const PEER: &str = "203.0.113.1:4000";
-
-async fn body(response: Response<Body>) -> Value {
-    let bytes = response.into_body().collect().await.unwrap().to_bytes();
-    serde_json::from_slice(&bytes).unwrap()
-}
-
-async fn new_account(hub: &TestHub, username: &str) -> String {
-    let response = hub
-        .send(
-            "POST",
-            "/v1/accounts",
-            PEER,
-            None,
-            Some(json!({"username": username, "password": PASSWORD})),
-        )
-        .await;
-    assert_eq!(response.status(), 201);
-    body(response).await["session"].as_str().unwrap().to_owned()
-}
 
 /// A test hub with an update folder of its own, its `request/` made as the machine makes it.
 async fn hub_with_updates() -> (TestHub, tempdir::Dir) {

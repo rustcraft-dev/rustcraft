@@ -9,31 +9,14 @@ use axum::{
     extract::ConnectInfo,
     http::{header, Request, Response},
 };
-use common::TestHub;
+use common::{body, bytes, new_account, TestHub, PASSWORD, PEER};
 use flate2::{write::GzEncoder, Compression};
-use http_body_util::BodyExt;
 use rustcraft_hub::{admin, cloud::Limits, config::RoleArg};
 use serde_json::{json, Value};
 use tower::ServiceExt;
 use uuid::Uuid;
 
-const PASSWORD: &str = "correct horse battery staple";
-const PEER: &str = "203.0.113.1:4000";
 const SITE: &str = "https://rustcraft.dev";
-
-async fn bytes(response: Response<Body>) -> Vec<u8> {
-    response
-        .into_body()
-        .collect()
-        .await
-        .unwrap()
-        .to_bytes()
-        .to_vec()
-}
-
-async fn body(response: Response<Body>) -> Value {
-    serde_json::from_slice(&bytes(response).await).unwrap()
-}
 
 /// A request from [`PEER`] with these headers and this raw body.
 async fn raw(
@@ -52,25 +35,6 @@ async fn raw(
         .extensions_mut()
         .insert(ConnectInfo(PEER.parse::<SocketAddr>().unwrap()));
     hub.app.clone().oneshot(request).await.unwrap()
-}
-
-/// Signs up and returns the account id and the game session.
-async fn new_account(hub: &TestHub, username: &str) -> (Uuid, String) {
-    let response = hub
-        .send(
-            "POST",
-            "/v1/accounts",
-            PEER,
-            None,
-            Some(json!({"username": username, "password": PASSWORD})),
-        )
-        .await;
-    assert_eq!(response.status(), 201);
-    let body = body(response).await;
-    (
-        body["account"]["id"].as_str().unwrap().parse().unwrap(),
-        body["session"].as_str().unwrap().to_owned(),
-    )
 }
 
 async fn new_admin(hub: &TestHub, username: &str) -> String {

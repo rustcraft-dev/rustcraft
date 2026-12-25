@@ -5,9 +5,7 @@ mod common;
 
 use std::time::Instant;
 
-use axum::{body::Body, http::Response};
-use common::{TestHub, RELAY_PUBLIC};
-use http_body_util::BodyExt;
+use common::{body_or_null as body, new_account, on_network, slot_of, TestHub, PEER, RELAY_PUBLIC};
 use rustcraft_hub::{
     network,
     realms::monitor::{self, Timings},
@@ -15,14 +13,6 @@ use rustcraft_hub::{
 use serde_json::{json, Value};
 use time::OffsetDateTime;
 use uuid::Uuid;
-
-const PASSWORD: &str = "correct horse battery staple";
-const PEER: &str = "203.0.113.1:4000";
-
-async fn body(response: Response<Body>) -> Value {
-    let bytes = response.into_body().collect().await.unwrap().to_bytes();
-    serde_json::from_slice(&bytes).unwrap_or(Value::Null)
-}
 
 /// A player: its account and the token of its game session.
 #[derive(Clone)]
@@ -32,21 +22,8 @@ struct Player {
 }
 
 async fn new_player(hub: &TestHub, username: &str) -> Player {
-    let response = hub
-        .send(
-            "POST",
-            "/v1/accounts",
-            PEER,
-            None,
-            Some(json!({"username": username, "password": PASSWORD})),
-        )
-        .await;
-    assert_eq!(response.status(), 201);
-    let body = body(response).await;
-    Player {
-        id: body["account"]["id"].as_str().unwrap().parse().unwrap(),
-        token: body["session"].as_str().unwrap().to_owned(),
-    }
+    let (id, token) = new_account(hub, username).await;
+    Player { id, token }
 }
 
 /// A call of `player`: its status and its body.
@@ -142,30 +119,13 @@ fn friend<'a>(view: &'a Value, name: &str) -> &'a Value {
 /// Starts an instance of `game` (a lobby when `None`) and makes it run.
 async fn running_instance(hub: &TestHub, game: Option<&str>) -> Uuid {
     let (id, _) = network::start_instance(&hub.state, game).await.unwrap();
-    let slot: i16 = sqlx::query_scalar("SELECT slot FROM realms WHERE id = $1")
-        .bind(id)
-        .fetch_one(&hub.state.db)
-        .await
-        .unwrap();
+    let slot = slot_of(hub, id).await;
     hub.probe.answer(slot as u16, Some(1));
     let now = OffsetDateTime::now_utc();
     monitor::check_starting(&hub.state, &Timings::default(), now)
         .await
         .unwrap();
     id
-}
-
-/// The server of `realm` told the hub that `account` is on it.
-async fn on_network(hub: &TestHub, account: Uuid, realm: Uuid) {
-    sqlx::query(
-        "INSERT INTO network_presence (account_id, realm_id, seen_at) VALUES ($1, $2, now()) \
-         ON CONFLICT (account_id) DO UPDATE SET realm_id = $2, seen_at = now()",
-    )
-    .bind(account)
-    .bind(realm)
-    .execute(&hub.state.db)
-    .await
-    .unwrap();
 }
 
 /// A hosted world of `owner`, running on slot 3, whose server tells `connected` are on it.

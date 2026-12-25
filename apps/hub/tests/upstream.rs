@@ -4,19 +4,9 @@ mod common;
 
 use std::sync::Arc;
 
-use axum::{body::Body, http::Response};
-use common::TestHub;
-use http_body_util::BodyExt;
+use common::{body, new_session as sign_up, TestHub, PASSWORD, PEER};
 use rustcraft_hub::{admin, config::RoleArg, router, upstream::Upstream};
-use serde_json::{json, Value};
-
-const PASSWORD: &str = "correct horse battery staple";
-const PEER: &str = "203.0.113.1:4000";
-
-async fn body(response: Response<Body>) -> Value {
-    let bytes = response.into_body().collect().await.unwrap().to_bytes();
-    serde_json::from_slice(&bytes).unwrap()
-}
+use serde_json::json;
 
 /// The official hub, served on a port of its own, and a test hub that takes its accounts.
 async fn official_and_test() -> (TestHub, TestHub) {
@@ -36,20 +26,6 @@ async fn official_and_test() -> (TestHub, TestHub) {
     test.state.upstream = Some(Arc::new(Upstream::new(&url).unwrap()));
     test.app = router(test.state.clone());
     (official, test)
-}
-
-async fn sign_up(hub: &TestHub, username: &str) -> String {
-    let response = hub
-        .send(
-            "POST",
-            "/v1/accounts",
-            PEER,
-            None,
-            Some(json!({"username": username, "password": PASSWORD})),
-        )
-        .await;
-    assert_eq!(response.status(), 201);
-    body(response).await["session"].as_str().unwrap().to_owned()
 }
 
 #[tokio::test]

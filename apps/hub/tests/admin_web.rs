@@ -6,10 +6,12 @@ use axum::{
     body::Body,
     extract::ConnectInfo,
     http::{header, Request, Response},
-    Router,
 };
 use base64::{engine::general_purpose::STANDARD, Engine};
-use common::TestHub;
+use common::{
+    admin_log_in as admin_cookie, admin_request_with as call, body, new_account, TestHub, PASSWORD,
+    PEER,
+};
 use http_body_util::BodyExt;
 use rustcraft_hub::{admin, admin_web::files::AdminUi, config::RoleArg, router};
 use serde_json::{json, Value};
@@ -17,15 +19,8 @@ use sha2::{Digest, Sha256};
 use tower::ServiceExt;
 use uuid::Uuid;
 
-const PASSWORD: &str = "correct horse battery staple";
-const PEER: &str = "203.0.113.1:4000";
 /// The origin of the test hub's public URL.
 const ORIGIN: &str = "https://hub.example";
-
-async fn body(response: Response<Body>) -> Value {
-    let bytes = response.into_body().collect().await.unwrap().to_bytes();
-    serde_json::from_slice(&bytes).unwrap()
-}
 
 async fn text(response: Response<Body>) -> String {
     let bytes = response.into_body().collect().await.unwrap().to_bytes();
@@ -41,39 +36,6 @@ async fn refusal(response: Response<Body>) -> (u16, String) {
     )
 }
 
-/// A request as the interface sends it: with `x-rustcraft-admin: 1`, the cookie when given, and
-/// the extra headers.
-async fn call(
-    app: &Router,
-    method: &str,
-    path: &str,
-    cookie: Option<&str>,
-    headers: &[(&str, &str)],
-    json: Option<Value>,
-) -> Response<Body> {
-    let mut request = Request::builder()
-        .method(method)
-        .uri(path)
-        .header("x-rustcraft-admin", "1");
-    if let Some(cookie) = cookie {
-        request = request.header(header::COOKIE, cookie);
-    }
-    for (name, value) in headers {
-        request = request.header(*name, *value);
-    }
-    let mut request = match json {
-        Some(json) => request
-            .header(header::CONTENT_TYPE, "application/json")
-            .body(Body::from(json.to_string())),
-        None => request.body(Body::empty()),
-    }
-    .unwrap();
-    request
-        .extensions_mut()
-        .insert(ConnectInfo(PEER.parse::<SocketAddr>().unwrap()));
-    app.clone().oneshot(request).await.unwrap()
-}
-
 async fn get(hub: &TestHub, path: &str, cookie: &str) -> Response<Body> {
     call(&hub.app, "GET", path, Some(cookie), &[], None).await
 }
@@ -86,25 +48,6 @@ async fn send(
     json: Option<Value>,
 ) -> Response<Body> {
     call(&hub.app, method, path, Some(cookie), &[], json).await
-}
-
-/// Signs up and returns the account id and the game session.
-async fn new_account(hub: &TestHub, username: &str) -> (Uuid, String) {
-    let response = hub
-        .send(
-            "POST",
-            "/v1/accounts",
-            PEER,
-            None,
-            Some(json!({"username": username, "password": PASSWORD})),
-        )
-        .await;
-    assert_eq!(response.status(), 201);
-    let body = body(response).await;
-    (
-        body["account"]["id"].as_str().unwrap().parse().unwrap(),
-        body["session"].as_str().unwrap().to_owned(),
-    )
 }
 
 async fn new_admin(hub: &TestHub, username: &str) -> Uuid {
@@ -125,14 +68,6 @@ async fn log_in(hub: &TestHub, username: &str, password: &str) -> Response<Body>
         Some(json!({"username": username, "password": password})),
     )
     .await
-}
-
-/// Logs in and returns the `Cookie` header to send.
-async fn admin_cookie(hub: &TestHub, username: &str) -> String {
-    let response = log_in(hub, username, PASSWORD).await;
-    assert_eq!(response.status(), 200);
-    let set_cookie = response.headers()[header::SET_COOKIE].to_str().unwrap();
-    set_cookie.split(';').next().unwrap().to_owned()
 }
 
 fn token_of(cookie: &str) -> &str {

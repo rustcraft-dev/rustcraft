@@ -13,11 +13,10 @@ use axum::{
     routing::get,
     Json, Router,
 };
-use common::TestHub;
+use common::{admin_get, new_session as sign_up, staff_cookie, TestHub, PEER};
 use ed25519_dalek::{Signer, SigningKey};
 use http_body_util::BodyExt;
 use rustcraft_hub::{
-    admin,
     config::RoleArg,
     reach::{self, github, hub, parse_day, Endpoints, Reach, Row, Tokens},
     router,
@@ -27,9 +26,6 @@ use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use time::{Duration, OffsetDateTime};
 use tower::ServiceExt;
-
-const PASSWORD: &str = "correct horse battery staple";
-const PEER: &str = "203.0.113.1:4000";
 
 /// The JSON of an answer that must be a success: its status and text otherwise.
 async fn body(response: Response<Body>) -> Value {
@@ -239,21 +235,6 @@ async fn traffic_refused_leaves_the_stars_and_releases_read() {
     assert_eq!(state.1.as_deref(), Some(github::NO_ADMINISTRATION));
 }
 
-/// A new account: its game token.
-async fn sign_up(hub: &TestHub, username: &str) -> String {
-    let response = hub
-        .send(
-            "POST",
-            "/v1/accounts",
-            PEER,
-            None,
-            Some(json!({"username": username, "password": PASSWORD})),
-        )
-        .await;
-    assert_eq!(response.status(), 201);
-    body(response).await["session"].as_str().unwrap().to_owned()
-}
-
 #[tokio::test]
 async fn an_account_is_seen_once_a_day_however_often_it_plays() {
     let hub = TestHub::start().await;
@@ -433,40 +414,6 @@ async fn a_download_is_counted_and_sent_to_its_file_on_the_forge() {
             .status(),
         503
     );
-}
-
-/// A new account with `role`, logged in to the web admin: its `Cookie` header.
-async fn staff_cookie(hub: &TestHub, username: &str, role: RoleArg) -> String {
-    sign_up(hub, username).await;
-    admin::grant(&hub.state.db, username, role, None)
-        .await
-        .unwrap();
-    let mut login = Request::post("/v1/admin/session")
-        .header("x-rustcraft-admin", "1")
-        .header(header::CONTENT_TYPE, "application/json")
-        .body(Body::from(
-            json!({"username": username, "password": PASSWORD}).to_string(),
-        ))
-        .unwrap();
-    login
-        .extensions_mut()
-        .insert(ConnectInfo(PEER.parse::<SocketAddr>().unwrap()));
-    let response = hub.app.clone().oneshot(login).await.unwrap();
-    assert_eq!(response.status(), 200);
-    let set_cookie = response.headers()[header::SET_COOKIE].to_str().unwrap();
-    set_cookie.split(';').next().unwrap().to_owned()
-}
-
-async fn admin_get(hub: &TestHub, path: &str, cookie: Option<&str>) -> Response<Body> {
-    let mut request = Request::get(path);
-    if let Some(cookie) = cookie {
-        request = request.header(header::COOKIE, cookie);
-    }
-    let mut request = request.body(Body::empty()).unwrap();
-    request
-        .extensions_mut()
-        .insert(ConnectInfo(PEER.parse::<SocketAddr>().unwrap()));
-    hub.app.clone().oneshot(request).await.unwrap()
 }
 
 #[tokio::test]

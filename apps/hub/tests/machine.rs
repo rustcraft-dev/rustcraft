@@ -3,94 +3,17 @@
 
 mod common;
 
-use std::{net::SocketAddr, path::PathBuf, sync::Arc};
+use std::{path::PathBuf, sync::Arc};
 
-use axum::{
-    body::Body,
-    extract::{ConnectInfo, Path},
-    http::{header, Request as HttpRequest, Response},
-    routing::get,
-    Json, Router,
+use axum::{extract::Path, routing::get, Json, Router};
+use common::{
+    admin_request as call, body_or_null as body, new_admin, new_id as new_account, TestHub,
+    PASSWORD,
 };
-use common::TestHub;
-use http_body_util::BodyExt;
 use rustcraft_agent_protocol::Request;
-use rustcraft_hub::{admin, config::RoleArg, machine::Probe, router, update::Updates};
+use rustcraft_hub::{machine::Probe, router, update::Updates};
 use serde_json::{json, Value};
-use tower::ServiceExt;
 use uuid::Uuid;
-
-const PASSWORD: &str = "correct horse battery staple";
-const PEER: &str = "203.0.113.1:4000";
-
-async fn body(response: Response<Body>) -> Value {
-    let bytes = response.into_body().collect().await.unwrap().to_bytes();
-    serde_json::from_slice(&bytes).unwrap_or(Value::Null)
-}
-
-async fn new_account(hub: &TestHub, username: &str) -> Uuid {
-    let response = hub
-        .send(
-            "POST",
-            "/v1/accounts",
-            PEER,
-            None,
-            Some(json!({"username": username, "password": PASSWORD})),
-        )
-        .await;
-    assert_eq!(response.status(), 201);
-    body(response).await["account"]["id"]
-        .as_str()
-        .unwrap()
-        .parse()
-        .unwrap()
-}
-
-/// An admin's account, and the `Cookie` header of its session.
-async fn new_admin(hub: &TestHub, username: &str) -> (Uuid, String) {
-    let id = new_account(hub, username).await;
-    admin::grant(&hub.state.db, username, RoleArg::Admin, None)
-        .await
-        .unwrap();
-    let response = call(
-        hub,
-        "POST",
-        "/v1/admin/session",
-        None,
-        Some(json!({"username": username, "password": PASSWORD})),
-    )
-    .await;
-    assert_eq!(response.status(), 200);
-    let set_cookie = response.headers()[header::SET_COOKIE].to_str().unwrap();
-    (id, set_cookie.split(';').next().unwrap().to_owned())
-}
-
-async fn call(
-    hub: &TestHub,
-    method: &str,
-    path: &str,
-    cookie: Option<&str>,
-    json: Option<Value>,
-) -> Response<Body> {
-    let mut request = HttpRequest::builder()
-        .method(method)
-        .uri(path)
-        .header("x-rustcraft-admin", "1");
-    if let Some(cookie) = cookie {
-        request = request.header(header::COOKIE, cookie);
-    }
-    let mut request = match json {
-        Some(json) => request
-            .header(header::CONTENT_TYPE, "application/json")
-            .body(Body::from(json.to_string())),
-        None => request.body(Body::empty()),
-    }
-    .unwrap();
-    request
-        .extensions_mut()
-        .insert(ConnectInfo(PEER.parse::<SocketAddr>().unwrap()));
-    hub.app.clone().oneshot(request).await.unwrap()
-}
 
 async fn last_audit(hub: &TestHub) -> (String, String, Option<Uuid>, Value) {
     sqlx::query_as("SELECT actor, action, account_id, details FROM audit_log ORDER BY id DESC")

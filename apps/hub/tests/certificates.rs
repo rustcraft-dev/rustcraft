@@ -1,9 +1,8 @@
 mod common;
 
 use axum::{body::Body, http::Response};
-use common::TestHub;
+use common::{body, sign_up as new_account, TestHub, PASSWORD, PEER};
 use ed25519_dalek::SigningKey;
-use http_body_util::BodyExt;
 use rustcraft_hub::{admin, SIGNING_KEY_ID};
 use rustcraft_protocol::{
     api::{CertificateResponse, Profile, Revoked, WellKnown},
@@ -13,28 +12,7 @@ use serde_json::{json, Value};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-const PASSWORD: &str = "correct horse battery staple";
 const NEW_PASSWORD: &str = "violet tractor under moonlight";
-const PEER: &str = "203.0.113.1:4000";
-
-async fn body(response: Response<Body>) -> Value {
-    let bytes = response.into_body().collect().await.unwrap().to_bytes();
-    serde_json::from_slice(&bytes).unwrap()
-}
-
-async fn new_account(hub: &TestHub, username: &str) -> Value {
-    let response = hub
-        .send(
-            "POST",
-            "/v1/accounts",
-            PEER,
-            None,
-            Some(json!({"username": username, "password": PASSWORD})),
-        )
-        .await;
-    assert_eq!(response.status(), 201);
-    body(response).await
-}
 
 fn token(account: &Value) -> &str {
     account["session"].as_str().unwrap()

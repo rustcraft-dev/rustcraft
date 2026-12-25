@@ -4,71 +4,10 @@
 
 mod common;
 
-use std::net::SocketAddr;
-
-use axum::{
-    body::Body,
-    extract::ConnectInfo,
-    http::{header, Request as HttpRequest, Response},
-};
-use common::TestHub;
-use http_body_util::BodyExt;
-use rustcraft_hub::{admin, config::RoleArg};
+use common::{admin_call, new_id as new_account, new_staff, TestHub};
+use rustcraft_hub::config::RoleArg;
 use serde_json::{json, Value};
-use tower::ServiceExt;
 use uuid::Uuid;
-
-const PASSWORD: &str = "correct horse battery staple";
-const PEER: &str = "203.0.113.1:4000";
-
-async fn body(response: Response<Body>) -> Value {
-    let bytes = response.into_body().collect().await.unwrap().to_bytes();
-    serde_json::from_slice(&bytes).unwrap_or(Value::Null)
-}
-
-async fn new_account(hub: &TestHub, username: &str) -> Uuid {
-    let response = hub
-        .send(
-            "POST",
-            "/v1/accounts",
-            PEER,
-            None,
-            Some(json!({"username": username, "password": PASSWORD})),
-        )
-        .await;
-    assert_eq!(response.status(), 201);
-    body(response).await["account"]["id"]
-        .as_str()
-        .unwrap()
-        .parse()
-        .unwrap()
-}
-
-/// Logs `username` in to the web admin: the `Cookie` header.
-async fn log_in(hub: &TestHub, username: &str) -> String {
-    let mut request = HttpRequest::post("/v1/admin/session")
-        .header("x-rustcraft-admin", "1")
-        .header(header::CONTENT_TYPE, "application/json")
-        .body(Body::from(
-            json!({"username": username, "password": PASSWORD}).to_string(),
-        ))
-        .unwrap();
-    request
-        .extensions_mut()
-        .insert(ConnectInfo(PEER.parse::<SocketAddr>().unwrap()));
-    let response = hub.app.clone().oneshot(request).await.unwrap();
-    assert_eq!(response.status(), 200);
-    let set_cookie = response.headers()[header::SET_COOKIE].to_str().unwrap();
-    set_cookie.split(';').next().unwrap().to_owned()
-}
-
-async fn new_staff(hub: &TestHub, username: &str, role: RoleArg) -> (Uuid, String) {
-    let id = new_account(hub, username).await;
-    admin::grant(&hub.state.db, username, role, None)
-        .await
-        .unwrap();
-    (id, log_in(hub, username).await)
-}
 
 async fn call(
     hub: &TestHub,
@@ -77,21 +16,7 @@ async fn call(
     cookie: &str,
     json: Option<Value>,
 ) -> (u16, Value) {
-    let request = HttpRequest::builder()
-        .method(method)
-        .uri(path)
-        .header("x-rustcraft-admin", "1")
-        .header(header::COOKIE, cookie);
-    let request = match json {
-        Some(json) => request
-            .header(header::CONTENT_TYPE, "application/json")
-            .body(Body::from(json.to_string())),
-        None => request.body(Body::empty()),
-    }
-    .unwrap();
-    let response = hub.app.clone().oneshot(request).await.unwrap();
-    let status = response.status().as_u16();
-    (status, body(response).await)
+    admin_call(hub, method, path, Some(cookie), json).await
 }
 
 async fn report(hub: &TestHub, reporter: Uuid, reported: Uuid, reason: &str) {

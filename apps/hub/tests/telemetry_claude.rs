@@ -4,82 +4,22 @@
 
 mod common;
 
-use std::net::SocketAddr;
-
 use axum::{
     body::Body,
-    extract::ConnectInfo,
-    http::{header, Request, Response},
+    http::{header, Response},
 };
 use base64::{engine::general_purpose::STANDARD, Engine};
-use common::TestHub;
-use http_body_util::BodyExt;
-use rustcraft_hub::{admin, config::RoleArg, telemetry};
+use common::{
+    admin_get, admin_json, body, bytes, new_account, raw, register, staff_cookie, TestHub,
+    PASSWORD, PEER,
+};
+use rustcraft_hub::{config::RoleArg, telemetry};
 use rustcraft_protocol::telemetry::{gzip, Registered, TELEMETRY_HEADER};
 use serde_json::{json, Value};
 use time::OffsetDateTime;
-use tower::ServiceExt;
 use uuid::Uuid;
 
-const PASSWORD: &str = "correct horse battery staple";
-const PEER: &str = "203.0.113.1:4000";
 const SITE: &str = "https://rustcraft.dev";
-
-async fn bytes(response: Response<Body>) -> Vec<u8> {
-    response
-        .into_body()
-        .collect()
-        .await
-        .unwrap()
-        .to_bytes()
-        .to_vec()
-}
-
-async fn body(response: Response<Body>) -> Value {
-    serde_json::from_slice(&bytes(response).await).unwrap()
-}
-
-async fn raw(
-    hub: &TestHub,
-    method: &str,
-    path: &str,
-    headers: &[(&str, String)],
-    bytes: Vec<u8>,
-) -> Response<Body> {
-    let mut request = Request::builder().method(method).uri(path);
-    for (name, value) in headers {
-        request = request.header(*name, value);
-    }
-    let mut request = request.body(Body::from(bytes)).unwrap();
-    request
-        .extensions_mut()
-        .insert(ConnectInfo(PEER.parse::<SocketAddr>().unwrap()));
-    hub.app.clone().oneshot(request).await.unwrap()
-}
-
-async fn register(hub: &TestHub) -> Registered {
-    let response = raw(hub, "POST", "/v1/telemetry/installations", &[], Vec::new()).await;
-    assert_eq!(response.status(), 201);
-    serde_json::from_value(body(response).await).unwrap()
-}
-
-async fn new_account(hub: &TestHub, username: &str) -> (Uuid, String) {
-    let response = hub
-        .send(
-            "POST",
-            "/v1/accounts",
-            PEER,
-            None,
-            Some(json!({"username": username, "password": PASSWORD})),
-        )
-        .await;
-    assert_eq!(response.status(), 201);
-    let body = body(response).await;
-    (
-        body["account"]["id"].as_str().unwrap().parse().unwrap(),
-        body["session"].as_str().unwrap().to_owned(),
-    )
-}
 
 /// The account page's cookie of `username`.
 async fn account_cookie(hub: &TestHub, username: &str) -> String {
@@ -118,30 +58,6 @@ async fn switch(hub: &TestHub, cookie: &str, on: bool) {
     )
     .await;
     assert_eq!(response.status(), 204);
-}
-
-/// A new account with `role`, logged in to the web admin: its `Cookie` header.
-async fn staff_cookie(hub: &TestHub, username: &str, role: RoleArg) -> String {
-    new_account(hub, username).await;
-    admin::grant(&hub.state.db, username, role, None)
-        .await
-        .unwrap();
-    let response = raw(
-        hub,
-        "POST",
-        "/v1/admin/session",
-        &[
-            ("x-rustcraft-admin", "1".into()),
-            ("content-type", "application/json".into()),
-        ],
-        json!({"username": username, "password": PASSWORD})
-            .to_string()
-            .into_bytes(),
-    )
-    .await;
-    assert_eq!(response.status(), 200);
-    let set_cookie = response.headers()[header::SET_COOKIE].to_str().unwrap();
-    set_cookie.split(';').next().unwrap().to_owned()
 }
 
 /// What the game knows of the account, `GET /v1/me`.
@@ -234,23 +150,6 @@ async fn stored(hub: &TestHub) -> i64 {
         .fetch_one(&hub.state.db)
         .await
         .unwrap()
-}
-
-async fn admin_get(hub: &TestHub, path: &str, cookie: &str) -> Response<Body> {
-    raw(
-        hub,
-        "GET",
-        path,
-        &[("cookie", cookie.to_owned())],
-        Vec::new(),
-    )
-    .await
-}
-
-async fn admin_json(hub: &TestHub, path: &str, cookie: &str) -> Value {
-    let response = admin_get(hub, path, cookie).await;
-    assert_eq!(response.status(), 200, "{path}");
-    body(response).await
 }
 
 #[tokio::test]
@@ -489,8 +388,8 @@ async fn the_admin_reads_the_requests_their_tools_and_incidents() {
         "/v1/admin/claude/digest",
         "/v1/admin/telemetry/senders",
     ] {
-        assert_eq!(admin_get(&hub, path, "").await.status(), 401, "{path}");
-        let refused = admin_get(&hub, path, &moderator).await;
+        assert_eq!(admin_get(&hub, path, None).await.status(), 401, "{path}");
+        let refused = admin_get(&hub, path, Some(&moderator)).await;
         assert_eq!(refused.status(), 403, "{path}");
     }
 
@@ -538,17 +437,17 @@ async fn the_admin_reads_the_requests_their_tools_and_incidents() {
     let picture = admin_get(
         &hub,
         &format!("/v1/admin/claude/requests/{well_id}/images/after"),
-        &admin,
+        Some(&admin),
     )
     .await;
     assert_eq!(picture.status(), 200);
     assert_eq!(picture.headers()[header::CONTENT_TYPE], "image/jpeg");
     assert!(bytes(picture).await.starts_with(&[0xFF, 0xD8, 0xFF]));
-    let missing = admin_get(&hub, "/v1/admin/claude/requests/999999", &admin).await;
+    let missing = admin_get(&hub, "/v1/admin/claude/requests/999999", Some(&admin)).await;
     assert_eq!(missing.status(), 404);
 
     // the digest puts what went wrong first
-    let digest = admin_get(&hub, "/v1/admin/claude/digest", &admin).await;
+    let digest = admin_get(&hub, "/v1/admin/claude/digest", Some(&admin)).await;
     assert_eq!(digest.status(), 200);
     let digest = String::from_utf8(bytes(digest).await).unwrap();
     let wrong = digest.find("take my player").unwrap();

@@ -1,9 +1,8 @@
 mod common;
 
 use axum::{body::Body, http::Response};
-use common::TestHub;
+use common::{body, sign_up as new_account, TestHub, PASSWORD, PEER};
 use futures::future::join_all;
-use http_body_util::BodyExt;
 use rustcraft_hub::{
     maintenance::purge_deleted_accounts,
     ratelimit::{check_signup, ip_key, purge_signups, record_signup},
@@ -13,14 +12,7 @@ use serde_json::{json, Value};
 use time::{Duration, OffsetDateTime};
 use uuid::Uuid;
 
-const PASSWORD: &str = "correct horse battery staple";
 const NEW_PASSWORD: &str = "violet tractor under moonlight";
-const PEER: &str = "203.0.113.1:4000";
-
-async fn body(response: Response<Body>) -> Value {
-    let bytes = response.into_body().collect().await.unwrap().to_bytes();
-    serde_json::from_slice(&bytes).unwrap()
-}
 
 /// The status and error code of a refusal.
 async fn refusal(response: Response<Body>) -> (u16, String) {
@@ -38,13 +30,6 @@ async fn sign_up(hub: &TestHub, username: &str, peer: &str) -> Response<Body> {
         Some(json!({"username": username, "password": PASSWORD})),
     )
     .await
-}
-
-/// Signs up and returns the body of the answer.
-async fn new_account(hub: &TestHub, username: &str) -> Value {
-    let response = sign_up(hub, username, PEER).await;
-    assert_eq!(response.status(), 201);
-    body(response).await
 }
 
 async fn log_in(hub: &TestHub, username: &str, password: &str, peer: &str) -> Response<Body> {

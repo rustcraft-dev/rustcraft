@@ -2,17 +2,14 @@
 
 mod common;
 
-use std::{collections::BTreeMap, net::SocketAddr};
+use std::collections::BTreeMap;
 
 use axum::{
     body::Body,
-    extract::ConnectInfo,
-    http::{header, Request, Response},
+    http::{header, Response},
 };
-use common::TestHub;
-use http_body_util::BodyExt;
+use common::{body, new_account, raw, register, slot_of, token_of, TestHub, PASSWORD, PEER};
 use rand::Rng;
-use rustcraft_agent_protocol::Request as AgentRequest;
 use rustcraft_hub::{admin, config::RoleArg, telemetry};
 use rustcraft_protocol::telemetry::{
     gzip, Build, ClientBatch, Culprit, Display, EventKind, EventSample, Machine, Measure,
@@ -22,41 +19,7 @@ use rustcraft_protocol::telemetry::{
 };
 use serde_json::{json, Value};
 use time::OffsetDateTime;
-use tower::ServiceExt;
 use uuid::Uuid;
-
-const PASSWORD: &str = "correct horse battery staple";
-const PEER: &str = "203.0.113.1:4000";
-
-async fn body(response: Response<Body>) -> Value {
-    let bytes = response.into_body().collect().await.unwrap().to_bytes();
-    serde_json::from_slice(&bytes).unwrap()
-}
-
-/// A request from [`PEER`] with these headers and this raw body.
-async fn raw(
-    hub: &TestHub,
-    method: &str,
-    path: &str,
-    headers: &[(&str, String)],
-    bytes: Vec<u8>,
-) -> Response<Body> {
-    let mut request = Request::builder().method(method).uri(path);
-    for (name, value) in headers {
-        request = request.header(*name, value);
-    }
-    let mut request = request.body(Body::from(bytes)).unwrap();
-    request
-        .extensions_mut()
-        .insert(ConnectInfo(PEER.parse::<SocketAddr>().unwrap()));
-    hub.app.clone().oneshot(request).await.unwrap()
-}
-
-async fn register(hub: &TestHub) -> Registered {
-    let response = raw(hub, "POST", "/v1/telemetry/installations", &[], Vec::new()).await;
-    assert_eq!(response.status(), 201);
-    serde_json::from_value(body(response).await).unwrap()
-}
 
 fn credentials(installation: &Registered) -> (&'static str, String) {
     (
@@ -231,25 +194,6 @@ async fn rows(hub: &TestHub, session: Uuid) -> [i64; 5] {
     ]
 }
 
-/// Signs up and returns the account id and its game session.
-async fn new_account(hub: &TestHub, username: &str) -> (Uuid, String) {
-    let response = hub
-        .send(
-            "POST",
-            "/v1/accounts",
-            PEER,
-            None,
-            Some(json!({"username": username, "password": PASSWORD})),
-        )
-        .await;
-    assert_eq!(response.status(), 201);
-    let body = body(response).await;
-    (
-        body["account"]["id"].as_str().unwrap().parse().unwrap(),
-        body["session"].as_str().unwrap().to_owned(),
-    )
-}
-
 async fn send_snapshot(
     hub: &TestHub,
     installation: &Registered,
@@ -347,11 +291,7 @@ async fn an_installation_registers_and_its_batch_is_stored() {
 async fn an_official_session_finds_its_realm_by_the_port_of_its_server() {
     let hub = TestHub::start().await;
     let (realm, _) = hosted_realm(&hub).await;
-    let slot: i16 = sqlx::query_scalar("SELECT slot FROM realms WHERE id = $1")
-        .bind(realm)
-        .fetch_one(&hub.state.db)
-        .await
-        .unwrap();
+    let slot = slot_of(&hub, realm).await;
     let installation = register(&hub).await;
     let realm_of = |port: u16| {
         let hub = &hub;
@@ -771,16 +711,7 @@ async fn hosted_realm(hub: &TestHub) -> (Uuid, String) {
         )
         .await;
     assert_eq!(response.status(), 200);
-    let realm_token = hub
-        .agent
-        .requests()
-        .into_iter()
-        .find_map(|request| match request {
-            AgentRequest::Start { realm, token, .. } if realm == id => Some(token),
-            _ => None,
-        })
-        .unwrap();
-    (id, realm_token)
+    (id, token_of(hub, id))
 }
 
 async fn send_server_batch(hub: &TestHub, token: &str, batch: &ServerBatch) -> Response<Body> {

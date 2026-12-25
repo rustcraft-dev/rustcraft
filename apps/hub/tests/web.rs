@@ -10,15 +10,14 @@ use axum::{
     http::{header, Request, Response},
     Router,
 };
-use common::TestHub;
+use common::{new_session, TestHub};
 use futures::{SinkExt, StreamExt};
-use http_body_util::BodyExt;
 use rustcraft_hub::{
     gateway::{self, close, parse_allowed, Gateway, GatewayState, Limits, Targets},
     router,
     web::WebOrigins,
 };
-use serde_json::{json, Value};
+use serde_json::json;
 use tokio::net::{TcpListener, TcpStream, UdpSocket};
 use tokio_tungstenite::{
     connect_async,
@@ -27,8 +26,6 @@ use tokio_tungstenite::{
 };
 use tower::ServiceExt;
 
-const PASSWORD: &str = "correct horse battery staple";
-const PEER: &str = "203.0.113.1:4000";
 /// The page of the game, `--web-origins` by default.
 const GAME_PAGE: &str = "https://rustcraft.dev";
 const OTHER_SITE: &str = "https://evil.example";
@@ -36,23 +33,6 @@ const OTHER_SITE: &str = "https://evil.example";
 const AT_MOST: Duration = Duration::from_secs(10);
 
 type Browser = WebSocketStream<MaybeTlsStream<TcpStream>>;
-
-/// The game session of a new account.
-async fn new_session(hub: &TestHub, username: &str) -> String {
-    let response = hub
-        .send(
-            "POST",
-            "/v1/accounts",
-            PEER,
-            None,
-            Some(json!({"username": username, "password": PASSWORD})),
-        )
-        .await;
-    assert_eq!(response.status(), 201);
-    let bytes = response.into_body().collect().await.unwrap().to_bytes();
-    let body: Value = serde_json::from_slice(&bytes).unwrap();
-    body["session"].as_str().unwrap().to_owned()
-}
 
 fn header_of(response: &Response<Body>, name: header::HeaderName) -> Option<String> {
     response

@@ -1,8 +1,9 @@
 mod common;
 
-use axum::{body::Body, http::Response};
-use common::{TestHub, BASE_PORT, REALM_HOST};
-use http_body_util::BodyExt;
+use common::{
+    answer, body, new_session as new_account, realm_call, slot_of, token_of, TestHub, BASE_PORT,
+    PEER, REALM_HOST,
+};
 use rustcraft_agent_protocol::Request;
 use rustcraft_hub::{
     admin,
@@ -17,28 +18,6 @@ use rustcraft_protocol::api::{RealmKind, RealmSettings};
 use serde_json::{json, Value};
 use time::OffsetDateTime;
 use uuid::Uuid;
-
-const PASSWORD: &str = "correct horse battery staple";
-const PEER: &str = "203.0.113.1:4000";
-
-async fn body(response: Response<Body>) -> Value {
-    let bytes = response.into_body().collect().await.unwrap().to_bytes();
-    serde_json::from_slice(&bytes).unwrap()
-}
-
-async fn new_account(hub: &TestHub, username: &str) -> String {
-    let response = hub
-        .send(
-            "POST",
-            "/v1/accounts",
-            PEER,
-            None,
-            Some(json!({"username": username, "password": PASSWORD})),
-        )
-        .await;
-    assert_eq!(response.status(), 201);
-    body(response).await["session"].as_str().unwrap().to_owned()
-}
 
 async fn network_status(hub: &TestHub, token: &str) -> (u16, Value) {
     let response = hub
@@ -60,39 +39,6 @@ fn starts(hub: &TestHub) -> Vec<(Uuid, RealmKind, Option<String>)> {
             _ => None,
         })
         .collect()
-}
-
-fn token_of(hub: &TestHub, id: Uuid) -> String {
-    hub.agent
-        .requests()
-        .into_iter()
-        .rev()
-        .find_map(|request| match request {
-            Request::Start { realm, token, .. } if realm == id => Some(token),
-            _ => None,
-        })
-        .expect("the realm was started")
-}
-
-async fn slot_of(hub: &TestHub, id: Uuid) -> i16 {
-    sqlx::query_scalar("SELECT slot FROM realms WHERE id = $1")
-        .bind(id)
-        .fetch_one(&hub.state.db)
-        .await
-        .unwrap()
-}
-
-/// Makes the realm `id` answer with `players`, and the monitor see it.
-async fn answer(hub: &TestHub, id: Uuid, players: u32) {
-    let slot = slot_of(hub, id).await;
-    hub.probe.answer(slot as u16, Some(players));
-    let now = OffsetDateTime::now_utc();
-    monitor::check_starting(&hub.state, &Timings::default(), now)
-        .await
-        .unwrap();
-    monitor::check_running(&hub.state, &Timings::default(), now)
-        .await
-        .unwrap();
 }
 
 #[tokio::test]
@@ -310,36 +256,6 @@ async fn account_id(hub: &TestHub, username: &str) -> Uuid {
         .fetch_one(&hub.state.db)
         .await
         .unwrap()
-}
-
-/// A call of a network's server, with the realm token of `realm`.
-async fn realm_call(
-    hub: &TestHub,
-    method: &str,
-    path: &str,
-    realm: Uuid,
-    body: Option<Value>,
-) -> (u16, Value) {
-    let request = axum::http::Request::builder()
-        .method(method)
-        .uri(path)
-        .header("authorization", format!("Realm {}", token_of(hub, realm)));
-    let request = match body {
-        Some(body) => request
-            .header("content-type", "application/json")
-            .body(Body::from(body.to_string())),
-        None => request.body(Body::empty()),
-    }
-    .unwrap();
-    let response = tower::ServiceExt::oneshot(hub.app.clone(), request)
-        .await
-        .unwrap();
-    let status = response.status().as_u16();
-    let bytes = response.into_body().collect().await.unwrap().to_bytes();
-    (
-        status,
-        serde_json::from_slice(&bytes).unwrap_or(Value::Null),
-    )
 }
 
 /// The game instances of `game` the agent was asked to start, without repeats, in order.

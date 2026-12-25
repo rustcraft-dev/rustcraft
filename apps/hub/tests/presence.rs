@@ -9,121 +9,24 @@ use std::{
     time::{Duration, Instant},
 };
 
-use axum::{
-    body::Body,
-    extract::ConnectInfo,
-    http::{header, Request as HttpRequest, Response},
+use common::{
+    body_or_null as body, new_id as new_account, on_network, running_lobby,
+    staff_cookie as new_staff, TestHub,
 };
-use common::TestHub;
-use http_body_util::BodyExt;
 use rustcraft_hub::{
-    admin,
     config::RoleArg,
     hosting::{history, ClosedSession},
     metrics::{self, Range, Recorder},
-    network,
     presence::{self, Mode},
-    realms::monitor::{self, Timings},
 };
 use rustcraft_protocol::relay::{Packet, PacketKind};
 use serde_json::{json, Value};
 use time::OffsetDateTime;
-use tower::ServiceExt;
 use uuid::Uuid;
 
-const PASSWORD: &str = "correct horse battery staple";
-const PEER: &str = "203.0.113.1:4000";
-
-async fn body(response: Response<Body>) -> Value {
-    let bytes = response.into_body().collect().await.unwrap().to_bytes();
-    serde_json::from_slice(&bytes).unwrap_or(Value::Null)
-}
-
-async fn new_account(hub: &TestHub, username: &str) -> Uuid {
-    let response = hub
-        .send(
-            "POST",
-            "/v1/accounts",
-            PEER,
-            None,
-            Some(json!({"username": username, "password": PASSWORD})),
-        )
-        .await;
-    assert_eq!(response.status(), 201);
-    body(response).await["account"]["id"]
-        .as_str()
-        .unwrap()
-        .parse()
-        .unwrap()
-}
-
-/// A new account of `role`, logged in to the web admin: the `Cookie` header to send.
-async fn new_staff(hub: &TestHub, username: &str, role: RoleArg) -> String {
-    new_account(hub, username).await;
-    admin::grant(&hub.state.db, username, role, None)
-        .await
-        .unwrap();
-    let mut request = HttpRequest::post("/v1/admin/session")
-        .header("x-rustcraft-admin", "1")
-        .header(header::CONTENT_TYPE, "application/json")
-        .body(Body::from(
-            json!({"username": username, "password": PASSWORD}).to_string(),
-        ))
-        .unwrap();
-    request
-        .extensions_mut()
-        .insert(ConnectInfo(PEER.parse::<SocketAddr>().unwrap()));
-    let response = hub.app.clone().oneshot(request).await.unwrap();
-    assert_eq!(response.status(), 200);
-    let set_cookie = response.headers()[header::SET_COOKIE].to_str().unwrap();
-    set_cookie.split(';').next().unwrap().to_owned()
-}
-
 async fn admin_get(hub: &TestHub, path: &str, cookie: Option<&str>) -> (u16, Value) {
-    let mut request = HttpRequest::get(path);
-    if let Some(cookie) = cookie {
-        request = request.header(header::COOKIE, cookie);
-    }
-    let response = hub
-        .app
-        .clone()
-        .oneshot(request.body(Body::empty()).unwrap())
-        .await
-        .unwrap();
-    let status = response.status().as_u16();
-    (status, body(response).await)
-}
-
-/// Starts a lobby and makes it run with `players`.
-async fn running_lobby(hub: &TestHub, players: u32) -> Uuid {
-    let (lobby, _) = network::start_instance(&hub.state, None).await.unwrap();
-    let slot: i16 = sqlx::query_scalar("SELECT slot FROM realms WHERE id = $1")
-        .bind(lobby)
-        .fetch_one(&hub.state.db)
-        .await
-        .unwrap();
-    hub.probe.answer(slot as u16, Some(players));
-    let now = OffsetDateTime::now_utc();
-    monitor::check_starting(&hub.state, &Timings::default(), now)
-        .await
-        .unwrap();
-    monitor::check_running(&hub.state, &Timings::default(), now)
-        .await
-        .unwrap();
-    lobby
-}
-
-/// The server of `realm` told the hub that `account` is on it.
-async fn on_network(hub: &TestHub, account: Uuid, realm: Uuid) {
-    sqlx::query(
-        "INSERT INTO network_presence (account_id, realm_id, seen_at) VALUES ($1, $2, now()) \
-         ON CONFLICT (account_id) DO UPDATE SET realm_id = $2, seen_at = now()",
-    )
-    .bind(account)
-    .bind(realm)
-    .execute(&hub.state.db)
-    .await
-    .unwrap();
+    let response = common::admin_get(hub, path, cookie).await;
+    (response.status().as_u16(), body(response).await)
 }
 
 /// A realm of `owner` that runs with `players`, on slot 3.

@@ -24,13 +24,17 @@ use axum::{
     Router,
 };
 use ed25519_dalek::SigningKey;
+use http_body_util::BodyExt;
 use rustcraft_agent_protocol::{RealmState, Request as AgentRequest, Response as AgentResponse};
 use rustcraft_hub::{
+    admin,
+    config::RoleArg,
     gateway::{Gateway, Targets},
     github::GitHub,
-    migrate,
+    migrate, network,
     realms::{
         agent::{AgentFuture, RealmAgent},
+        monitor::{self, Timings},
         probe::{ProbeFuture, StatusProbe},
         Hosting,
     },
@@ -38,10 +42,13 @@ use rustcraft_hub::{
     web::WebOrigins,
     AppState,
 };
+use rustcraft_protocol::telemetry::Registered;
+use serde_json::{json, Value};
 use sqlx::{
     postgres::{PgConnectOptions, PgPoolOptions},
     Connection, PgConnection,
 };
+use time::OffsetDateTime;
 use tokio::sync::Notify;
 use tower::ServiceExt;
 use uuid::Uuid;
@@ -55,6 +62,10 @@ pub const BASE_PORT: u16 = 25000;
 /// The slots of the test hub, and how many worlds it runs at once.
 pub const SLOTS: u16 = 4;
 pub const MAX_RUNNING: u16 = 3;
+
+/// The password and the address of the accounts the helpers sign up.
+pub const PASSWORD: &str = "correct horse battery staple";
+pub const PEER: &str = "203.0.113.1:4000";
 
 /// An agent that keeps the containers in a map and records the requests.
 #[derive(Default)]
@@ -367,6 +378,260 @@ impl TestHub {
             .insert(ConnectInfo(peer.parse::<SocketAddr>().unwrap()));
         self.app.clone().oneshot(request).await.unwrap()
     }
+}
+
+pub async fn bytes(response: Response<Body>) -> Vec<u8> {
+    let body = response.into_body().collect().await.unwrap();
+    body.to_bytes().to_vec()
+}
+
+/// The JSON of an answer, which must be some.
+pub async fn body(response: Response<Body>) -> Value {
+    serde_json::from_slice(&bytes(response).await).unwrap()
+}
+
+/// The JSON of an answer, null when it is none.
+pub async fn body_or_null(response: Response<Body>) -> Value {
+    serde_json::from_slice(&bytes(response).await).unwrap_or(Value::Null)
+}
+
+/// Signs up and returns the body of the answer.
+pub async fn sign_up(hub: &TestHub, username: &str) -> Value {
+    let account = json!({"username": username, "password": PASSWORD});
+    let response = hub
+        .send("POST", "/v1/accounts", PEER, None, Some(account))
+        .await;
+    assert_eq!(response.status(), 201);
+    body(response).await
+}
+
+/// Signs up and returns the account id and the game session.
+pub async fn new_account(hub: &TestHub, username: &str) -> (Uuid, String) {
+    let answer = sign_up(hub, username).await;
+    (
+        answer["account"]["id"].as_str().unwrap().parse().unwrap(),
+        answer["session"].as_str().unwrap().to_owned(),
+    )
+}
+
+/// Signs up and returns the account id.
+pub async fn new_id(hub: &TestHub, username: &str) -> Uuid {
+    new_account(hub, username).await.0
+}
+
+/// Signs up and returns the game session.
+pub async fn new_session(hub: &TestHub, username: &str) -> String {
+    new_account(hub, username).await.1
+}
+
+/// A request from [`PEER`] to `app`.
+async fn from_peer(app: &Router, mut request: Request<Body>) -> Response<Body> {
+    request
+        .extensions_mut()
+        .insert(ConnectInfo(PEER.parse::<SocketAddr>().unwrap()));
+    app.clone().oneshot(request).await.unwrap()
+}
+
+/// A request from [`PEER`] with these headers and this raw body.
+pub async fn raw(
+    hub: &TestHub,
+    method: &str,
+    path: &str,
+    headers: &[(&str, String)],
+    bytes: Vec<u8>,
+) -> Response<Body> {
+    let mut request = Request::builder().method(method).uri(path);
+    for (name, value) in headers {
+        request = request.header(*name, value);
+    }
+    from_peer(&hub.app, request.body(Body::from(bytes)).unwrap()).await
+}
+
+/// A new installation of the telemetry.
+pub async fn register(hub: &TestHub) -> Registered {
+    let response = raw(hub, "POST", "/v1/telemetry/installations", &[], Vec::new()).await;
+    assert_eq!(response.status(), 201);
+    serde_json::from_value(body(response).await).unwrap()
+}
+
+/// A request as the web admin sends it: with `x-rustcraft-admin: 1`, the cookie when given, and
+/// the extra headers.
+pub async fn admin_request_with(
+    app: &Router,
+    method: &str,
+    path: &str,
+    cookie: Option<&str>,
+    headers: &[(&str, &str)],
+    json: Option<Value>,
+) -> Response<Body> {
+    let mut request = Request::builder()
+        .method(method)
+        .uri(path)
+        .header("x-rustcraft-admin", "1");
+    if let Some(cookie) = cookie {
+        request = request.header(header::COOKIE, cookie);
+    }
+    for (name, value) in headers {
+        request = request.header(*name, *value);
+    }
+    let request = match json {
+        Some(json) => request
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(json.to_string())),
+        None => request.body(Body::empty()),
+    };
+    from_peer(app, request.unwrap()).await
+}
+
+pub async fn admin_request(
+    hub: &TestHub,
+    method: &str,
+    path: &str,
+    cookie: Option<&str>,
+    json: Option<Value>,
+) -> Response<Body> {
+    admin_request_with(&hub.app, method, path, cookie, &[], json).await
+}
+
+/// [`admin_request`]: its status and body.
+pub async fn admin_call(
+    hub: &TestHub,
+    method: &str,
+    path: &str,
+    cookie: Option<&str>,
+    json: Option<Value>,
+) -> (u16, Value) {
+    let response = admin_request(hub, method, path, cookie, json).await;
+    (response.status().as_u16(), body_or_null(response).await)
+}
+
+/// A read of the web admin, which needs no `x-rustcraft-admin`.
+pub async fn admin_get(hub: &TestHub, path: &str, cookie: Option<&str>) -> Response<Body> {
+    let mut request = Request::get(path);
+    if let Some(cookie) = cookie {
+        request = request.header(header::COOKIE, cookie);
+    }
+    from_peer(&hub.app, request.body(Body::empty()).unwrap()).await
+}
+
+/// The JSON of [`admin_get`], which must be a success.
+pub async fn admin_json(hub: &TestHub, path: &str, cookie: &str) -> Value {
+    let response = admin_get(hub, path, Some(cookie)).await;
+    assert_eq!(response.status(), 200, "{path}");
+    body(response).await
+}
+
+/// Logs `username` in to the web admin: the `Cookie` header to send.
+pub async fn admin_log_in(hub: &TestHub, username: &str) -> String {
+    let login = json!({"username": username, "password": PASSWORD});
+    let response = admin_request(hub, "POST", "/v1/admin/session", None, Some(login)).await;
+    assert_eq!(response.status(), 200);
+    let set_cookie = response.headers()[header::SET_COOKIE].to_str().unwrap();
+    set_cookie.split(';').next().unwrap().to_owned()
+}
+
+/// A new account of `role`, logged in to the web admin: its id and the `Cookie` header to send.
+pub async fn new_staff(hub: &TestHub, username: &str, role: RoleArg) -> (Uuid, String) {
+    let id = new_id(hub, username).await;
+    admin::grant(&hub.state.db, username, role, None)
+        .await
+        .unwrap();
+    (id, admin_log_in(hub, username).await)
+}
+
+/// The `Cookie` header of [`new_staff`].
+pub async fn staff_cookie(hub: &TestHub, username: &str, role: RoleArg) -> String {
+    new_staff(hub, username, role).await.1
+}
+
+pub async fn new_admin(hub: &TestHub, username: &str) -> (Uuid, String) {
+    new_staff(hub, username, RoleArg::Admin).await
+}
+
+/// The realm token the agent was given at the last start of `realm`.
+pub fn token_of(hub: &TestHub, realm: Uuid) -> String {
+    hub.agent
+        .requests()
+        .into_iter()
+        .rev()
+        .find_map(|request| match request {
+            AgentRequest::Start {
+                realm: id, token, ..
+            } if id == realm => Some(token),
+            _ => None,
+        })
+        .expect("the realm was started")
+}
+
+pub async fn slot_of(hub: &TestHub, realm: Uuid) -> i16 {
+    sqlx::query_scalar("SELECT slot FROM realms WHERE id = $1")
+        .bind(realm)
+        .fetch_one(&hub.state.db)
+        .await
+        .unwrap()
+}
+
+/// Makes `realm` answer with `players`, and the monitor see it.
+pub async fn answer(hub: &TestHub, realm: Uuid, players: u32) {
+    let slot = slot_of(hub, realm).await;
+    hub.probe.answer(slot as u16, Some(players));
+    let now = OffsetDateTime::now_utc();
+    monitor::check_starting(&hub.state, &Timings::default(), now)
+        .await
+        .unwrap();
+    monitor::check_running(&hub.state, &Timings::default(), now)
+        .await
+        .unwrap();
+}
+
+/// A call of a realm's server, with the realm token of `realm`: its status and body.
+pub async fn realm_call(
+    hub: &TestHub,
+    method: &str,
+    path: &str,
+    realm: Uuid,
+    json: Option<Value>,
+) -> (u16, Value) {
+    let request = Request::builder().method(method).uri(path).header(
+        header::AUTHORIZATION,
+        format!("Realm {}", token_of(hub, realm)),
+    );
+    let request = match json {
+        Some(json) => request
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(json.to_string())),
+        None => request.body(Body::empty()),
+    };
+    let response = hub.app.clone().oneshot(request.unwrap()).await.unwrap();
+    (response.status().as_u16(), body_or_null(response).await)
+}
+
+/// Starts a lobby and makes it run with `players`.
+pub async fn running_lobby(hub: &TestHub, players: u32) -> Uuid {
+    let (lobby, _) = network::start_instance(&hub.state, None).await.unwrap();
+    answer(hub, lobby, players).await;
+    lobby
+}
+
+/// The server of `realm` told the hub that `account` is on it.
+pub async fn on_network(hub: &TestHub, account: Uuid, realm: Uuid) {
+    sqlx::query(
+        "INSERT INTO network_presence (account_id, realm_id, seen_at) VALUES ($1, $2, now()) \
+         ON CONFLICT (account_id) DO UPDATE SET realm_id = $2, seen_at = now()",
+    )
+    .bind(account)
+    .bind(realm)
+    .execute(&hub.state.db)
+    .await
+    .unwrap();
+}
+
+/// The players muted in the config the server of `realm` reads.
+pub async fn muted_in_config(hub: &TestHub, realm: Uuid) -> Value {
+    let path = format!("/v1/realms/{realm}/config");
+    let (status, config) = realm_call(hub, "GET", &path, realm, None).await;
+    assert_eq!(status, 200);
+    config.get("muted").cloned().unwrap_or(json!([]))
 }
 
 /// A template is shared by test binaries with identical migrations. Different revisions

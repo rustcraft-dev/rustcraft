@@ -10,30 +10,13 @@ use axum::{
     http::{header, Request, Response},
 };
 use common::{
+    admin_json as get, body, bytes,
     seed::{self, Size, CLOUDS, COLLECT_READY, NEW_COMMIT, OLD_COMMIT, PORTAL, PORTAL_HITCHES},
-    TestHub,
+    sign_up, staff_cookie, TestHub, PASSWORD, PEER,
 };
-use http_body_util::BodyExt;
 use rustcraft_hub::{admin, config::RoleArg};
 use serde_json::{json, Value};
 use tower::ServiceExt;
-
-const PASSWORD: &str = "correct horse battery staple";
-const PEER: &str = "203.0.113.1:4000";
-
-async fn bytes(response: Response<Body>) -> Vec<u8> {
-    response
-        .into_body()
-        .collect()
-        .await
-        .unwrap()
-        .to_bytes()
-        .to_vec()
-}
-
-async fn body(response: Response<Body>) -> Value {
-    serde_json::from_slice(&bytes(response).await).unwrap()
-}
 
 async fn request(hub: &TestHub, path: &str, headers: &[(&str, &str)]) -> Response<Body> {
     let mut request = Request::get(path);
@@ -45,43 +28,6 @@ async fn request(hub: &TestHub, path: &str, headers: &[(&str, &str)]) -> Respons
         .extensions_mut()
         .insert(ConnectInfo(PEER.parse::<SocketAddr>().unwrap()));
     hub.app.clone().oneshot(request).await.unwrap()
-}
-
-/// A new account with `role`, logged in to the web admin: its `Cookie` header.
-async fn staff_cookie(hub: &TestHub, username: &str, role: RoleArg) -> String {
-    let response = hub
-        .send(
-            "POST",
-            "/v1/accounts",
-            PEER,
-            None,
-            Some(json!({"username": username, "password": PASSWORD})),
-        )
-        .await;
-    assert_eq!(response.status(), 201);
-    admin::grant(&hub.state.db, username, role, None)
-        .await
-        .unwrap();
-    let mut login = Request::post("/v1/admin/session")
-        .header("x-rustcraft-admin", "1")
-        .header(header::CONTENT_TYPE, "application/json")
-        .body(Body::from(
-            json!({"username": username, "password": PASSWORD}).to_string(),
-        ))
-        .unwrap();
-    login
-        .extensions_mut()
-        .insert(ConnectInfo(PEER.parse::<SocketAddr>().unwrap()));
-    let response = hub.app.clone().oneshot(login).await.unwrap();
-    assert_eq!(response.status(), 200);
-    let set_cookie = response.headers()[header::SET_COOKIE].to_str().unwrap();
-    set_cookie.split(';').next().unwrap().to_owned()
-}
-
-async fn get(hub: &TestHub, path: &str, cookie: &str) -> Value {
-    let response = request(hub, path, &[("cookie", cookie)]).await;
-    assert_eq!(response.status(), 200, "{path}");
-    body(response).await
 }
 
 #[tokio::test]
@@ -693,16 +639,7 @@ async fn seed_a_week_to_look_at() {
         .await
         .unwrap();
     let username = "Overseer";
-    let response = hub
-        .send(
-            "POST",
-            "/v1/accounts",
-            PEER,
-            None,
-            Some(json!({"username": username, "password": PASSWORD})),
-        )
-        .await;
-    assert_eq!(response.status(), 201);
+    sign_up(&hub, username).await;
     admin::grant(&hub.state.db, username, RoleArg::Admin, None)
         .await
         .unwrap();

@@ -6,8 +6,10 @@ use tokio::sync::Notify;
 
 use axum::{body::Body, http::Response};
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
-use common::{FakeAgent, FakeProbe, TestHub, BASE_PORT, REALM_HOST};
-use http_body_util::BodyExt;
+use common::{
+    admin_request as admin_call, body, new_session as new_account, staff_cookie, token_of,
+    FakeAgent, FakeProbe, TestHub, BASE_PORT, PASSWORD, PEER, REALM_HOST,
+};
 use rustcraft_agent_protocol::{RealmState as ContainerState, Request, Response as AgentResponse};
 use rustcraft_hub::{
     admin,
@@ -18,28 +20,6 @@ use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use time::OffsetDateTime;
 use uuid::Uuid;
-
-const PASSWORD: &str = "correct horse battery staple";
-const PEER: &str = "203.0.113.1:4000";
-
-async fn body(response: Response<Body>) -> Value {
-    let bytes = response.into_body().collect().await.unwrap().to_bytes();
-    serde_json::from_slice(&bytes).unwrap()
-}
-
-async fn new_account(hub: &TestHub, username: &str) -> String {
-    let response = hub
-        .send(
-            "POST",
-            "/v1/accounts",
-            PEER,
-            None,
-            Some(json!({"username": username, "password": PASSWORD})),
-        )
-        .await;
-    assert_eq!(response.status(), 201);
-    body(response).await["session"].as_str().unwrap().to_owned()
-}
 
 /// A new account with the host role and room for `realms` worlds.
 async fn new_host(hub: &TestHub, username: &str, realms: i32) -> String {
@@ -105,19 +85,6 @@ async fn eventually(hub: &TestHub, id: Uuid, state: &str) {
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
     panic!("the world never became {state}: {:?}", row(hub, id).await);
-}
-
-/// The token the agent was given at the last start of `id`.
-fn token_of(hub: &TestHub, id: Uuid) -> String {
-    hub.agent
-        .requests()
-        .into_iter()
-        .rev()
-        .find_map(|request| match request {
-            Request::Start { realm, token, .. } if realm == id => Some(token),
-            _ => None,
-        })
-        .expect("the world was started")
 }
 
 #[tokio::test]
@@ -910,58 +877,6 @@ async fn a_start_made_while_the_hub_reconciles_is_not_taken_for_a_stray() {
     assert_eq!(row(&hub, id).await, ("starting".into(), Some(0)));
 }
 
-/// A request of the web admin: with `x-rustcraft-admin: 1` and the cookie when given.
-async fn admin_call(
-    hub: &TestHub,
-    method: &str,
-    path: &str,
-    cookie: Option<&str>,
-    json: Option<Value>,
-) -> Response<Body> {
-    use axum::{
-        extract::ConnectInfo,
-        http::{header, Request as HttpRequest},
-    };
-    use tower::ServiceExt;
-    let mut request = HttpRequest::builder()
-        .method(method)
-        .uri(path)
-        .header("x-rustcraft-admin", "1");
-    if let Some(cookie) = cookie {
-        request = request.header(header::COOKIE, cookie);
-    }
-    let mut request = match json {
-        Some(json) => request
-            .header(header::CONTENT_TYPE, "application/json")
-            .body(Body::from(json.to_string())),
-        None => request.body(Body::empty()),
-    }
-    .unwrap();
-    request
-        .extensions_mut()
-        .insert(ConnectInfo(PEER.parse::<std::net::SocketAddr>().unwrap()));
-    hub.app.clone().oneshot(request).await.unwrap()
-}
-
-/// Makes `username` an admin and logs them in to the web admin: the `Cookie` header to send.
-async fn admin_cookie(hub: &TestHub, username: &str) -> String {
-    new_account(hub, username).await;
-    admin::grant(&hub.state.db, username, RoleArg::Admin, None)
-        .await
-        .unwrap();
-    let response = admin_call(
-        hub,
-        "POST",
-        "/v1/admin/session",
-        None,
-        Some(json!({"username": username, "password": PASSWORD})),
-    )
-    .await;
-    assert_eq!(response.status(), 200);
-    let set_cookie = response.headers()["set-cookie"].to_str().unwrap();
-    set_cookie.split(';').next().unwrap().to_owned()
-}
-
 /// The server of world `id` tells the hub that `accounts` are connected, with `token`.
 async fn put_players(hub: &TestHub, id: Uuid, token: &str, accounts: &[Uuid]) -> Response<Body> {
     use axum::http::{header, Request as HttpRequest};
@@ -1192,7 +1107,7 @@ async fn the_admin_reads_the_realms_their_counts_and_one_realm() {
     let hub = TestHub::start().await;
     let (id, host) = running_world(&hub).await;
     let away = create(&hub, &host, "Away").await;
-    let cookie = admin_cookie(&hub, "Mira").await;
+    let cookie = staff_cookie(&hub, "Mira", RoleArg::Admin).await;
     let (alex, bob) = (
         account_id(&hub, "Alex").await,
         account_id(&hub, "Bob").await,

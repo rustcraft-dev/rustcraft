@@ -3,18 +3,12 @@
 
 mod common;
 
-use std::net::SocketAddr;
-
-use axum::{
-    body::Body,
-    extract::ConnectInfo,
-    http::{header, Request, Response},
+use common::{
+    admin_call, admin_request as call, body_or_null as body, new_account, realm_call, slot_of,
+    staff_cookie, TestHub, PEER,
 };
-use common::TestHub;
-use http_body_util::BodyExt;
 use rustcraft_agent_protocol::Request as AgentRequest;
 use rustcraft_hub::{
-    admin,
     config::RoleArg,
     network::{Catalogue, Game, Rewards},
     realms::monitor::{self, Timings},
@@ -22,79 +16,11 @@ use rustcraft_hub::{
 use rustcraft_protocol::api::RealmKind;
 use serde_json::{json, Value};
 use time::OffsetDateTime;
-use tower::ServiceExt;
 use uuid::Uuid;
-
-const PASSWORD: &str = "correct horse battery staple";
-const PEER: &str = "203.0.113.1:4000";
-
-async fn body(response: Response<Body>) -> Value {
-    let bytes = response.into_body().collect().await.unwrap().to_bytes();
-    serde_json::from_slice(&bytes).unwrap_or(Value::Null)
-}
-
-async fn new_account(hub: &TestHub, username: &str) -> (Uuid, String) {
-    let response = hub
-        .send(
-            "POST",
-            "/v1/accounts",
-            PEER,
-            None,
-            Some(json!({"username": username, "password": PASSWORD})),
-        )
-        .await;
-    assert_eq!(response.status(), 201);
-    let body = body(response).await;
-    (
-        body["account"]["id"].as_str().unwrap().parse().unwrap(),
-        body["session"].as_str().unwrap().to_owned(),
-    )
-}
 
 /// An admin, logged in to the web admin: its `Cookie` header.
 async fn admin_cookie(hub: &TestHub, username: &str) -> String {
-    new_account(hub, username).await;
-    admin::grant(&hub.state.db, username, RoleArg::Admin, None)
-        .await
-        .unwrap();
-    let response = call(
-        hub,
-        "POST",
-        "/v1/admin/session",
-        None,
-        Some(json!({"username": username, "password": PASSWORD})),
-    )
-    .await;
-    assert_eq!(response.status(), 200);
-    let set_cookie = response.headers()[header::SET_COOKIE].to_str().unwrap();
-    set_cookie.split(';').next().unwrap().to_owned()
-}
-
-async fn call(
-    hub: &TestHub,
-    method: &str,
-    path: &str,
-    cookie: Option<&str>,
-    json: Option<Value>,
-) -> Response<Body> {
-    let mut request = Request::builder()
-        .method(method)
-        .uri(path)
-        .header("x-rustcraft-admin", "1");
-    if let Some(cookie) = cookie {
-        request = request.header(header::COOKIE, cookie);
-    }
-    let mut request = match json {
-        Some(json) => request
-            .header(header::CONTENT_TYPE, "application/json")
-            .body(Body::from(json.to_string())),
-        None => request.body(Body::empty()),
-    }
-    .unwrap();
-    request
-        .extensions_mut()
-        .insert(ConnectInfo(PEER.parse::<SocketAddr>().unwrap()));
-    hub.app.clone().oneshot(request).await.unwrap()
+    staff_cookie(hub, username, RoleArg::Admin).await
 }
 
 /// An admin's call: its status and body.
@@ -105,9 +31,7 @@ async fn admin(
     path: &str,
     json: Option<Value>,
 ) -> (u16, Value) {
-    let response = call(hub, method, path, Some(cookie), json).await;
-    let status = response.status().as_u16();
-    (status, body(response).await)
+    admin_call(hub, method, path, Some(cookie), json).await
 }
 
 fn lobby_starts(hub: &TestHub) -> Vec<Uuid> {
@@ -210,11 +134,7 @@ async fn the_monitor_puts_the_lobby_to_sleep_after_the_time_the_admins_set() {
     // A lobby without a player sleeps after 2 minutes, not 10
     admin(&hub, &cookie, "POST", "/v1/admin/network/lobby/wake", None).await;
     let lobby = lobby_starts(&hub)[0];
-    let slot: i16 = sqlx::query_scalar("SELECT slot FROM realms WHERE id = $1")
-        .bind(lobby)
-        .fetch_one(&hub.state.db)
-        .await
-        .unwrap();
+    let slot = slot_of(&hub, lobby).await;
     hub.probe.answer(slot as u16, Some(0));
     let timings = Timings::default();
     let empty = OffsetDateTime::now_utc();
@@ -399,47 +319,6 @@ async fn a_draft_is_checked_published_and_rolled_back() {
     assert_eq!(config(&hub, &cookie).await["draft"], Value::Null);
 }
 
-/// The realm token the agent was given for `realm`.
-fn token_of(hub: &TestHub, realm: Uuid) -> String {
-    hub.agent
-        .requests()
-        .into_iter()
-        .rev()
-        .find_map(|request| match request {
-            AgentRequest::Start {
-                realm: started,
-                token,
-                ..
-            } if started == realm => Some(token),
-            _ => None,
-        })
-        .unwrap()
-}
-
-/// A call of a network's server, with the realm token of `realm`.
-async fn realm_call(
-    hub: &TestHub,
-    realm: Uuid,
-    method: &str,
-    path: &str,
-    json: Option<Value>,
-) -> (u16, Value) {
-    let request = Request::builder()
-        .method(method)
-        .uri(path)
-        .header("authorization", format!("Realm {}", token_of(hub, realm)));
-    let request = match json {
-        Some(json) => request
-            .header("content-type", "application/json")
-            .body(Body::from(json.to_string())),
-        None => request.body(Body::empty()),
-    }
-    .unwrap();
-    let response = hub.app.clone().oneshot(request).await.unwrap();
-    let status = response.status().as_u16();
-    (status, body(response).await)
-}
-
 #[tokio::test]
 async fn a_game_turned_off_leaves_the_queue_and_its_rounds_end() {
     let hub = TestHub::start().await;
@@ -453,9 +332,9 @@ async fn a_game_turned_off_leaves_the_queue_and_its_rounds_end() {
     let queue = json!({"account": alex, "game": "arena"});
     let (status, _) = realm_call(
         &hub,
-        lobby,
         "POST",
         "/v1/network/queue",
+        lobby,
         Some(queue.clone()),
     )
     .await;
@@ -503,14 +382,14 @@ async fn a_game_turned_off_leaves_the_queue_and_its_rounds_end() {
     assert_eq!(admin(&hub, &cookie, "PUT", missing, off).await.0, 404);
 
     // The queue takes nobody to it, and does not start it; the servers' list leaves it out
-    let (status, refusal) = realm_call(&hub, lobby, "POST", "/v1/network/queue", Some(queue)).await;
+    let (status, refusal) = realm_call(&hub, "POST", "/v1/network/queue", lobby, Some(queue)).await;
     assert_eq!(status, 400);
     assert_eq!(
         refusal["message"],
         "The Cage is closed for now. Try another game."
     );
     assert_eq!(hub.agent.requests().len(), starts_before);
-    let (_, games) = realm_call(&hub, lobby, "GET", "/v1/network/games", None).await;
+    let (_, games) = realm_call(&hub, "GET", "/v1/network/games", lobby, None).await;
     assert!(games
         .as_array()
         .unwrap()
@@ -534,7 +413,7 @@ async fn a_game_turned_off_leaves_the_queue_and_its_rounds_end() {
     )
     .await;
     let queue = json!({"account": alex, "game": "arena"});
-    let (status, _) = realm_call(&hub, lobby, "POST", "/v1/network/queue", Some(queue)).await;
+    let (status, _) = realm_call(&hub, "POST", "/v1/network/queue", lobby, Some(queue)).await;
     assert_eq!(status, 202);
     let (_, overview) = admin(&hub, &cookie, "GET", "/v1/admin/network/overview", None).await;
     let arena = &overview["games"][2];
@@ -592,9 +471,9 @@ async fn an_announcement_reaches_the_config_of_the_network_while_it_runs() {
     // only the one running reaches the servers
     let (status, config) = realm_call(
         &hub,
-        lobby,
         "GET",
         &format!("/v1/realms/{lobby}/config"),
+        lobby,
         None,
     )
     .await;
@@ -614,9 +493,9 @@ async fn an_announcement_reaches_the_config_of_the_network_while_it_runs() {
     assert_eq!(status, 404);
     let (_, config) = realm_call(
         &hub,
-        lobby,
         "GET",
         &format!("/v1/realms/{lobby}/config"),
+        lobby,
         None,
     )
     .await;
@@ -661,18 +540,18 @@ async fn a_warning_goes_to_the_server_of_its_player_until_it_is_delivered() {
     let config_path = format!("/v1/realms/{lobby}/config");
 
     // not before the server says Alex is connected to it
-    let (_, config) = realm_call(&hub, lobby, "GET", &config_path, None).await;
+    let (_, config) = realm_call(&hub, "GET", &config_path, lobby, None).await;
     assert_eq!(config.get("warnings"), None);
     let (status, _) = realm_call(
         &hub,
-        lobby,
         "PUT",
         "/v1/network/parties",
+        lobby,
         Some(json!({"accounts": [alex]})),
     )
     .await;
     assert_eq!(status, 200);
-    let (_, config) = realm_call(&hub, lobby, "GET", &config_path, None).await;
+    let (_, config) = realm_call(&hub, "GET", &config_path, lobby, None).await;
     assert_eq!(
         config["warnings"],
         json!([{"id": warned["id"], "account": alex, "reason": "mind your words"}])
@@ -680,14 +559,14 @@ async fn a_warning_goes_to_the_server_of_its_player_until_it_is_delivered() {
 
     let (status, _) = realm_call(
         &hub,
-        lobby,
         "POST",
         "/v1/network/warnings/delivered",
+        lobby,
         Some(json!({"ids": [warned["id"]]})),
     )
     .await;
     assert_eq!(status, 204);
-    let (_, config) = realm_call(&hub, lobby, "GET", &config_path, None).await;
+    let (_, config) = realm_call(&hub, "GET", &config_path, lobby, None).await;
     assert_eq!(config.get("warnings"), None);
     let (_, file) = admin(
         &hub,
