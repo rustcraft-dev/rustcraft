@@ -2,7 +2,7 @@
 <script lang="ts">
 	import { t } from '@rustcraft/ui/i18n/page.ts';
 	import Switch from '#lib/Switch.svelte';
-	import { HubError, saveFriendSettings, type FriendSettings } from '#lib/account.ts';
+	import { messageOf, saveFriendSettings, type FriendSettings } from '#lib/account.ts';
 
 	let { settings, reload }: { settings: FriendSettings; reload: () => Promise<void> } = $props();
 
@@ -16,7 +16,7 @@
 			await saveFriendSettings({ ...settings, ...change });
 			await reload();
 		} catch (e) {
-			error = e instanceof HubError ? e.message : String(e);
+			error = messageOf(e);
 		} finally {
 			saving = false;
 		}

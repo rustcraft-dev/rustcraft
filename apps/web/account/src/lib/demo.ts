@@ -150,8 +150,6 @@ export async function answer(method: string, path: string, body?: unknown): Prom
 		loggedIn = false;
 		return new Response(null, { status: 204 });
 	}
-	if (route === 'POST /v1/account/admin-ticket')
-		return json({ ticket: 'demo', url: '/', expires_in: 60 });
 	if (route === 'GET /v1/account/friends') return json(friends);
 	if (route === 'PUT /v1/account/friends/settings') {
 		friends.settings = body as FriendsView['settings'];
@@ -167,8 +165,6 @@ export async function answer(method: string, path: string, body?: unknown): Prom
 	}
 	if (route === 'POST /v1/account/friends/requests') {
 		const name = (body as { name: string }).name.trim();
-		if (name.toLowerCase() === account.username.toLowerCase())
-			return refuse(400, 'You cannot be your own friend.');
 		if (name.toLowerCase() === 'nobody') return refuse(404, `No player is called ${name}.`);
 		const player = { account: id(next++), name };
 		friends.outgoing.unshift({ player, sent_secs: 0 });

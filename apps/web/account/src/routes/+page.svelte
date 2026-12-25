@@ -14,6 +14,7 @@
 		formatDay,
 		HubError,
 		logOut,
+		messageOf,
 		openAdmin,
 		type AccountPage,
 		type FriendsView
@@ -33,16 +34,12 @@
 
 	const skin = $derived(account?.skin && SKINS.includes(account.skin) ? account.skin : SKINS[0]);
 
-	function why(e: unknown): string {
-		return e instanceof HubError ? e.message : String(e);
-	}
-
 	async function load() {
 		try {
 			account = await fetchAccount();
 			error = '';
 		} catch (e) {
-			error = why(e);
+			error = messageOf(e);
 		} finally {
 			loading = false;
 		}
@@ -59,7 +56,7 @@
 				friends = null;
 				return;
 			}
-			friendsFailed = why(e);
+			friendsFailed = messageOf(e);
 		}
 	}
 
@@ -90,7 +87,7 @@
 		} catch (e) {
 			// a 401 means there is no session left; after any other error it still lives on the hub
 			if (!(e instanceof HubError && e.status === 401)) {
-				error = why(e);
+				error = messageOf(e);
 				busy = false;
 				return;
 			}

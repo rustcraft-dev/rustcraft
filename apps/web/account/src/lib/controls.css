@@ -1,20 +1,12 @@
 /*
  * The controls of the account page that Braise (apps/web/ui/tokens.css) does not have: a section's
- * title, the small button of a row, the dot of a friend. The fields, buttons and pills are
- * Braise's, the same as in the launcher.
+ * title, the dot of a friend. The fields, buttons and pills are Braise's, the same as in the
+ * launcher.
  */
 
 /* A text field fills its row */
 .field {
 	width: 100%;
-	min-height: 36px;
-}
-
-/* The small button of a row */
-.btn.small {
-	min-height: 26px;
-	padding: 2px 10px;
-	font-size: 13px;
 }
 
 /* A section's title, as the launcher's panels write it */
@@ -24,9 +16,6 @@
 	color: var(--fg-strong);
 }
 
-.muted {
-	color: var(--muted);
-}
 .small {
 	font-size: 13px;
 }

@@ -13,7 +13,7 @@
 		dotOf,
 		dropFriendRequest,
 		friendsFor,
-		HubError,
+		messageOf,
 		presenceLine,
 		removeFriend,
 		sendFriendRequest,
@@ -53,10 +53,6 @@
 		message = { text, error };
 	}
 
-	function why(e: unknown): string {
-		return e instanceof HubError ? e.message : String(e);
-	}
-
 	async function add(event: SubmitEvent) {
 		event.preventDefault();
 		const wanted = name.trim();
@@ -77,7 +73,7 @@
 			);
 			await reload();
 		} catch (e) {
-			say(why(e), true);
+			say(messageOf(e), true);
 		} finally {
 			sending = false;
 		}
@@ -93,7 +89,7 @@
 			open = null;
 			await reload();
 		} catch (e) {
-			say(why(e), true);
+			say(messageOf(e), true);
 		} finally {
 			acting = null;
 		}
@@ -196,8 +192,8 @@
 										<div class="actions">
 											<span class="muted small">{friendsFor(friend.friends_for_secs)}</span>
 											<span class="buttons">
-												<button class="btn small" type="button" disabled={acting === friend.account} onclick={() => remove(friend)}>{t('account.f.remove')}</button>
-												<button class="btn small danger" type="button" disabled={acting === friend.account} onclick={() => block(friend.account, friend.name)}>{t('account.f.block')}</button>
+												<button class="btn sm" type="button" disabled={acting === friend.account} onclick={() => remove(friend)}>{t('account.f.remove')}</button>
+												<button class="btn sm danger" type="button" disabled={acting === friend.account} onclick={() => block(friend.account, friend.name)}>{t('account.f.block')}</button>
 											</span>
 										</div>
 									{/if}
@@ -228,9 +224,9 @@
 									</span>
 								</div>
 								<span class="buttons inline">
-									<button class="btn small primary" type="button" disabled={acting === player.account} onclick={() => act(player.account, () => acceptFriend(player.account), t('account.f.now_friends', { name: player.name }))}>{t('account.f.accept')}</button>
-									<button class="btn small" type="button" disabled={acting === player.account} onclick={() => act(player.account, () => dropFriendRequest(player.account), t('account.f.declined', { name: player.name }))}>{t('account.f.decline')}</button>
-									<button class="btn small danger" type="button" disabled={acting === player.account} onclick={() => block(player.account, player.name)}>{t('account.f.block')}</button>
+									<button class="btn sm primary" type="button" disabled={acting === player.account} onclick={() => act(player.account, () => acceptFriend(player.account), t('account.f.now_friends', { name: player.name }))}>{t('account.f.accept')}</button>
+									<button class="btn sm" type="button" disabled={acting === player.account} onclick={() => act(player.account, () => dropFriendRequest(player.account), t('account.f.declined', { name: player.name }))}>{t('account.f.decline')}</button>
+									<button class="btn sm danger" type="button" disabled={acting === player.account} onclick={() => block(player.account, player.name)}>{t('account.f.block')}</button>
 								</span>
 							</li>
 						{/each}
@@ -250,7 +246,7 @@
 									</span>
 								</div>
 								<span class="buttons inline">
-									<button class="btn small" type="button" disabled={acting === player.account} onclick={() => act(player.account, () => dropFriendRequest(player.account), t('account.f.cancelled', { name: player.name }))}>{t('account.f.cancel')}</button>
+									<button class="btn sm" type="button" disabled={acting === player.account} onclick={() => act(player.account, () => dropFriendRequest(player.account), t('account.f.cancelled', { name: player.name }))}>{t('account.f.cancel')}</button>
 								</span>
 							</li>
 						{/each}
@@ -274,7 +270,7 @@
 							</span>
 						</div>
 						<span class="buttons inline">
-							<button class="btn small" type="button" disabled={acting === player.account} onclick={() => act(player.account, () => unblockPlayer(player.account), t('account.f.unblocked', { name: player.name }))}>{t('account.f.unblock')}</button>
+							<button class="btn sm" type="button" disabled={acting === player.account} onclick={() => act(player.account, () => unblockPlayer(player.account), t('account.f.unblocked', { name: player.name }))}>{t('account.f.unblock')}</button>
 						</span>
 					</li>
 				{/each}

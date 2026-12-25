@@ -3,7 +3,7 @@
 <script lang="ts">
 	import { t } from '@rustcraft/ui/i18n/page.ts';
 	import Switch from '#lib/Switch.svelte';
-	import { HubError, saveClaudeReports, saveTelemetry } from '#lib/account.ts';
+	import { messageOf, saveClaudeReports, saveTelemetry } from '#lib/account.ts';
 
 	let {
 		on,
@@ -21,7 +21,7 @@
 			await what(next);
 			await reload();
 		} catch (e) {
-			error = e instanceof HubError ? e.message : String(e);
+			error = messageOf(e);
 		} finally {
 			saving = false;
 		}

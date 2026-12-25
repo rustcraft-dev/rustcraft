@@ -112,6 +112,11 @@ export class HubError extends Error {
 	}
 }
 
+/** The text of a failed call to the hub. */
+export function messageOf(error: unknown): string {
+	return error instanceof HubError ? error.message : String(error);
+}
+
 /** The hub's answer, or the demo's in a build of review. */
 async function send(method: string, path: string, body?: unknown): Promise<Response> {
 	if (DEMO) return (await import('./demo.ts')).answer(method, path, body);
@@ -183,10 +188,6 @@ export async function openAdmin(fallback: string): Promise<void> {
 	try {
 		ticket = await (await call('POST', '/v1/account/admin-ticket')).json();
 	} catch {
-		window.location.assign(fallback);
-		return;
-	}
-	if (DEMO) {
 		window.location.assign(fallback);
 		return;
 	}

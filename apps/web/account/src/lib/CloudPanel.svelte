@@ -6,7 +6,7 @@
 		downloadWorld,
 		formatDate,
 		formatSize,
-		HubError,
+		messageOf,
 		type CloudList,
 		type CloudWorld
 	} from '#lib/account.ts';
@@ -38,7 +38,7 @@
 		try {
 			await action();
 		} catch (e) {
-			error = e instanceof HubError ? e.message : String(e);
+			error = messageOf(e);
 		} finally {
 			acting = null;
 		}
@@ -74,8 +74,8 @@
 						<span class="muted small">{about(world)}</span>
 					</div>
 					<div class="buttons">
-						<button class="btn small" type="button" disabled={acting === world.id} onclick={() => run(world, () => downloadWorld(world))}>{t('account.cloud.download')}</button>
-						<button class="btn small danger" type="button" disabled={acting === world.id} onclick={() => remove(world)}>{t('account.cloud.delete')}</button>
+						<button class="btn sm" type="button" disabled={acting === world.id} onclick={() => run(world, () => downloadWorld(world))}>{t('account.cloud.download')}</button>
+						<button class="btn sm danger" type="button" disabled={acting === world.id} onclick={() => remove(world)}>{t('account.cloud.delete')}</button>
 					</div>
 				</li>
 			{/each}

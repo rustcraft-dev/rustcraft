@@ -1,6 +1,6 @@
 <!-- Logging in, or making an account, with the game's username and password. -->
 <script lang="ts">
-	import { HubError, logIn, signUp } from '#lib/account.ts';
+	import { logIn, messageOf, signUp } from '#lib/account.ts';
 	import { t } from '@rustcraft/ui/i18n/page.ts';
 
 	let {
@@ -49,7 +49,7 @@
 			confirmation = '';
 			await done(code);
 		} catch (e) {
-			error = e instanceof HubError ? e.message : String(e);
+			error = messageOf(e);
 		} finally {
 			busy = false;
 		}
@@ -107,9 +107,6 @@
 	.login {
 		width: min(100%, 440px);
 		margin-inline: auto;
-	}
-	.kicker {
-		margin: 0 0 6px;
 	}
 	h1 {
 		margin: 0;
