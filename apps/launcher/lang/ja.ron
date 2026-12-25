@@ -277,7 +277,6 @@
     "friend_removed": "{}はもうフレンドではない",
     "player_blocked": "{}をブロックした",
     "player_unblocked": "{}のブロックを解除した",
-    "saved": "保存した",
     "yourself": "それはあなた",
     "no_such_player": "{}という名前のプレイヤーはいない",
     "requests_closed": "このプレイヤーはフレンド申請を受け付けていない",

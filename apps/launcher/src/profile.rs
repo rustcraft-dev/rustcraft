@@ -422,9 +422,10 @@ pub fn perform(
     }
 }
 
-/// What the page says after `action` did `done`, in the game's words.
-pub fn done_text(t: &Texts, action: &Action, done: &Done) -> String {
-    match (done, action) {
+/// What the page says after `action` did `done`, in the game's words; the settings say it
+/// themselves.
+pub fn done_text(t: &Texts, action: &Action, done: &Done) -> Option<String> {
+    Some(match (done, action) {
         (Done::Sent(name), _) => fill(t.request_sent, &[name]),
         (Done::NowFriends(name), _) | (Done::Ok, Action::Accept(Player { name, .. })) => {
             fill(t.now_friends, &[name])
@@ -435,8 +436,8 @@ pub fn done_text(t: &Texts, action: &Action, done: &Done) -> String {
         (Done::Ok, Action::Block(player)) => fill(t.player_blocked, &[&player.name]),
         (Done::Ok, Action::Unblock(player)) => fill(t.player_unblocked, &[&player.name]),
         (Done::Ok, Action::DeleteWorld { name, .. }) => fill(t.world_deleted, &[name]),
-        (Done::Ok, Action::Settings(_) | Action::SendRequest(_)) => t.saved.to_string(),
-    }
+        (Done::Ok, Action::Settings(_) | Action::SendRequest(_)) => return None,
+    })
 }
 
 /// What the page says of a refused change: the reasons the game knows in its words, the hub's

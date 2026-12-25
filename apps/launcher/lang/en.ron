@@ -277,7 +277,6 @@
     "friend_removed": "{} is no longer your friend",
     "player_blocked": "{} is blocked",
     "player_unblocked": "{} is no longer blocked",
-    "saved": "Saved",
     "yourself": "That is you",
     "no_such_player": "No player is called {}",
     "requests_closed": "This player does not take friend requests",

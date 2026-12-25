@@ -277,7 +277,6 @@
     "friend_removed": "{} är inte längre din vän",
     "player_blocked": "{} är blockerad",
     "player_unblocked": "{} är inte längre blockerad",
-    "saved": "Sparat",
     "yourself": "Det är du",
     "no_such_player": "Ingen spelare heter {}",
     "requests_closed": "Den här spelaren tar inte emot vänförfrågningar",

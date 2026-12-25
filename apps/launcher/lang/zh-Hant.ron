@@ -277,7 +277,6 @@
     "friend_removed": "{} 已不再是你的好友",
     "player_blocked": "已遮蔽 {}",
     "player_unblocked": "已取消遮蔽 {}",
-    "saved": "已儲存",
     "yourself": "這是你自己",
     "no_such_player": "沒有名為 {} 的玩家",
     "requests_closed": "該玩家不接受好友請求",

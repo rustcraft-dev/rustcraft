@@ -277,7 +277,6 @@
     "friend_removed": "{} n'est plus ton ami",
     "player_blocked": "{} est bloqué",
     "player_unblocked": "{} n'est plus bloqué",
-    "saved": "Enregistré",
     "yourself": "C'est toi",
     "no_such_player": "Aucun joueur ne s'appelle {}",
     "requests_closed": "Ce joueur n'accepte pas les demandes d'ami",

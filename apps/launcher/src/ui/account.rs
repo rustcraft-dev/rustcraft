@@ -251,9 +251,8 @@ pub fn poll(app: &mut App, ctx: &egui::Context) {
                 app.account.message = Some((section, text, true));
             }
             Ok(done) => {
-                let text = profile::done_text(app.t, &action, &done);
                 app.account.message =
-                    (section != Section::Settings).then_some((section, text, false));
+                    profile::done_text(app.t, &action, &done).map(|text| (section, text, false));
                 if matches!(action, Action::SendRequest(_)) {
                     app.account.name.clear();
                 }

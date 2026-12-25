@@ -305,7 +305,6 @@ texts! {
     friend_removed,
     player_blocked,
     player_unblocked,
-    saved,
     yourself,
     no_such_player,
     requests_closed,

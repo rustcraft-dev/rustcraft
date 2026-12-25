@@ -277,7 +277,6 @@
     "friend_removed": "{} больше не твой друг",
     "player_blocked": "{} заблокирован",
     "player_unblocked": "{} больше не заблокирован",
-    "saved": "Сохранено",
     "yourself": "Это ты",
     "no_such_player": "Нет игрока с именем {}",
     "requests_closed": "Этот игрок не принимает заявки в друзья",
