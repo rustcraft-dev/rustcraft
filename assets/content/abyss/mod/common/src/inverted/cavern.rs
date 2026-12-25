@@ -360,10 +360,7 @@ impl Cavern {
             let high = lerp(ISLAND_HIGH, unit(h, 24));
             let angle = TAU * unit(mix(h), 0);
             let out = 40.0 + 190.0 * unit(mix(h), 24).sqrt();
-            let (x, z) = (
-                self.site.x as f32 + out * angle.cos(),
-                self.site.z as f32 + out * angle.sin(),
-            );
+            let (x, z) = self.at(out, angle);
             let reach = radius * 1.3;
             let clear = (x - fall.0 as f32).hypot(z - fall.1 as f32) > reach + ISLAND_CLEAR
                 && out + reach < self.base(angle) - LEAN - 30.0
@@ -399,13 +396,7 @@ impl Cavern {
     /// The lake's cell at `y` (at most `ISLAND_HIGHEST` over `LAKE_TOP`) of a column whose bed is
     /// `bed` and island's ground `island`: the island's rock, grassed over the water; the water;
     /// the bed's lake light and the slate under it. None under that, nor in the air.
-    pub(crate) fn lake_cell(
-        &self,
-        bed: i32,
-        island: Option<i32>,
-        _column: &Column,
-        y: i32,
-    ) -> Option<Cell> {
+    pub(crate) fn lake_cell(&self, bed: i32, island: Option<i32>, y: i32) -> Option<Cell> {
         if y < bed - BED_SKIN {
             return None;
         }

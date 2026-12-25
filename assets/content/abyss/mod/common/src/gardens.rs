@@ -14,7 +14,7 @@
 //! (`TerracePlan::rows`), and the needle's skin, moss and lianas take them in.
 //!
 //! The terraces are drawn by rejection: 2 to 4 on each needle (1 or 2 on each island), at
-//! heights 25 apart, each arc kept clear of the centre's void, the wall, the galleries' plan, the
+//! heights 25 apart, each arc kept clear of the centre's void, the wall, the cradles, the
 //! rivers' curtains, the pools' cascades and the Lagoon.
 //!
 //! An island is a needle standing from the Lagoon and stopping under the Veil: its radius
@@ -93,9 +93,8 @@ const RISE_SPACING: f32 = 16.0;
 const UNDER_ISLAND_TOP: i32 = 20;
 /// The skin's samples along an arc, in rad.
 const SKIN_STEP: f32 = 0.04;
-/// What a terrace keeps clear of: the centre's void, the wall, the galleries' plan, a curtain,
-/// a pool's cascade, the Lagoon's ground under it (the galleries' plan is the old ledges' and
-/// their bridges', of which only the cradles are left: `off_cradles`).
+/// What a terrace keeps clear of: the centre's void, the wall, the cradles (`off_cradles`), a
+/// curtain, a pool's cascade, the Lagoon's ground under it.
 const OFF_VOID: f32 = 2.0;
 const OFF_WALL: f32 = 8.0;
 const OFF_CURTAIN: f32 = 6.0;
@@ -277,13 +276,7 @@ pub(crate) fn near_terrace(
 /// each cradle at a gallery's mouth (the cradles are planned after the gardens, from the
 /// galleries alone).
 pub(crate) fn off_cradles(shape: &Shape, (x, z): (f32, f32), y: i32, radius: f32) -> bool {
-    let plan = &shape.plan;
-    plan.galleries.iter().zip(&plan.ledges).all(|(g, l)| {
-        let top = l.ledge.top - 1;
-        let (mx, mz) = g.mouth;
-        !(top - CRADLE_UNDER..=top + CRADLE_OVER).contains(&y)
-            || (x - mx).hypot(z - mz) >= radius + CRADLE_ACROSS + OFF_CRADLE
-    })
+    clear_of_cradles(shape, &[(x, z)], (y, y), radius)
 }
 
 /// Whether the discs of `radius` around the world points `points`, in the rows `lo` to `hi`,
@@ -614,7 +607,7 @@ fn terrace_grass(
     j: usize,
 ) -> Vec<(i32, i32, i32)> {
     let t = &p.terraces[j];
-    let (x0, z0, out) = (t.terrace.x, t.terrace.z, t.out.ceil() as i32 + 1);
+    let (x0, z0) = (t.terrace.x, t.terrace.z);
     // the columns of the box of its arc (its axis, its ends and the quarters it passes, at its
     // farthest), a block wider: no other column holds it (`rows`)
     let tr = &t.terrace;
@@ -631,10 +624,8 @@ fn terrace_grass(
     for (ex, ez) in ends {
         (bx0, bx1, bz0, bz1) = (bx0.min(ex), bx1.max(ex), bz0.min(ez), bz1.max(ez));
     }
-    let xs = ((x0 + bx0 - 1.0).floor() as i32).max(x0 as i32 - out)
-        ..=((x0 + bx1 + 1.0).ceil() as i32).min(x0 as i32 + out);
-    let zs = ((z0 + bz0 - 1.0).floor() as i32).max(z0 as i32 - out)
-        ..=((z0 + bz1 + 1.0).ceil() as i32).min(z0 as i32 + out);
+    let xs = (x0 + bx0 - 1.0).floor() as i32..=(x0 + bx1 + 1.0).ceil() as i32;
+    let zs = (z0 + bz0 - 1.0).floor() as i32..=(z0 + bz1 + 1.0).ceil() as i32;
     let mut grass = Vec::new();
     for x in xs {
         for z in zs.clone() {

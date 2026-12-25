@@ -16,8 +16,6 @@ pub struct Gallery {
     pub end: [i32; 3],
 }
 
-/// The first ledge with a gallery: every ledge has one.
-const FIRST: usize = 0;
 /// Half the width of a gallery's air, and how thick its skin of rootstone is.
 const HALF_WIDTH: f32 = 2.5;
 const HEIGHT: i32 = 5;
@@ -56,7 +54,7 @@ pub(crate) struct GalleryPlan {
 pub(crate) fn gallery_plans(shape: &Shape, ledges: &[LedgePlan]) -> Vec<GalleryPlan> {
     let site = &shape.site;
     let signed = |n| uniform(site, n, (-1.0, 1.0));
-    (FIRST..ledges.len())
+    (0..ledges.len())
         .map(|n| {
             let ledge = &ledges[n].ledge;
             let salt = 36 + 3 * n as u64;

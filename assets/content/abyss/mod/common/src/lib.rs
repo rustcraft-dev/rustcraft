@@ -573,6 +573,24 @@ pub(crate) fn site_shapes() -> &'static [Shape] {
         })
     })
 }
+/// The steps along x, y and z and along the diagonals of the planes through y, up to `reach`.
+#[cfg(test)]
+pub(crate) fn steps_around(reach: i32) -> Vec<(i32, i32, i32)> {
+    (1..=reach)
+        .flat_map(|d| {
+            [
+                (d, 0, 0),
+                (0, d, 0),
+                (0, 0, d),
+                (d, d, 0),
+                (d, -d, 0),
+                (0, d, d),
+                (0, d, -d),
+            ]
+        })
+        .flat_map(|(a, b, c)| [(a, b, c), (-a, -b, -c)])
+        .collect()
+}
 /// Sites of assorted phases and turns, centred on the origin, for the tests and the previews.
 pub const SITES: [Site; 6] = [
     TEST_SITE,
@@ -741,20 +759,7 @@ mod tests {
         // the engine's liquids there stay still.
         // The galleries, under `GALLERY_TOP` where the engine's world is whole bedrock, are
         // carved in the rock with no margin: only the shaft's own air counts there
-        let steps: Vec<(i32, i32, i32)> = (1..=LIQUID_MARGIN)
-            .flat_map(|d| {
-                [
-                    (d, 0, 0),
-                    (0, d, 0),
-                    (0, 0, d),
-                    (d, d, 0),
-                    (d, -d, 0),
-                    (0, d, d),
-                    (0, d, -d),
-                ]
-            })
-            .flat_map(|(a, b, c)| [(a, b, c), (-a, -b, -c)])
-            .collect();
+        let steps = steps_around(LIQUID_MARGIN);
         // the grounds of `test_shape` and `sloped_shape`, each shape made and checked on a thread
         // of its own
         let grounds: [fn(i32, i32) -> i32; 2] = [|_, _| TEST_GROUND, sloped_ground];

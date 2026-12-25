@@ -101,13 +101,7 @@ const KEY: u64 = 0x5345_5549_4C21_2121;
 const VAULT_SALT: u64 = 1;
 const SIDE_SALT: u64 = 2;
 
-/// The plan of the module, drawn once for the shape (`Shape::threshold`).
-#[derive(Default)]
-pub(crate) struct ThresholdPlan {
-    hall: Option<Hall>,
-}
-
-/// The hall and the window of a shape.
+/// The plan of the module, drawn once for the shape (`Shape::threshold`): the hall and the window.
 pub(crate) struct Hall {
     key: u64,
     /// La Fenêtre's centre column.
@@ -206,7 +200,7 @@ fn gap(a: f32, b: f32) -> f32 {
 }
 
 /// Draws the plan from the shape planned so far (`Shape::planned`).
-pub(crate) fn plan(shape: &Shape) -> ThresholdPlan {
+pub(crate) fn plan(shape: &Shape) -> Hall {
     let site = &shape.site;
     let w = window_centre(site);
     let door = hall_door(site);
@@ -243,7 +237,7 @@ pub(crate) fn plan(shape: &Shape) -> ThresholdPlan {
     };
     hall.spring = floor_radius(&hall, stream_angle) + GROTTO_IN;
     hall.planted = plant(&hall, door_angle);
-    ThresholdPlan { hall: Some(hall) }
+    hall
 }
 
 /// The dome's radius at its floor, at the angle `angle` from `W`.
@@ -402,7 +396,7 @@ impl ThresholdColumn {
 
 /// The hall and window of a shape, if planned.
 pub(crate) fn hall(shape: &Shape) -> Option<&Hall> {
-    shape.threshold.hall.as_ref()
+    shape.threshold.as_ref()
 }
 
 /// The cell of the hall or the window at `y` (any y under `FLOOR_Y`), if they put one there:

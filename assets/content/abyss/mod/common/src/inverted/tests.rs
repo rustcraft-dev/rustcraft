@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use super::forest::Class;
 use super::*;
 use crate::leaning::on_ray;
-use crate::{column, tested, Shape, DIVIDE_Y, SITES, SLAB_TOP, TEST_GROUND};
+use crate::{column, steps_around, tested, Shape, DIVIDE_Y, SITES, SLAB_TOP, TEST_GROUND};
 use Material::*;
 
 /// Whether a cell is open: air, water, or what a body or the water goes through.
@@ -106,21 +106,7 @@ fn skin_columns(shape: &Shape) -> Vec<(i32, i32)> {
 fn no_bedrock_shows_within_three_of_the_deep_s_air_and_water() {
     // every cell the engine keeps (its bedrock) has no open cell within 3 along x, y or z, nor
     // along the diagonals of the planes through y, under la Dalle's top and in the hall
-    let steps: Vec<(i32, i32, i32)> = (1..=3)
-        .flat_map(|d| {
-            [
-                (d, 0, 0),
-                (0, d, 0),
-                (0, 0, d),
-                (d, d, 0),
-                (d, -d, 0),
-                (0, d, d),
-                (0, d, -d),
-            ]
-        })
-        .flat_map(|(a, b, c)| [(a, b, c), (-a, -b, -c)])
-        .collect();
-    let steps = &steps;
+    let steps = &steps_around(3);
     std::thread::scope(|scope| {
         for site in [SITES[0], SITES[3]] {
             scope.spawn(move || {

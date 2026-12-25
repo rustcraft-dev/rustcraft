@@ -286,8 +286,7 @@ impl Pillar {
                     let material = match (ground, t.upright) {
                         (true, true) => Material::Grass,
                         (true, false) => Material::Underturf,
-                        (false, true) if y == t.y => Material::Dirt,
-                        (false, false) if y == t.y => Material::Dirt,
+                        (false, _) if y == t.y => Material::Dirt,
                         _ => Material::Stone(Stone::Slate),
                     };
                     return Some(Cell::Face(material));

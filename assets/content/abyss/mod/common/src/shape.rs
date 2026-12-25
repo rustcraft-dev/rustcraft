@@ -39,8 +39,8 @@ pub struct Shape {
     /// The plans of the deep under the Lagoon: the drowned caves and les Yeux, the Salle du
     /// Seuil with la Fenêtre, and the Forêt renversée over the lake.
     pub(crate) drowned: crate::drowned::DrownedPlan,
-    pub(crate) threshold: crate::threshold::ThresholdPlan,
-    pub(crate) inverted: crate::inverted::InvertedPlan,
+    pub(crate) threshold: Option<crate::threshold::Hall>,
+    pub(crate) inverted: Option<crate::inverted::Deep>,
     /// The swifts' colonies, drawn the first time they are asked for (`Shape::colonies`): the
     /// worldgen never asks.
     pub(crate) colonies: OnceLock<Vec<Colony>>,
@@ -128,7 +128,7 @@ impl Shape {
         crate::cliffs::plant(&shape, &mut planter);
         shape.garden = planter.planted();
         // the Salle du Seuil with la Fenêtre, and the forest under la Dalle
-        shape.threshold = crate::threshold::plan(&shape);
+        shape.threshold = Some(crate::threshold::plan(&shape));
         shape.inverted = crate::inverted::plan(&shape);
         shape
     }

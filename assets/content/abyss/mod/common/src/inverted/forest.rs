@@ -149,20 +149,15 @@ fn under(cavern: &Cavern, x: i32, z: i32) -> i32 {
 }
 
 /// Plants the forest under la Dalle and the terraces' trees.
-pub(crate) fn plant(
-    cavern: &Cavern,
-    pillars: &[Pillar],
-    w: (i32, i32),
-) -> (Vec<Tree>, Option<Planted>) {
+pub(crate) fn plant(cavern: &Cavern, pillars: &[Pillar]) -> (Vec<Tree>, Option<Planted>) {
     let key = cavern.key;
     let mut planter = Planter::default();
     let mut trees: Vec<Tree> = Vec::new();
-    let (sx, sz) = cavern.at(0.0, 0.0);
-    let (sx, sz) = (sx as i32, sz as i32);
+    let (sx, sz) = (cavern.site().x, cavern.site().z);
     // where a tree of extent `extent` (its crown's reach and its limbs') may hang from `(x, z)`
     let clear = |x: f32, z: f32, extent: f32| {
         let (r, angle) = cavern.polar(x, z);
-        (x - w.0 as f32).hypot(z - w.1 as f32) - extent > FROM_WINDOW
+        (x - cavern.w.0 as f32).hypot(z - cavern.w.1 as f32) - extent > FROM_WINDOW
             && r + extent < cavern.base(angle) - FROM_WALL
             && pillars.iter().all(|p| {
                 let d = (x - p.x).hypot(z - p.z);
@@ -318,21 +313,14 @@ pub(crate) fn plant(
             }
         }
     }
-    plant_crystals(cavern, pillars, w, &trees, &mut planter);
+    plant_crystals(cavern, pillars, &trees, &mut planter);
     (trees, planter.planted())
 }
 
 /// The teal crystals out of the underside, out of la Fenêtre's ring and the curve to the wall.
-fn plant_crystals(
-    cavern: &Cavern,
-    pillars: &[Pillar],
-    w: (i32, i32),
-    trees: &[Tree],
-    planter: &mut Planter,
-) {
+fn plant_crystals(cavern: &Cavern, pillars: &[Pillar], trees: &[Tree], planter: &mut Planter) {
     let key = cavern.key;
-    let (sx, sz) = cavern.at(0.0, 0.0);
-    let (sx, sz) = (sx as i32, sz as i32);
+    let (sx, sz) = (cavern.site().x, cavern.site().z);
     let reach = 300 / CRYSTAL_GRID + 1;
     for i in -reach..reach {
         for j in -reach..reach {
@@ -346,7 +334,7 @@ fn plant_crystals(
             let near_trunk = trees.iter().any(|t| {
                 t.hanging && (t.x - x).abs() <= t.side + 1 && (t.z - z).abs() <= t.side + 1
             });
-            if ((x - w.0) as f32).hypot((z - w.1) as f32) < FROM_WINDOW + 8.0
+            if ((x - cavern.w.0) as f32).hypot((z - cavern.w.1) as f32) < FROM_WINDOW + 8.0
                 || r > cavern.base(angle) - FROM_WALL
                 || pillars.iter().any(|p| p.holds(x, z))
                 || near_trunk

@@ -6,8 +6,8 @@
 //! walls, plus a skin of 4: la Dalle is slate from its top down to its underside, which rolls in
 //! inverted hills and dells from `SLAB_BOTTOM` round la Fenêtre down to about -460, then curves
 //! down into the walls; the walls lean out toward the lake, fluted, with spires hanging from
-//! their tops toward the lake, mossy near la Dalle. The great lake fills the cavern's floor, 5 to
-//! 9 deep over a bed of lake light, with a few islands. Three great pillars (`pillars`) stand
+//! their tops toward the lake, mossy near la Dalle. The great lake fills the cavern's floor, 2 to
+//! 4 deep over a bed of lake light, with a few islands. Three great pillars (`pillars`) stand
 //! from la Dalle down to the lake, with terraces: inverted gardens over la Ligne de partage,
 //! upright ones under it. The forest (`forest`) hangs from the underside: trunks 18 to 92 long
 //! with dome crowns at their low end, the giants 2 by 2 or 3 by 3 with limbs and buttress roots;
@@ -34,13 +34,8 @@ const SKIN: f32 = 4.0;
 /// The rows of rock under the lake's bed.
 const BED_SKIN: i32 = 3;
 
-/// The plan of the module, drawn once for the shape (`Shape::inverted`).
-#[derive(Default)]
-pub(crate) struct InvertedPlan {
-    deep: Option<Deep>,
-}
-
-/// The cavern under la Dalle, its pillars, and the cells planted in it.
+/// The plan of the module, drawn once for the shape (`Shape::inverted`): the cavern under la
+/// Dalle, its pillars, and the cells planted in it.
 pub(crate) struct Deep {
     pub(crate) cavern: Cavern,
     pub(crate) pillars: Vec<Pillar>,
@@ -67,27 +62,23 @@ pub(crate) fn smooth(t: f32) -> f32 {
 }
 
 /// Draws the plan from the shape planned so far (`Shape::planned`).
-pub(crate) fn plan(shape: &Shape) -> InvertedPlan {
-    let Some(hall) = hall(shape) else {
-        return InvertedPlan::default();
-    };
+pub(crate) fn plan(shape: &Shape) -> Option<Deep> {
+    let hall = hall(shape)?;
     let mut cavern = Cavern::new(&shape.site, hall.w);
     let pillars = pillars::plan(&cavern, hall.w);
     cavern.plan_islands(&pillars, hall.fall);
-    let (trees, planted) = forest::plant(&cavern, &pillars, hall.w);
-    InvertedPlan {
-        deep: Some(Deep {
-            cavern,
-            pillars,
-            trees,
-            planted,
-        }),
-    }
+    let (trees, planted) = forest::plant(&cavern, &pillars);
+    Some(Deep {
+        cavern,
+        pillars,
+        trees,
+        planted,
+    })
 }
 
 /// The deep of a shape, if planned.
 pub(crate) fn deep(shape: &Shape) -> Option<&Deep> {
-    shape.inverted.deep.as_ref()
+    shape.inverted.as_ref()
 }
 
 /// What the forest puts in a column, worked out once (`Column::inverted`).
@@ -168,10 +159,8 @@ pub(crate) fn inverted_cell(column: &Column, y: i32) -> Option<Cell> {
         }));
     }
     if y == c.under {
-        if let Some(turf) = c.turf {
-            return Some(Cell::Face(turf));
-        }
-        return Some(Cell::Face(Material::Stone(Stone::Slate)));
+        let slate = Material::Stone(Stone::Slate);
+        return Some(Cell::Face(c.turf.unwrap_or(slate)));
     }
     if let Some(wall) = &c.wall {
         if let Some(material) = cavern.wall_cell(wall, column, y) {
@@ -184,7 +173,7 @@ pub(crate) fn inverted_cell(column: &Column, y: i32) -> Option<Cell> {
         }
     }
     if y <= LAKE_TOP + cavern::ISLAND_HIGHEST {
-        if let Some(cell) = cavern.lake_cell(c.bed, c.island, column, y) {
+        if let Some(cell) = cavern.lake_cell(c.bed, c.island, y) {
             return Some(cell);
         }
         if y <= LAKE_TOP {

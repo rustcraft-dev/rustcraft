@@ -240,7 +240,7 @@ pub(crate) fn span_at(spans: &[Span], y: i32) -> Option<&Span> {
 
 impl Leaning {
     /// The leaning trees of `shape`, whose rivers, traces and staircases are planned, over the
-    /// engine's ground `ground`: their angles by rejection.
+    /// engine's ground `ground`: their angles by a sweep.
     pub(crate) fn new(shape: &Shape, ground: &dyn Fn(i32, i32) -> i32) -> Self {
         let site = &shape.site;
         let centre = |x: i32, z: i32| ((z - site.z) as f32 + 0.5).atan2((x - site.x) as f32 + 0.5);
