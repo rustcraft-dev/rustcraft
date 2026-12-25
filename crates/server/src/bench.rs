@@ -31,6 +31,7 @@ use rustcraft_protocol::api::{
     HabitantsPolicy, HallView, NetworkGameInfo, NetworkPlace, NetworkProfile,
     PartyPresenceResponse, RealmAddress, RealmConfig, RealmKind, ResultsRequest, ResultsResponse,
 };
+pub use shared::bench::{BENCH_HOST_PREFIX, BENCH_VEHICLES, BENCH_WORLD_PREFIX};
 use shared::messages::{PlayerId, ServerToClientMessage};
 use shared::players::game_mode::GameMode;
 use shared::world::liquid::Liquid;
@@ -45,11 +46,6 @@ use crate::network::extensions::SendGameMessageExtension;
 use crate::world::data::ServerWorldMap;
 use crate::world::generation::{standing_on, WorldGenerator};
 use crate::world::simulation::LoadedGenerator;
-
-/// The start of the host of the places the bench hub gives, which no server has: `lobby` after
-/// it for the way back, a game's id for another game. The client knows it too
-/// (`client::bench::BENCH_HOST_PREFIX`).
-pub const BENCH_HOST_PREFIX: &str = "bench-";
 
 /// The folder of the game folder that holds what the bench keeps: the ghosts of its runs.
 pub const BENCH_DIR: &str = "bench";
@@ -562,8 +558,8 @@ pub fn bench_world() -> NewWorldSettings {
 }
 
 /// Runs a server of the bench on `socket` for the network pack `game` until it stops: `config`
-/// with the bench's world, and a bench hub for the time it runs; or, for a world of a content
-/// pack ([`BENCH_WORLD_PREFIX`]), that world (`run_pack_world`). The solo server of the game runs
+/// with the bench's world, and a bench hub for the time it runs; or, for the vehicles
+/// ([`BENCH_VEHICLES`]) or a content pack ([`BENCH_WORLD_PREFIX`]), a world (`run_open_world`). The solo server of the game runs
 /// it in place of `crate::init` (`client::local_server`).
 pub fn run(
     socket: UdpSocket,
@@ -572,43 +568,25 @@ pub fn run(
     game: &str,
 ) -> Result<(), String> {
     if game == BENCH_VEHICLES {
-        return run_vehicles_world(socket, config, paths);
+        info!("The bench opens a new world of the vehicles");
+        let options = ServerOptions {
+            vehicle_showground: true,
+            ..ServerOptions::default()
+        };
+        return run_open_world(socket, config, paths, options);
     }
     match game.strip_prefix(BENCH_WORLD_PREFIX) {
-        Some(pack) => run_pack_world(socket, config, paths, pack),
+        Some(pack) => {
+            info!("The bench opens a new world of the pack {pack}");
+            let options = ServerOptions {
+                spawn_at_rim: Some(pack.to_string()),
+                ..ServerOptions::default()
+            };
+            run_open_world(socket, config, paths, options)
+        }
         None => run_with_status(socket, None, config, paths, game),
     }
 }
-
-/// The id of the world of the vehicles on the bench: every vehicle of the game on a showground
-/// (`vehicles::showground`). The client knows it too (`client::bench::BENCH_VEHICLES`).
-pub const BENCH_VEHICLES: &str = "vehicles";
-
-/// Runs a new world of the bench with every vehicle of the game on `socket` until it stops: a
-/// new world as by default, its round Earth, its Moon and its planets, of the seed of `config`
-/// if it has one, never saved, its players in Creative, a showground at its spawn
-/// (`vehicles::showground`); with the mods of the content's packs, as a world of the game: the
-/// Space's put the Moon and the planets in its sky.
-fn run_vehicles_world(
-    socket: UdpSocket,
-    mut config: GameServerConfig,
-    paths: GameFolderPaths,
-) -> Result<(), String> {
-    info!("The bench opens a new world of the vehicles");
-    config.world_name = BENCH_WORLD.to_string();
-    config.new_world = bench_pack_world(config.new_world.seed);
-    config.mods = ModSource::Packs;
-    let options = ServerOptions {
-        ephemeral: true,
-        vehicle_showground: true,
-        ..ServerOptions::default()
-    };
-    init_with_options(socket, None, config, paths, None, options)
-}
-
-/// The start of the id of a world of the bench, before the name of a pack of the content
-/// (`world:abyss`). The client knows it too (`client::bench::BENCH_WORLD_PREFIX`).
-pub const BENCH_WORLD_PREFIX: &str = "world:";
 
 /// The world of a content pack on the bench, of `seed` (a random one without): made as a new
 /// world is by default, its players in Creative.
@@ -620,23 +598,23 @@ pub fn bench_pack_world(seed: Option<u32>) -> NewWorldSettings {
     }
 }
 
-/// Runs a new world of the bench for the content pack `pack` on `socket` until it stops: never
-/// saved, of the seed of `config` if it has one (the tests), with the mods of the packs of the
-/// content, its players spawning at the rim of the place `pack` of its mod (`spawn_at_rim`).
-fn run_pack_world(
+/// Runs a new world of the bench on `socket` until it stops: a new world as by default, its round
+/// Earth, its Moon and its planets, of the seed of `config` if it has one (the tests), never
+/// saved, its players in Creative; with the mods of the packs of the content, as a world of the
+/// game: the Space's put the Moon and the planets in its sky. `options` says where its players
+/// spawn: on the showground of the vehicles, or at the rim of the place of a pack.
+fn run_open_world(
     socket: UdpSocket,
     mut config: GameServerConfig,
     paths: GameFolderPaths,
-    pack: &str,
+    options: ServerOptions,
 ) -> Result<(), String> {
-    info!("The bench opens a new world of the pack {pack}");
     config.world_name = BENCH_WORLD.to_string();
     config.new_world = bench_pack_world(config.new_world.seed);
     config.mods = ModSource::Packs;
     let options = ServerOptions {
         ephemeral: true,
-        spawn_at_rim: Some(pack.to_string()),
-        ..ServerOptions::default()
+        ..options
     };
     init_with_options(socket, None, config, paths, None, options)
 }

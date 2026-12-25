@@ -29,21 +29,13 @@ use crate::ui::menus::solo::SelectedWorld;
 use crate::ui::menus::worlds::start_world;
 use crate::ui::menus::MenuState;
 use crate::ui::widgets::toast::{show_toast, ToastKind};
+pub use shared::bench::{BENCH_HOST_PREFIX, BENCH_VEHICLES, BENCH_WORLD_PREFIX};
 use shared::messages::FullChatMessage;
 use shared::paths::network_folder;
 use shared::GameFolderPaths;
 
-/// The start of the host of the places the bench hub gives (`server::bench::BENCH_HOST_PREFIX`),
-/// which no server has: [`BENCH_LOBBY`] after it for the way back, a game's id for another game.
-pub const BENCH_HOST_PREFIX: &str = "bench-";
 /// The place of the way back from a game of the bench: its menu.
 pub const BENCH_LOBBY: &str = "lobby";
-/// The start of the id of a world of the bench, before the name of a pack of the content
-/// (`world:abyss`), as the server knows it (`server::bench::BENCH_WORLD_PREFIX`).
-pub const BENCH_WORLD_PREFIX: &str = "world:";
-/// The world of the vehicles on the bench: every vehicle of the game on a showground at the
-/// spawn of a new world (`server::bench::BENCH_VEHICLES`).
-pub const BENCH_VEHICLES: &str = "vehicles";
 /// The pack whose mods the world of the vehicles is built with: the Space, whose worldgen puts
 /// the Moon and the planets in the sky for the ships to reach.
 pub const VEHICLES_PACK: &str = "space";

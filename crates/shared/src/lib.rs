@@ -7,6 +7,7 @@ use std::sync::{Arc, RwLock};
 
 use bevy_ecs::resource::Resource;
 
+pub mod bench;
 pub mod bug;
 pub mod channels;
 pub mod claude;
