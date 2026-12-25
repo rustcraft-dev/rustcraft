@@ -54,7 +54,7 @@ content or a mod read again. The journal then stops at the tick before.
 - Draw from `shared::dice::rng()`.
 - Ask the outside through `heard`, from the thread of the server. A new `Source` goes last.
 - Do not let the order of a `std::collections::HashMap` decide anything: its hasher is seeded by the
-  machine. Sort, or take Bevy's.
+  machine. Sort, or take Bevy's; one of Bevy's filled in the order of a `std` one is no better.
 - `crates/server/tests/determinism.rs` plays a night twice; `crates/server/tests/reruns.rs` plays
   every game of the network and a solo world with a client, then reruns their journals.
 

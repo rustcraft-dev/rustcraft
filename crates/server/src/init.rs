@@ -876,6 +876,10 @@ pub(crate) fn load_world(
     chunks.ziplines_mut().replace(world_data.ziplines);
     chunks.power_lines_mut().replace(world_data.power_lines);
     chunks.tracks_mut().replace(world_data.tracks);
+    // In the order of their ids: a `std` map gives them in another at each load, and the order
+    // they are put in is the one they act and draw their dice in, which a rerun plays again
+    let mut mobs: Vec<_> = world_data.mobs.into_iter().collect();
+    mobs.sort_unstable_by_key(|(id, _)| *id);
     let mut world_map = ServerWorldMap {
         // the folder the world was loaded from, whatever name its file claims
         name: world_name.to_string(),
@@ -884,7 +888,7 @@ pub(crate) fn load_world(
         render_distances: Default::default(),
         headings: Default::default(),
         players: HashMap::new(),
-        mobs: world_data.mobs.into_iter().collect(),
+        mobs: mobs.into_iter().collect(),
         orphaned_mobs: world_data.orphaned_mobs,
         saved_mob_names: world_data.mob_names.unwrap_or_default(),
         awake_mobs: Default::default(),
@@ -1211,6 +1215,31 @@ mod tests {
             status.local_addr().unwrap().port(),
             game.local_addr().unwrap().port() + 1
         );
+    }
+
+    /// The bug caught: a saved world whose mobs went in the order of a `std` map, another at each
+    /// load, so that they drew the dice in another order in a rerun of its journal.
+    #[test]
+    fn the_mobs_of_a_saved_world_go_in_the_same_order_at_every_load() {
+        use shared::world::meta::{write_meta, WorldMeta};
+        use shared::world::{MobId, MobKind, ServerMob};
+        let tmp = tempfile::tempdir().unwrap();
+        let paths = GameFolderPaths {
+            game_folder_path: tmp.path().into(),
+            assets_folder_path: tmp.path().into(),
+        };
+        let mobs = (0..500)
+            .map(|id| (id, ServerMob::new(MobKind::Sheep, Vec3::ZERO)))
+            .collect();
+        let dir = world_dir(&paths, "w").unwrap();
+        std::fs::create_dir_all(&dir).unwrap();
+        write_meta(&dir, &WorldMeta::new("w".into(), WorldSeed(1), 0, mobs)).unwrap();
+
+        let order = || -> Vec<MobId> {
+            let (map, ..) = load_world("w", &paths, &Default::default(), false).unwrap();
+            map.mobs.keys().copied().collect()
+        };
+        assert_eq!(order(), order());
     }
 
     #[test]
