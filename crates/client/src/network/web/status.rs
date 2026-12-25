@@ -7,7 +7,6 @@ use web_time::{Duration, Instant};
 
 use bevy::tasks::futures_lite::future;
 use shared::status::{status_port, StatusReply, StatusRequest};
-use shared::PROTOCOL_ID;
 
 use super::socket::GatewaySocket;
 use crate::network::address::parse_server_address;
@@ -54,15 +53,7 @@ impl StatusLine {
                 let Some(&(_, at)) = sent.iter().find(|(nonce, _)| *nonce == reply.nonce) else {
                     continue;
                 };
-                return if reply.protocol == PROTOCOL_ID {
-                    ServerStatus::Online {
-                        players: reply.players,
-                        max_players: reply.max_players,
-                        latency: at.elapsed(),
-                    }
-                } else {
-                    ServerStatus::Incompatible
-                };
+                return ServerStatus::of_reply(&reply, at.elapsed());
             }
             if let Some(closed) = self.socket.closed() {
                 // a gateway that would not carry it: no status in a page; else no answer

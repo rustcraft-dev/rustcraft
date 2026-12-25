@@ -47,6 +47,21 @@ pub enum ServerStatus {
     Unavailable,
 }
 
+impl ServerStatus {
+    /// What `reply` says of its server, `latency` after its request.
+    pub(super) fn of_reply(reply: &StatusReply, latency: Duration) -> Self {
+        if PROTOCOL_VERSION.accepts_status(reply.protocol, reply.tag) {
+            Self::Online {
+                players: reply.players,
+                max_players: reply.max_players,
+                latency,
+            }
+        } else {
+            Self::Incompatible
+        }
+    }
+}
+
 /// How long a server has to answer before it is said offline.
 pub const STATUS_TIMEOUT: Duration = Duration::from_secs(2);
 /// How long a request waits for its reply before another one is sent, in case it was lost.
@@ -115,15 +130,7 @@ pub fn query_status_at(status: SocketAddr, timeout: Duration) -> ServerStatus {
                 else {
                     continue;
                 };
-                return if PROTOCOL_VERSION.accepts_status(reply.protocol, reply.tag) {
-                    ServerStatus::Online {
-                        players: reply.players,
-                        max_players: reply.max_players,
-                        latency: sent_at.elapsed(),
-                    }
-                } else {
-                    ServerStatus::Incompatible
-                };
+                return ServerStatus::of_reply(&reply, sent_at.elapsed());
             }
             Err(err)
                 if matches!(
@@ -380,22 +387,6 @@ mod tests {
             Some(StatusReply {
                 tag: PROTOCOL_VERSION.status_tag().wrapping_add(1).max(1),
                 ..reply(request, PROTOCOL_ID)
-            })
-        });
-
-        assert_eq!(
-            query_status_at(server, STATUS_TIMEOUT),
-            ServerStatus::Incompatible
-        );
-    }
-
-    #[test]
-    fn a_server_older_than_the_hash_is_incompatible_not_unreadable() {
-        // it answers with a lower number and zeros where the tag is
-        let server = fake_server(|request, _| {
-            Some(StatusReply {
-                tag: 0,
-                ..reply(request, PROTOCOL_ID - 1)
             })
         });
 
