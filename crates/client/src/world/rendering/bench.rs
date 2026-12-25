@@ -44,7 +44,7 @@ use bevy::{
 use serde_json::{json, Value};
 use shared::world::{
     render_distance_offsets, within_render_distance, BlockData, BlockDirection, BlockId, Chunk,
-    ChunkMap, ItemId, TerrainNoises, SIX_OFFSETS,
+    ChunkMap, ItemId, Sheets, TerrainNoises, SIX_OFFSETS,
 };
 use shared::{GameFolderPaths, CHUNK_SIZE};
 
@@ -142,30 +142,7 @@ impl Scene {
 
     /// The chunks of the scene in the world of `seed`.
     fn generate_seeded(&self, seed: u32) -> ChunkMap {
-        let positions = self.chunk_positions();
-        let threads = std::thread::available_parallelism().map_or(4, |n| n.get());
-        let generator = &server::WorldGenerator::flat(seed);
-        let chunks: Vec<_> = std::thread::scope(|scope| {
-            let workers: Vec<_> = positions
-                .chunks(positions.len().div_ceil(threads))
-                .map(|part| {
-                    scope.spawn(move || {
-                        part.iter()
-                            .map(|pos| (*pos, generator.generate_chunk(*pos)))
-                            .collect::<Vec<_>>()
-                    })
-                })
-                .collect();
-            workers
-                .into_iter()
-                .flat_map(|worker| worker.join().unwrap())
-                .collect()
-        });
-        let mut world = ChunkMap::default();
-        for (pos, chunk) in chunks {
-            world.insert_chunk(pos, chunk);
-        }
-        world
+        generate_chunks(&self.chunk_positions(), seed)
     }
 
     /// The chunk of the ground at the centre of the scene: the highest one that has blocks.
@@ -177,6 +154,59 @@ impl Scene {
             .find(|pos| world.chunk(*pos).is_some_and(|chunk| !chunk.is_empty()))
             .expect("the scene has ground")
     }
+}
+
+/// The chunks at `positions` in the world of `seed`, generated on every core.
+pub(super) fn generate_chunks(positions: &[IVec3], seed: u32) -> ChunkMap {
+    let threads = std::thread::available_parallelism().map_or(4, |n| n.get());
+    let generator = &server::WorldGenerator::flat(seed);
+    let chunks: Vec<_> = std::thread::scope(|scope| {
+        let workers: Vec<_> = positions
+            .chunks(positions.len().div_ceil(threads))
+            .map(|part| {
+                scope.spawn(move || {
+                    part.iter()
+                        .map(|pos| (*pos, generator.generate_chunk(*pos)))
+                        .collect::<Vec<_>>()
+                })
+            })
+            .collect();
+        workers
+            .into_iter()
+            .flat_map(|worker| worker.join().unwrap())
+            .collect()
+    });
+    let mut world = ChunkMap::default();
+    for (pos, chunk) in chunks {
+        world.insert_chunk(pos, chunk);
+    }
+    world
+}
+
+/// The Moon's sheets (`round_test_system`), at the heights of the generated ground, and the
+/// positions of their chunks in `layers`.
+fn moon(layers: std::ops::Range<i32>) -> (Sheets, Vec<IVec3>) {
+    let sheets = Sheets {
+        side: 320,
+        pitch: 576,
+        middle: IVec2::ZERO,
+        sea: 64,
+        bottom: 0,
+        top: 352,
+        corner: 5.0,
+    };
+    let mut positions = Vec::new();
+    for face in 0..6 {
+        let first = (sheets.centre(face) - sheets.half()) / CHUNK_SIZE;
+        for x in 0..sheets.side / CHUNK_SIZE {
+            for z in 0..sheets.side / CHUNK_SIZE {
+                for y in layers.clone() {
+                    positions.push(IVec3::new(first.x + x, y, first.y + z));
+                }
+            }
+        }
+    }
+    (sheets, positions)
 }
 
 /// An index for each block texture of the game, as the mesher only reads their indices.
@@ -782,14 +812,8 @@ impl Drawing {
         self.apps.main.world_mut()
     }
 
-    /// Meshes every chunk of `world` and shows it, as `world_render_system` does, instead of the
-    /// chunks shown before.
-    fn show(&mut self, world: &ChunkMap) -> MeshStats {
-        self.show_seeded(world, SEED)
-    }
-
-    /// `show` for chunks of the world of `seed`.
-    fn show_seeded(&mut self, world: &ChunkMap, seed: u32) -> MeshStats {
+    /// Takes the chunks shown away.
+    fn clear(&mut self) {
         let shown: Vec<Entity> = self
             .world_mut()
             .query_filtered::<Entity, With<MeshMaterial3d<ChunkMaterial>>>()
@@ -798,14 +822,23 @@ impl Drawing {
         for entity in shown {
             self.world_mut().despawn(entity);
         }
-        let looks = self
-            .world()
-            .resource::<MaterialResource>()
-            .blocks
-            .as_ref()
-            .unwrap()
-            .looks
-            .clone();
+    }
+
+    fn looks(&self) -> Arc<BlockLooks> {
+        let materials = self.world().resource::<MaterialResource>();
+        materials.blocks.as_ref().unwrap().looks.clone()
+    }
+
+    /// Meshes every chunk of `world` and shows it, as `world_render_system` does, instead of the
+    /// chunks shown before.
+    fn show(&mut self, world: &ChunkMap) -> MeshStats {
+        self.show_seeded(world, SEED)
+    }
+
+    /// `show` for chunks of the world of `seed`.
+    fn show_seeded(&mut self, world: &ChunkMap, seed: u32) -> MeshStats {
+        self.clear();
+        let looks = self.looks();
         // The grass and the leaves take the colours of the climate, as in the game
         let columns: Vec<IVec2> = world
             .chunk_positions()
@@ -918,15 +951,27 @@ impl Drawing {
     }
 }
 
+/// The frames a benchmark draws: `BENCH_FRAMES`, or `default`.
+fn frames_or(default: usize) -> usize {
+    std::env::var("BENCH_FRAMES")
+        .ok()
+        .and_then(|frames| frames.parse().ok())
+        .unwrap_or(default)
+}
+
+/// The camera at `eye` on the frame `frame` of a full turn of `of` frames, looking up by `pitch`.
+fn turned(eye: Vec3, pitch: f32, frame: usize, of: usize) -> Transform {
+    let yaw = std::f32::consts::TAU * frame as f32 / of as f32;
+    let look = Quat::from_euler(EulerRot::YXZ, yaw, pitch, 0.);
+    Transform::from_translation(eye).with_rotation(look)
+}
+
 #[test]
 #[ignore = "benchmark: run it in release with --ignored"]
 fn bench_drawing() {
     let lavapipe = std::env::var("BENCH_ADAPTER").is_ok_and(|adapter| adapter == "lavapipe");
     let adapter = if lavapipe { "lavapipe" } else { "gpu" };
-    let frames: usize = std::env::var("BENCH_FRAMES")
-        .ok()
-        .and_then(|frames| frames.parse().ok())
-        .unwrap_or(if lavapipe { 40 } else { 400 });
+    let frames: usize = frames_or(if lavapipe { 40 } else { 400 });
 
     let mut drawing = Drawing::new(lavapipe);
     let adapter_name = drawing
@@ -940,31 +985,21 @@ fn bench_drawing() {
     let center = DRAWN_SCENE.center_chunk() * CHUNK_SIZE + IVec3::splat(CHUNK_SIZE / 2);
     let ground = world.get_height_ground(center.as_vec3()) as f32;
     let eye = Vec3::new(center.x as f32, ground + 24., center.z as f32);
-    // A full turn over the measured frames, looking a bit down
-    let turn = |frame: usize, of: usize| {
-        let yaw = std::f32::consts::TAU * frame as f32 / of as f32;
-        Transform::from_translation(eye).with_rotation(Quat::from_euler(
-            EulerRot::YXZ,
-            yaw,
-            -0.3,
-            0.,
-        ))
-    };
 
     for frame in 0..30 {
-        drawing.place_camera(turn(frame, 30));
+        drawing.place_camera(turned(eye, -0.3, frame, 30));
         drawing.frame();
     }
     let mut frame_ms = Vec::new();
     for frame in 0..frames {
-        drawing.place_camera(turn(frame, frames));
+        drawing.place_camera(turned(eye, -0.3, frame, frames));
         let start = Instant::now();
         drawing.frame();
         frame_ms.push(millis(start));
     }
 
     let prefix = format!("{}-{adapter}", label());
-    drawing.place_camera(turn(1, 8));
+    drawing.place_camera(turned(eye, -0.3, 1, 8));
     drawing.screenshot(&output_dir().join(format!("{prefix}-view.png")));
     // Close to a slope, with the edges of every triangle drawn
     drawing.world_mut().insert_resource(WireframeConfig {
@@ -1287,10 +1322,7 @@ const LAKE_SCENE: Scene = Scene {
 #[test]
 #[ignore = "benchmark: run it in release with --ignored"]
 fn bench_shaders() {
-    let frames: usize = std::env::var("BENCH_FRAMES")
-        .ok()
-        .and_then(|frames| frames.parse().ok())
-        .unwrap_or(360);
+    let frames: usize = frames_or(360);
     let world = LAKE_SCENE.generate_seeded(1);
     let mut results = serde_json::Map::new();
     for quality in ShaderQuality::ALL {
@@ -1299,25 +1331,16 @@ fn bench_shaders() {
         drawing.show_seeded(&world, 1);
         let center = LAKE_SCENE.center_chunk() * CHUNK_SIZE + IVec3::splat(CHUNK_SIZE / 2);
         let eye = Vec3::new(center.x as f32, 92., center.z as f32);
-        let turn = |frame: usize, of: usize| {
-            let yaw = std::f32::consts::TAU * frame as f32 / of as f32;
-            Transform::from_translation(eye).with_rotation(Quat::from_euler(
-                EulerRot::YXZ,
-                yaw,
-                -0.25,
-                0.,
-            ))
-        };
         // Long enough for every pipeline, the atmosphere and TAA to settle
         for frame in 0..60 {
-            drawing.place_camera(turn(frame, 60));
+            drawing.place_camera(turned(eye, -0.25, frame, 60));
             drawing.frame();
         }
         let mut frame_ms = Vec::new();
         let mut gpu_ms = Vec::new();
         let mut passes = std::collections::BTreeMap::<String, (f64, u32)>::new();
         for frame in 0..frames {
-            drawing.place_camera(turn(frame, frames));
+            drawing.place_camera(turned(eye, -0.25, frame, frames));
             let start = Instant::now();
             drawing.frame();
             frame_ms.push(millis(start));
@@ -1339,7 +1362,7 @@ fn bench_shaders() {
             }
         }
         let name = format!("{quality:?}").to_lowercase();
-        drawing.place_camera(turn(1, 8));
+        drawing.place_camera(turned(eye, -0.25, 1, 8));
         drawing.screenshot(&output_dir().join(format!("{}-shaders-{name}.png", label())));
         let passes: serde_json::Map<String, Value> = passes
             .into_iter()
@@ -1384,24 +1407,14 @@ fn bench_opaque_pass() {
     // SAFETY: a benchmark runs alone
     unsafe { std::env::set_var("RUSTCRAFT_GPU_TIMINGS", "1") };
     let lavapipe = std::env::var("BENCH_ADAPTER").is_ok_and(|adapter| adapter == "lavapipe");
-    let frames: usize = std::env::var("BENCH_FRAMES")
-        .ok()
-        .and_then(|frames| frames.parse().ok())
-        .unwrap_or(if lavapipe { 16 } else { 240 });
+    let frames: usize = frames_or(if lavapipe { 16 } else { 240 });
     AsyncComputeTaskPool::get_or_init(TaskPool::default);
     let mut drawing = Drawing::new(lavapipe);
     drawing.time_gpu_frames();
     let spawn = server::WorldGenerator::flat(SEED).spawn_position();
     let center = spawn.as_ivec3().div_euclid(IVec3::splat(CHUNK_SIZE));
     let world = super::fill::generate(center, SEED);
-    let looks = drawing
-        .world()
-        .resource::<MaterialResource>()
-        .blocks
-        .as_ref()
-        .unwrap()
-        .looks
-        .clone();
+    let looks = drawing.looks();
     let positions: Vec<IVec3> = world.chunk_positions().collect();
     let tasks = spawn_meshing_tasks(
         &world,
@@ -1428,15 +1441,6 @@ fn bench_opaque_pass() {
     );
 
     let eye = spawn + Vec3::Y * 1.6;
-    let turn = |frame: usize, of: usize| {
-        let yaw = std::f32::consts::TAU * frame as f32 / of as f32;
-        Transform::from_translation(eye).with_rotation(Quat::from_euler(
-            EulerRot::YXZ,
-            yaw,
-            -0.15,
-            0.,
-        ))
-    };
     let mut results = serde_json::Map::new();
     for (name, split, msaa) in [
         ("all_cutout_msaa4", false, Msaa::Sample4),
@@ -1444,14 +1448,7 @@ fn bench_opaque_pass() {
         ("all_cutout_no_msaa", false, Msaa::Off),
         ("split_no_msaa", true, Msaa::Off),
     ] {
-        let shown: Vec<Entity> = drawing
-            .world_mut()
-            .query_filtered::<Entity, With<MeshMaterial3d<ChunkMaterial>>>()
-            .iter(drawing.world())
-            .collect();
-        for entity in shown {
-            drawing.world_mut().despawn(entity);
-        }
+        drawing.clear();
         let to_show: Vec<(IVec3, Vec<Option<(Mesh, Aabb)>>)> = meshes
             .iter()
             .map(|(group, meshes)| (*group, meshes.solid.to_vec()))
@@ -1490,13 +1487,13 @@ fn bench_opaque_pass() {
             .unwrap();
         drawing.world_mut().entity_mut(camera).insert(msaa);
         for frame in 0..8 {
-            drawing.place_camera(turn(frame, 8));
+            drawing.place_camera(turned(eye, -0.15, frame, 8));
             drawing.frame();
         }
         let mut gpu_ms = Vec::new();
         let mut opaque_ms = Vec::new();
         for frame in 0..frames {
-            drawing.place_camera(turn(frame, frames));
+            drawing.place_camera(turned(eye, -0.15, frame, frames));
             drawing.frame();
             gpu_ms.push(drawing.gpu_frame_ms());
             let store = drawing
@@ -1508,7 +1505,7 @@ fn bench_opaque_pass() {
                 }
             }
         }
-        drawing.place_camera(turn(1, 8));
+        drawing.place_camera(turned(eye, -0.15, 1, 8));
         drawing.screenshot(&output_dir().join(format!("{}-opaque-{name}.png", label())));
         let gpu = summary(gpu_ms);
         let opaque = if opaque_ms.is_empty() {
@@ -1629,56 +1626,13 @@ fn bench_light_of_the_void() {
 fn bench_meshing_start() {
     use super::render::{group_distance, is_buried, GROUPS_STARTED_PER_FRAME, MESHES_IN_FLIGHT};
     use bevy::tasks::futures_lite::future;
-    use shared::world::Sheets;
     use std::collections::VecDeque;
 
     let looks = Arc::new(BlockLooks::new(&tiles()));
     AsyncComputeTaskPool::get_or_init(TaskPool::default);
     ComputeTaskPool::get_or_init(TaskPool::default);
-    // The Moon's sheets (`round_test_system`), at the heights of the generated ground
-    let sheets = Sheets {
-        side: 320,
-        pitch: 576,
-        middle: IVec2::ZERO,
-        sea: 64,
-        bottom: 0,
-        top: 352,
-        corner: 5.0,
-    };
-    let layers = sheets.bottom / CHUNK_SIZE..sheets.top / CHUNK_SIZE;
-    let mut positions = Vec::new();
-    for face in 0..6 {
-        let first = (sheets.centre(face) - sheets.half()) / CHUNK_SIZE;
-        for x in 0..sheets.side / CHUNK_SIZE {
-            for z in 0..sheets.side / CHUNK_SIZE {
-                for y in layers.clone() {
-                    positions.push(IVec3::new(first.x + x, y, first.y + z));
-                }
-            }
-        }
-    }
-    let threads = std::thread::available_parallelism().map_or(4, |n| n.get());
-    let generator = &server::WorldGenerator::flat(SEED);
-    let chunks: Vec<(IVec3, Chunk)> = std::thread::scope(|scope| {
-        let workers: Vec<_> = positions
-            .chunks(positions.len().div_ceil(threads))
-            .map(|part| {
-                scope.spawn(move || {
-                    part.iter()
-                        .map(|pos| (*pos, generator.generate_chunk(*pos)))
-                        .collect::<Vec<_>>()
-                })
-            })
-            .collect();
-        workers
-            .into_iter()
-            .flat_map(|worker| worker.join().unwrap())
-            .collect()
-    });
-    let mut world = ChunkMap::default();
-    for (pos, chunk) in chunks {
-        world.insert_chunk(pos, chunk);
-    }
+    let (sheets, positions) = moon(0..352 / CHUNK_SIZE);
+    let mut world = generate_chunks(&positions, SEED);
     world.set_earth(Some(sheets));
     assert!(positions
         .iter()
@@ -1873,7 +1827,7 @@ fn bench_terrain_surfaces_in_flight() {
 
 /// The CPU time this thread has run, in nanoseconds: the work done, whoever else runs on the
 /// machine.
-fn thread_cpu_ns() -> u64 {
+pub(super) fn thread_cpu_ns() -> u64 {
     let mut time = libc::timespec {
         tv_sec: 0,
         tv_nsec: 0,
@@ -1883,8 +1837,7 @@ fn thread_cpu_ns() -> u64 {
     time.tv_sec as u64 * 1_000_000_000 + time.tv_nsec as u64
 }
 
-/// The world of a scene of `bench_meshing_tasks`, the groups the game meshes in it, and the
-/// surfaces of its terrain.
+/// The world of a scene of `bench_meshing_tasks`, and the groups the game meshes in it.
 struct TaskScene {
     name: String,
     world: ChunkMap,
@@ -1918,7 +1871,6 @@ fn bench_meshing_tasks() {
     use super::lighting::{LightVolume, TerrainPrior, TerrainSurfaces};
     use super::meshing::{chunk_faces_at, group_mesh, longest_rectangle, Unshown};
     use crate::world::group_origin;
-    use shared::world::Sheets;
 
     let looks = BlockLooks::new(&tiles());
     let mut scenes = Vec::new();
@@ -1934,28 +1886,7 @@ fn bench_meshing_tasks() {
                     }
                 }
             }
-            let generator = server::WorldGenerator::flat(seed);
-            let mut world = ChunkMap::default();
-            let chunks: Vec<_> = std::thread::scope(|scope| {
-                let workers: Vec<_> = positions
-                    .chunks(positions.len().div_ceil(8))
-                    .map(|part| {
-                        let generator = &generator;
-                        scope.spawn(move || {
-                            part.iter()
-                                .map(|pos| (*pos, generator.generate_chunk(*pos)))
-                                .collect::<Vec<_>>()
-                        })
-                    })
-                    .collect();
-                workers
-                    .into_iter()
-                    .flat_map(|worker| worker.join().unwrap())
-                    .collect()
-            });
-            for (pos, chunk) in chunks {
-                world.insert_chunk(pos, chunk);
-            }
+            let world = generate_chunks(&positions, seed);
             // The groups inside, read with a chunk around them
             let inner: Vec<IVec3> = positions
                 .iter()
@@ -1975,48 +1906,8 @@ fn bench_meshing_tasks() {
     }
     // An edge of the Moon (`bench_meshing_start`)
     {
-        let sheets = Sheets {
-            side: 320,
-            pitch: 576,
-            middle: IVec2::ZERO,
-            sea: 64,
-            bottom: 0,
-            top: 352,
-            corner: 5.0,
-        };
-        let mut positions = Vec::new();
-        for face in 0..6 {
-            let first = (sheets.centre(face) - sheets.half()) / CHUNK_SIZE;
-            for x in 0..sheets.side / CHUNK_SIZE {
-                for z in 0..sheets.side / CHUNK_SIZE {
-                    for y in 0..8 {
-                        positions.push(IVec3::new(first.x + x, y, first.y + z));
-                    }
-                }
-            }
-        }
-        let generator = server::WorldGenerator::flat(SEED);
-        let chunks: Vec<_> = std::thread::scope(|scope| {
-            let workers: Vec<_> = positions
-                .chunks(positions.len().div_ceil(8))
-                .map(|part| {
-                    let generator = &generator;
-                    scope.spawn(move || {
-                        part.iter()
-                            .map(|pos| (*pos, generator.generate_chunk(*pos)))
-                            .collect::<Vec<_>>()
-                    })
-                })
-                .collect();
-            workers
-                .into_iter()
-                .flat_map(|worker| worker.join().unwrap())
-                .collect()
-        });
-        let mut world = ChunkMap::default();
-        for (pos, chunk) in chunks {
-            world.insert_chunk(pos, chunk);
-        }
+        let (sheets, positions) = moon(0..8);
+        let mut world = generate_chunks(&positions, SEED);
         world.set_earth(Some(sheets));
         // The groups by the edge of the first sheet, and its corner
         let centre = sheets.centre(0);
@@ -2159,102 +2050,4 @@ fn bench_meshing_tasks() {
             "scenes": results,
         }),
     );
-}
-
-/// What the textures alive on the device cost each frame's encoding, apart from the textures
-/// drawn: wgpu sizes the tables of each render pass's and each command buffer's tracking to
-/// the highest texture index alive (`wgpu_core::track`, `set_size`). Times `finish` and
-/// `submit` of frames of `PASSES` render passes each, in one command encoder or in one each as
-/// Bevy's render systems record them, with 200 to 8,000 textures alive that no pass uses, on
-/// lavapipe (the CPU's device: the numbers are wgpu's own work, not a GPU's).
-///
-/// ```sh
-/// cargo test -p client --release --lib world::rendering::bench::bench_texture_tracking -- \
-///     --ignored --nocapture --test-threads 1
-/// ```
-#[test]
-#[ignore = "benchmark: run it in release with --ignored"]
-fn bench_texture_tracking() {
-    const PASSES: usize = 60;
-    const FRAMES: usize = 300;
-    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
-    let adapter = block_on(instance.enumerate_adapters(wgpu::Backends::VULKAN))
-        .into_iter()
-        .find(|adapter| adapter.get_info().device_type == wgpu::DeviceType::Cpu)
-        .expect("lavapipe");
-    let (device, queue) =
-        block_on(adapter.request_device(&wgpu::DeviceDescriptor::default())).unwrap();
-    let texture = |size: u32, usage| {
-        device.create_texture(&wgpu::TextureDescriptor {
-            label: None,
-            size: wgpu::Extent3d {
-                width: size,
-                height: size,
-                depth_or_array_layers: 1,
-            },
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format: wgpu::TextureFormat::Rgba8Unorm,
-            usage,
-            view_formats: &[],
-        })
-    };
-    let targets: Vec<_> = (0..PASSES)
-        .map(|_| {
-            texture(8, wgpu::TextureUsages::RENDER_ATTACHMENT)
-                .create_view(&wgpu::TextureViewDescriptor::default())
-        })
-        .collect();
-    let mut idle = Vec::new();
-    let mut results = Vec::new();
-    for alive in [200, 1_800, 4_000, 8_000] {
-        idle.resize_with(alive.max(idle.len()), || {
-            texture(8, wgpu::TextureUsages::TEXTURE_BINDING)
-        });
-        idle.truncate(alive);
-        for encoders in [1, PASSES] {
-            let (mut finish, mut submit) = (Vec::new(), Vec::new());
-            for frame in 0..FRAMES + 20 {
-                let mut commands = Vec::new();
-                let mut finishing = Duration::ZERO;
-                for targets in targets.chunks(PASSES / encoders) {
-                    let mut encoder = device.create_command_encoder(&Default::default());
-                    for target in targets {
-                        encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                                view: target,
-                                depth_slice: None,
-                                resolve_target: None,
-                                ops: wgpu::Operations::default(),
-                            })],
-                            ..Default::default()
-                        });
-                    }
-                    let start = Instant::now();
-                    commands.push(encoder.finish());
-                    finishing += start.elapsed();
-                }
-                let start = Instant::now();
-                queue.submit(commands);
-                let submitting = start.elapsed();
-                device.poll(wgpu::PollType::wait_indefinitely()).unwrap();
-                // the first frames warm the pools of wgpu up
-                if frame >= 20 {
-                    finish.push(finishing.as_secs_f64() * 1e3);
-                    submit.push(submitting.as_secs_f64() * 1e3);
-                }
-            }
-            let result = json!({
-                "textures_alive": alive,
-                "passes": PASSES,
-                "encoders": encoders,
-                "finish_ms": summary(finish),
-                "submit_ms": summary(submit),
-            });
-            println!("BENCH_RESULT {result}");
-            results.push(result);
-        }
-    }
-    write_results("texture_tracking", Value::Array(results));
 }

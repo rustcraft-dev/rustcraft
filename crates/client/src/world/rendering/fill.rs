@@ -23,7 +23,7 @@ use serde_json::{json, Value};
 use shared::world::ChunkMap;
 use shared::CHUNK_SIZE;
 
-use super::bench::{tiles, write_results};
+use super::bench::{generate_chunks, tiles, write_results};
 use super::meshing::{generate_lit_chunk_mesh, BlockLooks};
 
 const SEED: u32 = 42;
@@ -54,29 +54,7 @@ pub(super) fn generate(center: IVec3, seed: u32) -> ChunkMap {
             }
         }
     }
-    let threads = std::thread::available_parallelism().map_or(4, |n| n.get());
-    let generator = &server::WorldGenerator::flat(seed);
-    let chunks: Vec<_> = std::thread::scope(|scope| {
-        let workers: Vec<_> = positions
-            .chunks(positions.len().div_ceil(threads))
-            .map(|part| {
-                scope.spawn(move || {
-                    part.iter()
-                        .map(|pos| (*pos, generator.generate_chunk(*pos)))
-                        .collect::<Vec<_>>()
-                })
-            })
-            .collect();
-        workers
-            .into_iter()
-            .flat_map(|worker| worker.join().unwrap())
-            .collect()
-    });
-    let mut world = ChunkMap::default();
-    for (pos, chunk) in chunks {
-        world.insert_chunk(pos, chunk);
-    }
-    world
+    generate_chunks(&positions, seed)
 }
 
 /// The textures, by index of `tiles`, that have a texel not wholly opaque.
