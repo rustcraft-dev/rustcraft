@@ -85,7 +85,7 @@ VPS_PATHS=(
     # packs and their mods (the mod API and the kit of the mini-games)
     server shared crates/server crates/shared crates/protocol crates/rc_core crates/rc_modhost
     crates/modapi crates/minigame-kit sdk/modapi sdk/minigame-kit crates/habitants
-    data/content data/network scripts/build-mods.sh Dockerfile .dockerignore
+    vendor data/content data/network scripts/build-mods.sh Dockerfile .dockerignore
     assets/content games tools/dev/build-mods.sh deploy/docker ops/docker
     # the workspace's manifests, the lock, the toolchain and cargo's configuration
     Cargo.toml Cargo.lock client/Cargo.toml crates/client/Cargo.toml crates/game/Cargo.toml

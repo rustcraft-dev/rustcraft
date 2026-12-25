@@ -240,10 +240,9 @@ the old key to carry the new one to the launchers installed.
 ## The server image
 
 `docker-image.yml` also publishes `:dev-<sha>` for each push of `main` that changes the server; its
-server says the nightly of the day and its commit. The machine of the official server waits for that
-run before it deploys a commit, and refuses one whose run was cancelled. So each push builds its image
-to the end, beside the others: the workflow has no `concurrency` group, and keeps the name of its
-file, which the script installed on the machine reads.
+server says the nightly of the day and its commit. Each push builds its image to the end,
+beside the others: the workflow has no `concurrency` group. The machine of the official server does
+not wait for that run: it builds its own image.
 
 ## Why not cargo-dist
 

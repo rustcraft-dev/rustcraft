@@ -3,21 +3,22 @@ name: Docker Image
 # The server image. A push of main that changes it publishes `:dev-<sha>`; nightly.yml has the image of
 # its commit built here too, then names it `:nightly`; release.yml has `:vX.Y`, `:X.Y` and `:latest`.
 #
-# The machine of the official server waits for the run of the commit it deploys, and reads this
-# workflow by the name of its file (ops/systemd/rustcraft-autoupdate.sh): do not rename it. It
-# refuses a commit whose run was cancelled, so there is no `concurrency` here: each push builds its
-# own image to the end, side by side. A group would cancel some of them even without
-# `cancel-in-progress`, as GitHub keeps only the newest run that waits.
+# No `concurrency` here: each push builds its own image to the end, side by side. A group would
+# cancel some of them even without `cancel-in-progress`, as GitHub keeps only the newest run that
+# waits.
 on:
   push:
     branches:
       - main
-    # What the image is built from: the server, what it embeds (assets/lang, assets/codex) and the
-    # packs; crates/client/Cargo.toml for the workspace
+    # What the image is built from: the server, the crates it patches (vendor), what it embeds
+    # (assets/lang, assets/codex), the packs and the SDK of their mods; crates/client/Cargo.toml for
+    # the workspace
     paths:
       - 'crates/**'
       - '!crates/client/**'
       - 'crates/client/Cargo.toml'
+      - 'sdk/**'
+      - 'vendor/**'
       - 'assets/content/**'
       - 'games/**'
       - 'assets/lang/**'

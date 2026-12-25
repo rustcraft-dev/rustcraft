@@ -9,19 +9,20 @@ name: Web
 # publishes nothing.
 #
 # Release calls it too (`workflow_call`) for the commit `release:` of each stable, when the Forge
-# has no build of that stable's protocol yet: the official server runs the stable, so its
-# protocol must have a browser game. Called with `publish: false` (a try), it builds and
+# has no build of that very commit yet: the official server runs the stable, so the stable must have
+# its browser game. Called with `publish: false` (a try), it builds and
 # publishes nothing.
 on:
   push:
     branches:
       - main
-    # What the page is built from: the client and the crates it builds with, the data of its
+    # What the page is built from: the client, the crates it builds with and those it patches (vendor), the data of its
     # pack, the page and its scripts, the workspace's manifests and toolchain. A change of the
     # protocol is a file of crates/protocol/changes/, so each protocol gets its build.
     paths:
       - 'crates/**'
       - '!crates/server/**'
+      - 'vendor/**'
       - 'assets/**'
       - 'apps/web/play/**'
       - 'tools/dev/web-*'

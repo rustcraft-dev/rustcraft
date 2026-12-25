@@ -21,6 +21,8 @@ on:
       - 'apps/web/account/static/skins/**'
       - 'crates/protocol/**'
       - 'crates/habitants/**'
+      - 'tools/perf-viewer/**'
+      - 'Cargo.toml'
       - 'rust-toolchain.toml'
       - '.cargo/**'
       - '.github/workflows/hub.yml'
