@@ -13,7 +13,7 @@ use bevy::math::IVec3;
 use serde::{Deserialize, Serialize};
 
 use crate::vehicles::cargo;
-use crate::world::logistics::into_container;
+use crate::world::logistics::{into_container, room};
 use crate::world::{splitmix64, BlockId, ChunkMap, Container, ItemId, ItemStack, ItemType};
 
 /// How far apart two offices must be, along x and z, for a contract between them.
@@ -214,39 +214,18 @@ pub fn deliver(world: &mut ChunkMap, at: IVec3) -> Delivery {
         };
         contents.slots[slot] = None;
         let coin = super::stack(ItemId::Coin, coins);
-        if let Some(unplaced) = into_container(world, at, coin) {
-            // no room for the rest of its pay: the coins paid go back, the crates stay
-            take_coins(world, at, coins - unplaced.nb);
+        if room(world, at, &coin) < coins {
+            // the crates stay until all their pay finds room
             if let Some(contents) = world.container_mut(at) {
                 contents.slots[slot] = Some(stack);
             }
             return delivery;
         }
+        into_container(world, at, coin);
         delivery.crates += stack.nb;
         delivery.coins += coins;
     }
     delivery
-}
-
-/// Takes `count` coins out of the chest at `at` of `world`, from its last slots.
-fn take_coins(world: &mut ChunkMap, at: IVec3, mut count: u32) {
-    let Some(contents) = world.container_mut(at) else {
-        return;
-    };
-    for slot in contents.slots.iter_mut().rev() {
-        let Some(stack) = slot.as_mut().filter(|stack| stack.item_id == ItemId::Coin) else {
-            continue;
-        };
-        let taken = stack.nb.min(count);
-        stack.nb -= taken;
-        count -= taken;
-        if stack.nb == 0 {
-            *slot = None;
-        }
-        if count == 0 {
-            break;
-        }
-    }
 }
 
 #[cfg(test)]
@@ -298,6 +277,29 @@ mod tests {
             .filter_map(Option::take)
             .collect();
         taken
+    }
+
+    /// The bug caught: the coins that lay in a full chest, destroyed as the pay that found no room
+    /// for all of it was taken back.
+    #[test]
+    fn an_office_with_no_room_for_the_pay_keeps_the_crates_and_the_coins_it_held() {
+        let (mut world, _, [home, _, _]) = coast();
+        let (coins, nb) = (
+            ItemId::Coin.get_max_stack(),
+            ItemId::CargoCrate.get_max_stack(),
+        );
+        let from = home + IVec3::X * (BLOCKS_PER_COIN * coins as f32) as i32;
+        assert!(pay(from, home) * nb > coins, "more than a slot holds");
+        let contents = cargo::contents_mut(&mut world, home).unwrap();
+        contents
+            .slots
+            .fill(Some(super::super::stack(ItemId::Dirt, 1)));
+        contents.slots[0] = Some(crates(from, home, nb));
+        contents.slots[1] = Some(super::super::stack(ItemId::Coin, coins - 1));
+
+        assert_eq!(deliver(&mut world, home), Delivery::default());
+        assert_eq!(count(&world, home, ItemId::Coin), coins - 1);
+        assert_eq!(count(&world, home, ItemId::CargoCrate), nb);
     }
 
     /// The bugs caught: an office that pays for crates bound elsewhere, that does not pay for

@@ -100,7 +100,7 @@ pub fn drop_pot(world: &mut ChunkMap, at: IVec3, facing: BlockDirection) -> Opti
 pub fn pot_of(world: &ChunkMap, at: IVec3) -> Option<IVec3> {
     match world.get_block(at)?.id {
         BlockId::CrabPot => Some(at),
-        BlockId::PotBuoy => (1..=MOST_SINK)
+        BlockId::PotBuoy => (1..)
             .map(|down| at - IVec3::Y * down)
             .take_while(|cell| watery(world, *cell))
             .find(|cell| {
@@ -185,6 +185,20 @@ mod tests {
                 world.set_block(at, filled);
             }
         }
+    }
+
+    /// The bug caught: a buoy too far over its pot to find it, once a diver had dropped the pot from
+    /// deep in the water.
+    #[test]
+    fn a_pot_dropped_by_a_diver_over_the_deepest_sea_is_hauled_by_its_buoy() {
+        let (low, high) = (IVec3::new(0, -2 * MOST_SINK, 0), IVec3::new(0, 0, 0));
+        let mut world = ChunkMap::with_loaded_region(low, high);
+        world.fill_box(low + IVec3::Y, high, BlockId::Water);
+        world.fill_box(low, low, BlockId::Stone);
+        let diver = low + IVec3::Y * MOST_SINK / 2;
+        let (pot, buoy) = drop_pot(&mut world, diver, BlockDirection::Front).expect("a bottom");
+        assert!(buoy.y - pot.y > MOST_SINK, "deeper than a pot sinks");
+        assert_eq!(pot_of(&world, buoy), Some(pot));
     }
 
     /// The bugs caught: a pot that never fills, that fills past full, whose catch is not given
