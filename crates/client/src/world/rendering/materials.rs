@@ -14,7 +14,7 @@ use crate::world::{
     new_climate_map, new_water_map, ClientWorldMap, GlobalMaterial, GraphicsSettings,
     WorldRenderRequestUpdateEvent, BLOCK_LIGHT, CLIMATE_MAP_SIZE,
 };
-use bevy::asset::{embedded_path, load_embedded_asset, RenderAssetUsages};
+use bevy::asset::{embedded_path, load_embedded_asset, AssetLoadFailedEvent, RenderAssetUsages};
 use bevy::ecs::system::SystemParam;
 use bevy::image::{ImageAddressMode, ImageLoaderSettings, ImageSampler, ImageSamplerDescriptor};
 use bevy::mesh::MeshVertexBufferLayoutRef;
@@ -904,6 +904,28 @@ fn read_animations(folder: &Path) -> HashMap<String, TextureAnimation> {
         .collect()
 }
 
+/// Leaves out the block and item textures whose file cannot be read: the block textures and the
+/// item atlas are built once every texture listed is loaded, and wait for ever for one that never
+/// will be. One that fails to load again keeps the image it had.
+pub fn drop_failed_textures_system(
+    mut failed: MessageReader<AssetLoadFailedEvent<Image>>,
+    images: Res<Assets<Image>>,
+    mut blocks: ResMut<AtlasHandles<BlockId>>,
+    mut items: ResMut<AtlasHandles<ItemId>>,
+) {
+    for AssetLoadFailedEvent { id, path, error } in failed.read() {
+        if images.contains(*id) {
+            continue;
+        }
+        let listed = blocks.handles.len() + items.handles.len();
+        blocks.handles.retain(|(handle, _)| handle.id() != *id);
+        items.handles.retain(|(handle, _)| handle.id() != *id);
+        if blocks.handles.len() + items.handles.len() < listed {
+            error!("Could not load the texture {path}: {error}");
+        }
+    }
+}
+
 /// Builds the block textures and the item atlas once all their textures are loaded, and
 /// reports in `PreLoadingCompletion` whether both are ready.
 pub fn create_all_atlases(
@@ -1174,8 +1196,8 @@ fn fit_layers<T>(textures: &mut Vec<(T, Vec<Vec<u8>>)>, max_layers: u32) {
 
 /// The frames of an image, as RGBA bytes each `size` wide and high: a square image is one
 /// frame, an image as many times higher as it is wide a vertical strip of frames, and any other
-/// image the square at its top. A frame of another size is scaled to `size`, keeping the
-/// pixels sharp.
+/// image the square at its top; none in an image wider than it is high. A frame of another size
+/// is scaled to `size`, keeping the pixels sharp.
 fn frames(image: &Image, size: u32) -> Option<Vec<Vec<u8>>> {
     let converted;
     let image = if image.texture_descriptor.format == TextureFormat::Rgba8UnormSrgb {
@@ -1185,6 +1207,9 @@ fn frames(image: &Image, size: u32) -> Option<Vec<Vec<u8>>> {
         &converted
     };
     let (width, height) = (image.width(), image.height());
+    if height < width {
+        return None;
+    }
     let pixels = image.data.as_ref()?;
     let count = if height % width == 0 {
         height / width
@@ -1747,6 +1772,63 @@ mod tests {
     }
 
     #[test]
+    fn a_texture_that_cannot_be_read_is_left_out_and_the_others_are_built() {
+        let pack = tempfile::tempdir().unwrap();
+        let image = image::RgbaImage::from_pixel(16, 16, image::Rgba(RED));
+        image.save(pack.path().join("Stone.png")).unwrap();
+        fs::write(pack.path().join("Torn.png"), "half a picture").unwrap();
+        let mut app = App::new();
+        let assets = AssetPlugin {
+            // the pack lies outside the assets folder, as the game's does
+            unapproved_path_mode: bevy::asset::UnapprovedPathMode::Allow,
+            ..default()
+        };
+        app.add_plugins((MinimalPlugins, assets, ImagePlugin::default()))
+            // the renderer's, elsewhere
+            .register_asset_loader(bevy::image::ImageLoader::new(
+                bevy::image::CompressedImageFormats::NONE,
+            ))
+            .init_asset::<TextureAtlasLayout>()
+            .init_asset::<StandardMaterial>()
+            .init_asset::<ChunkMaterial>()
+            .init_resource::<MaterialResource>()
+            .insert_resource(PreLoadingCompletion {
+                textures_loaded: false,
+            })
+            .add_systems(
+                Update,
+                (drop_failed_textures_system, create_all_atlases).chain(),
+            );
+        let handles = load_textures(app.world().resource::<AssetServer>(), pack.path());
+        app.insert_resource(AtlasHandles::<BlockId> {
+            handles: handles.clone(),
+            ..default()
+        })
+        .insert_resource(AtlasHandles::<ItemId> {
+            handles,
+            ..default()
+        });
+        // the files are read on other threads
+        let built = (0..1_000_000).any(|_| {
+            app.update();
+            std::thread::yield_now();
+            app.world()
+                .resource::<PreLoadingCompletion>()
+                .textures_loaded
+        });
+        assert!(built);
+        let materials = app.world().resource::<MaterialResource>();
+        let blocks = &materials.blocks.as_ref().unwrap().handles;
+        assert!(blocks.contains_key("Stone") && !blocks.contains_key("Torn"));
+        assert!(!materials
+            .items
+            .as_ref()
+            .unwrap()
+            .handles
+            .contains_key("Torn"));
+    }
+
+    #[test]
     fn a_texture_saved_into_the_pack_while_the_game_runs_is_loaded_once_the_content_changes() {
         let pack = tempfile::tempdir().unwrap();
         for folder in ["blocks", "items"] {
@@ -2018,6 +2100,11 @@ mod tests {
         let frames = frames(&numbered(4, 6), 4).unwrap();
         assert_eq!(frames.len(), 1);
         assert_eq!(pixel(&frames[0], 4, 0, 3), [0, 3]);
+    }
+
+    #[test]
+    fn an_image_wider_than_high_has_no_frame() {
+        assert!(frames(&numbered(8, 4), 8).is_none());
     }
 
     #[test]

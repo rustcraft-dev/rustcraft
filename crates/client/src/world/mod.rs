@@ -147,6 +147,7 @@ pub fn world_plugin(app: &mut App) {
         .add_systems(
             Update,
             create_all_atlases
+                .after(drop_failed_textures_system)
                 .run_if(in_state(GameState::Menu).or_else(in_state(GameState::PreGameLoading))),
         )
         // Whatever the state: the first chunks arrive while the game loads
@@ -161,6 +162,8 @@ pub fn world_plugin(app: &mut App) {
                         .run_if(resource_exists::<content::ReceivedContent>),
                     load_new_textures_system.run_if(resource_changed::<content::ContentGeneration>),
                     add_pack_textures_system,
+                    drop_failed_textures_system
+                        .run_if(on_message::<bevy::asset::AssetLoadFailedEvent<Image>>),
                     rebuild_pending_textures_system.run_if(resource_exists::<TexturesToRebuild>),
                 )
                     .chain(),
