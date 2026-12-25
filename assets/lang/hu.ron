@@ -4713,6 +4713,7 @@
     "server.no_air": "Itt nincs levegő",
     "server.sleep_no_air": "Itt nem alhatsz: nincs belélegezhető levegő",
     "server.bed_missing": "Az ágyad eltűnt: a világ kezdőpontján térsz vissza",
+    "server.bed_missing_own_point": "Az ágyad eltűnt: a saját kezdőpontodon térsz vissza",
     "server.asleep": "{name} alszik ({asleep}/{needed})",
     "server.good_morning": "Jó reggelt!",
     "server.announcement": "[Közlemény] {text}",

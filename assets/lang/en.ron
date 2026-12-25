@@ -4716,6 +4716,7 @@
     "server.no_air": "No air here",
     "server.sleep_no_air": "You cannot sleep here: there is no air to breathe",
     "server.bed_missing": "Your bed was missing: you come back at the spawn",
+    "server.bed_missing_own_point": "Your bed was missing: you come back at your spawn point",
     "server.asleep": "{name} is sleeping ({asleep}/{needed})",
     "server.good_morning": "Good morning!",
     "server.announcement": "[Announcement] {text}",

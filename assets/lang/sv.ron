@@ -4712,6 +4712,7 @@
     "server.no_air": "Ingen luft här",
     "server.sleep_no_air": "Du kan inte sova här: det finns ingen luft att andas",
     "server.bed_missing": "Din säng var borta: du kommer tillbaka vid världens startpunkt",
+    "server.bed_missing_own_point": "Din säng var borta: du kommer tillbaka vid din egen startpunkt",
     "server.asleep": "{name} sover ({asleep}/{needed})",
     "server.good_morning": "God morgon!",
     "server.announcement": "[Meddelande] {text}",

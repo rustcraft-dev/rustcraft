@@ -4702,6 +4702,7 @@
     "server.no_air": "Ở đây không có không khí",
     "server.sleep_no_air": "Bạn không ngủ ở đây được: không có không khí để thở",
     "server.bed_missing": "Giường của bạn đã mất: bạn trở về điểm xuất phát của thế giới",
+    "server.bed_missing_own_point": "Giường của bạn đã mất: bạn trở về điểm xuất phát của riêng bạn",
     "server.asleep": "{name} đang ngủ ({asleep}/{needed})",
     "server.good_morning": "Chào buổi sáng!",
     "server.announcement": "[Thông báo] {text}",

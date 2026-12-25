@@ -4723,6 +4723,7 @@
     "server.no_air": "Nie ma tu powietrza",
     "server.sleep_no_air": "Nie możesz tu spać: nie ma czym oddychać",
     "server.bed_missing": "Twojego łóżka już nie było: wracasz do punktu startowego świata",
+    "server.bed_missing_own_point": "Twojego łóżka już nie było: wracasz do swojego punktu startowego",
     "server.asleep": "{name} śpi ({asleep}/{needed})",
     "server.good_morning": "Dzień dobry!",
     "server.announcement": "[Ogłoszenie] {text}",

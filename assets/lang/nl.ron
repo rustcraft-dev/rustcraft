@@ -4712,6 +4712,7 @@
     "server.no_air": "Geen lucht hier",
     "server.sleep_no_air": "Je kunt hier niet slapen: er is geen lucht om te ademen",
     "server.bed_missing": "Je bed was weg: je komt terug op het beginpunt van de wereld",
+    "server.bed_missing_own_point": "Je bed was weg: je komt terug op je eigen beginpunt",
     "server.asleep": "{name} slaapt ({asleep}/{needed})",
     "server.good_morning": "Goedemorgen!",
     "server.announcement": "[Aankondiging] {text}",

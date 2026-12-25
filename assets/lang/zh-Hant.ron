@@ -4702,6 +4702,7 @@
     "server.no_air": "這裡沒有空氣",
     "server.sleep_no_air": "你不能在這裡睡覺：沒有可呼吸的空氣",
     "server.bed_missing": "你的床不見了：你回到了世界的出生點",
+    "server.bed_missing_own_point": "你的床不見了：你回到了自己的出生點",
     "server.asleep": "{name} 正在睡覺（{asleep}/{needed}）",
     "server.good_morning": "早安！",
     "server.announcement": "[公告] {text}",

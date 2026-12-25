@@ -274,15 +274,14 @@ pub fn respawn(world_map: &mut ServerWorldMap, id: PlayerId) -> bool {
     // A home whose bed is gone is forgotten, and the player told
     if !world_map.mod_spawns.contains_key(&id) && bed_gone(world_map, player) {
         let name = player.name.clone();
-        let place = if world_map.places.points.contains_key(&name) {
-            "your spawn point"
+        let notice = if world_map.places.points.contains_key(&name) {
+            "Your bed was missing: you come back at your spawn point"
         } else {
-            "the spawn"
+            "Your bed was missing: you come back at the spawn"
         };
         world_map.places.bedrolls.remove(&name);
         world_map.home.places_changed = true;
-        let notice = format!("Your bed was missing: you come back at {place}");
-        world_map.home.notices.push((id, notice));
+        world_map.home.notices.push((id, notice.to_string()));
     }
     let Some(player) = world_map.players.get_mut(&id) else {
         return false;

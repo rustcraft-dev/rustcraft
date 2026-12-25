@@ -4712,6 +4712,7 @@
     "server.no_air": "Keine Luft hier",
     "server.sleep_no_air": "Du kannst hier nicht schlafen: Es gibt keine Luft zum Atmen",
     "server.bed_missing": "Dein Bett war weg: Du kommst am Startpunkt der Welt zurück",
+    "server.bed_missing_own_point": "Dein Bett war weg: Du kommst an deinem eigenen Startpunkt zurück",
     "server.asleep": "{name} schläft ({asleep}/{needed})",
     "server.good_morning": "Guten Morgen!",
     "server.announcement": "[Ankündigung] {text}",

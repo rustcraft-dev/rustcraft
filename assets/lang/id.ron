@@ -4703,6 +4703,7 @@
     "server.no_air": "Tidak ada udara di sini",
     "server.sleep_no_air": "Kamu tidak bisa tidur di sini: tidak ada udara untuk bernapas",
     "server.bed_missing": "Ranjangmu hilang: kamu kembali ke titik awal dunia",
+    "server.bed_missing_own_point": "Ranjangmu hilang: kamu kembali ke titik awalmu sendiri",
     "server.asleep": "{name} sedang tidur ({asleep}/{needed})",
     "server.good_morning": "Selamat pagi!",
     "server.announcement": "[Pengumuman] {text}",

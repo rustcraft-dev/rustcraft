@@ -4702,6 +4702,7 @@
     "server.no_air": "ここには空気がない",
     "server.sleep_no_air": "ここでは眠れない：呼吸できる空気がない",
     "server.bed_missing": "ベッドがなくなっていた：ワールドの初期地点に戻る",
+    "server.bed_missing_own_point": "ベッドがなくなっていた：自分の復帰地点に戻る",
     "server.asleep": "{name}が眠っている（{asleep}/{needed}）",
     "server.good_morning": "おはよう！",
     "server.announcement": "[お知らせ] {text}",

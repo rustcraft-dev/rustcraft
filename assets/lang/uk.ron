@@ -4722,6 +4722,7 @@
     "server.no_air": "Тут немає повітря",
     "server.sleep_no_air": "Тут не можна спати: немає чим дихати",
     "server.bed_missing": "Твого ліжка вже не було: ти повертаєшся на початкову точку світу",
+    "server.bed_missing_own_point": "Твого ліжка вже не було: ти повертаєшся на свою початкову точку",
     "server.asleep": "{name} спить ({asleep}/{needed})",
     "server.good_morning": "Доброго ранку!",
     "server.announcement": "[Оголошення] {text}",

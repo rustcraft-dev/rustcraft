@@ -4722,6 +4722,7 @@
     "server.no_air": "Tady není vzduch",
     "server.sleep_no_air": "Tady nemůžeš spát: není tu vzduch k dýchání",
     "server.bed_missing": "Tvoje postel zmizela: vracíš se na počáteční místo světa",
+    "server.bed_missing_own_point": "Tvoje postel zmizela: vracíš se na své místo návratu",
     "server.asleep": "{name} spí ({asleep}/{needed})",
     "server.good_morning": "Dobré ráno!",
     "server.announcement": "[Oznámení] {text}",

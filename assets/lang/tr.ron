@@ -4713,6 +4713,7 @@
     "server.no_air": "Burada hava yok",
     "server.sleep_no_air": "Burada uyuyamazsın: solunacak hava yok",
     "server.bed_missing": "Yatağın yoktu: dünyanın başlangıç noktasına dönüyorsun",
+    "server.bed_missing_own_point": "Yatağın yoktu: kendi başlangıç noktana dönüyorsun",
     "server.asleep": "{name} uyuyor ({asleep}/{needed})",
     "server.good_morning": "Günaydın!",
     "server.announcement": "[Duyuru] {text}",

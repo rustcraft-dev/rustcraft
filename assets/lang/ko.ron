@@ -4702,6 +4702,7 @@
     "server.no_air": "여기엔 공기가 없어요",
     "server.sleep_no_air": "여기선 잘 수 없어요: 숨 쉴 공기가 없어요",
     "server.bed_missing": "침대가 없어졌어요: 월드의 시작 지점으로 돌아와요",
+    "server.bed_missing_own_point": "침대가 없어졌어요: 자신의 시작 지점으로 돌아와요",
     "server.asleep": "{name} 자는 중 ({asleep}/{needed})",
     "server.good_morning": "좋은 아침이에요!",
     "server.announcement": "[공지] {text}",

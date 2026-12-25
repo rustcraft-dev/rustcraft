@@ -4714,6 +4714,7 @@
     "server.no_air": "Sem ar aqui",
     "server.sleep_no_air": "Você não pode dormir aqui: não há ar para respirar",
     "server.bed_missing": "Sua cama sumiu: você volta ao ponto inicial do mundo",
+    "server.bed_missing_own_point": "Sua cama sumiu: você volta ao seu ponto inicial",
     "server.asleep": "{name} está dormindo ({asleep}/{needed})",
     "server.good_morning": "Bom dia!",
     "server.announcement": "[Anúncio] {text}",

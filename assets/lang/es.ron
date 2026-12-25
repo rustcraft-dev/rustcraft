@@ -4885,6 +4885,7 @@
     "server.no_air": "Aquí no hay aire",
     "server.sleep_no_air": "No puedes dormir aquí: no hay aire que respirar",
     "server.bed_missing": "Tu cama ya no estaba: vuelves al punto de aparición del mundo",
+    "server.bed_missing_own_point": "Tu cama ya no estaba: vuelves a tu punto de aparición",
     "server.asleep": "{name} está durmiendo ({asleep}/{needed})",
     "server.good_morning": "¡Buenos días!",
     "server.announcement": "[Anuncio] {text}",
