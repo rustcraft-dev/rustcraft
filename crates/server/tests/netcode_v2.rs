@@ -12,10 +12,10 @@
 //! into the server's queue of the inputs, and the states unreliable, at 60 Hz. The walker sends
 //! them as it did before Phase 2, on reliable ordered channels, its inputs handed straight to
 //! the simulation. The client
-//! side is mirrored here, from the code of `client` (which the server's tests cannot depend on):
-//! its estimate of the server's clock (`RemoteClock`), its interpolation of a remote player
-//! (`RemoteMotion`) and its prediction, which runs the very `simulate_player_movement` the server
-//! runs.
+//! side estimates the server's clock with the client's own `ServerClock` and predicts with the very
+//! `simulate_player_movement` the server runs; its interpolation of a remote player
+//! (`RemoteMotion`) is mirrored here, from the code of `client`, which the server's tests cannot
+//! depend on.
 //!
 //! What a scenario measures is printed, and its assertions leave it some margin.
 //!
@@ -51,6 +51,7 @@ use shared::players::game_mode::MAX_HEALTH;
 use shared::players::melee::REACH;
 use shared::players::movement::simulate_player_movement;
 use shared::players::{MovementState, Player, ViewMode, PLAYER_HEIGHT};
+use shared::server_clock::ServerClock;
 use shared::world::block_order::BlockOrder;
 use shared::world::{
     aabb_ray_hit, stack, BlockId, ChunkMap, FaceDirectionExt, ItemId, ItemStack, WorldRules,
@@ -333,133 +334,9 @@ fn a_reliable_ordered_pipe_loses_nothing_but_stalls_behind_each_loss() {
 // The client side, mirrored from `crates/client/src/player/interpolation.rs`
 // ---------------------------------------------------------------------------------------------
 
-/// `RemoteClock`, in ms: a loop locked onto the arrivals of the snapshots, which follows their
-/// phase both ways and the rate of the server, and the interpolation delay, two ticks plus 2.5
-/// times the jitter of the arrivals past the part of a frame, between two ticks and 120 ms,
-/// which grows by 50 ms a second at most and shrinks by 10. Of several updates read in one frame,
-/// only the newest counts.
-#[derive(Default)]
-struct ClientClock {
-    lock: Option<ClockLock>,
-    before: Option<ClockLock>,
-    frame: f64,
-}
-
-/// The lock of `ClientClock`, in seconds and ticks.
-#[derive(Clone, Copy)]
-struct ClockLock {
-    at: f64,
-    tick: f64,
-    rate: f64,
-    jitter: f64,
-    delay: f64,
-    wanted: f64,
-    last_tick: u64,
-    last_arrival: f64,
-}
-
-/// The ticks a second the server runs at, nominally.
-const NOMINAL_RATE: f64 = shared::REALTIME_TICKS_PER_SECOND as f64;
-
-impl ClockLock {
-    fn start(now: f64, tick: u64) -> Self {
-        Self {
-            at: now,
-            tick: tick as f64,
-            rate: NOMINAL_RATE,
-            jitter: 0.0,
-            delay: shared::MIN_INTERPOLATION_DELAY_SECS,
-            wanted: shared::MIN_INTERPOLATION_DELAY_SECS,
-            last_tick: tick,
-            last_arrival: now,
-        }
-    }
-
-    fn estimate(&self, now: f64) -> f64 {
-        self.tick + self.rate * (now - self.at)
-    }
-
-    fn delay_at(&self, now: f64) -> f64 {
-        let since = (now - self.at).max(0.0);
-        if self.wanted > self.delay {
-            (self.delay + 0.05 * since).min(self.wanted)
-        } else {
-            (self.delay - 0.01 * since).max(self.wanted)
-        }
-    }
-
-    fn observed(self, now: f64, tick: u64) -> Self {
-        let (min, max) = (
-            shared::MIN_INTERPOLATION_DELAY_SECS,
-            shared::MAX_INTERPOLATION_DELAY_SECS,
-        );
-        let predicted = self.estimate(now);
-        let error = tick as f64 - predicted;
-        let delay = self.delay_at(now);
-        if (error / self.rate).abs() > 1.0 {
-            return Self {
-                jitter: self.jitter,
-                delay,
-                wanted: self.wanted,
-                ..Self::start(now, tick)
-            };
-        }
-        let gap = (now - self.at).clamp(0.0, 0.25);
-        let spacing = (now - self.last_arrival) - (tick - self.last_tick) as f64 / self.rate;
-        let jitter = self.jitter + (spacing.abs().min(1.0) - self.jitter) / 16.0;
-        let step = (3.0 * gap * error).clamp(-0.1, 0.1);
-        let rate = (self.rate + 2.25 * gap * error.clamp(-2.0, 2.0))
-            .clamp(0.8 * NOMINAL_RATE, 1.2 * NOMINAL_RATE);
-        let wanted = (min + 2.5 * (jitter - 0.0055).max(0.0)).clamp(min, max);
-        Self {
-            at: now,
-            tick: predicted + step,
-            rate,
-            jitter,
-            delay,
-            wanted,
-            last_tick: tick,
-            last_arrival: now,
-        }
-    }
-}
-
-impl ClientClock {
-    fn observe(&mut self, now_ms: f64, tick: u64) {
-        let now = now_ms / 1000.0;
-        let Some(lock) = self.lock else {
-            self.lock = Some(ClockLock::start(now, tick));
-            self.before = None;
-            self.frame = now;
-            return;
-        };
-        if tick <= lock.last_tick {
-            return;
-        }
-        if now != self.frame {
-            self.before = Some(lock);
-            self.frame = now;
-        }
-        self.lock = Some(match self.before {
-            Some(before) => before.observed(now, tick),
-            None => ClockLock::start(now, tick),
-        });
-    }
-
-    /// The time drawn at `now_ms`, in ticks of the server.
-    fn render_tick(&self, now_ms: f64) -> Option<f64> {
-        let lock = self.lock?;
-        let now = now_ms / 1000.0;
-        Some(lock.estimate(now) - lock.delay_at(now) * lock.rate)
-    }
-
-    /// The interpolation delay, in whole ms, as the client tells it with its inputs.
-    fn delay_ms(&self) -> u8 {
-        let delay = self
-            .lock
-            .map_or(shared::MIN_INTERPOLATION_DELAY_SECS, |lock| lock.delay);
-        (delay * 1000.0).round().clamp(0.0, 255.0) as u8
-    }
+/// The interpolation delay of `clock`, in whole ms, as the client tells it with its inputs.
+fn delay_ms(clock: &ServerClock) -> u8 {
+    (clock.delay() * 1000.0).round().clamp(0.0, 255.0) as u8
 }
 
 /// `RemoteMotion`: the states a client has of a remote player's box middle, and where it draws
@@ -570,7 +447,7 @@ enum Target {
 }
 
 /// A striker whose client sees the target through `down` and clicks through `up`, as the client
-/// does: the target drawn at the time of its `ClientClock`, the striker's own move predicted at
+/// does: the target drawn at the time of its `ServerClock`, the striker's own move predicted at
 /// one numbered input a fixed step, each blow aimed at a point of the box drawn. Each packet
 /// carries the last `INPUT_REDUNDANCY + 1` inputs to the server's queue of the striker's inputs,
 /// which its client keeps `INPUT_BUFFER_TARGET` inputs ahead of, as its nudged clock does.
@@ -583,7 +460,7 @@ struct Duel {
     sent: VecDeque<PlayerFrameInput>,
     /// The blows clicked that the server did not judge yet: the `seq` of their input.
     clicks: VecDeque<u32>,
-    clock: ClientClock,
+    clock: ServerClock,
     track: Track,
     /// The striker as its client predicts it, in its copy of the world.
     me: Player,
@@ -647,7 +524,7 @@ impl Duel {
             down: NetPipe::new(down, seed ^ 0x5eed),
             sent: VecDeque::new(),
             clicks: VecDeque::new(),
-            clock: ClientClock::default(),
+            clock: ServerClock::default(),
             track: Track::default(),
             me,
             world,
@@ -715,10 +592,10 @@ impl Duel {
         let t = (tick - 1) as f64 * TICK_MS + phase;
         self.frame += 1;
         for (_, (sent_tick, centre)) in self.down.recv(t) {
-            self.clock.observe(t, sent_tick);
+            self.clock.observe(t / 1000.0, sent_tick);
             self.track.push(sent_tick, centre);
         }
-        let render_tick = self.clock.render_tick(t);
+        let render_tick = self.clock.render_tick(t / 1000.0);
         let drawn = render_tick.and_then(|tick| self.track.sample(tick));
         let eye = self.me.position + Vec3::Y * EYE_HEIGHT;
         let half = player(&self.app, TARGET).half_size();
@@ -764,7 +641,7 @@ impl Duel {
             inputs: inputs.into_iter().collect(),
             camera,
             remote_tick: render_tick,
-            interpolation_ms: self.clock.delay_ms(),
+            interpolation_ms: delay_ms(&self.clock),
             ..Default::default()
         };
         for mut input in idle.chain([frame]) {
@@ -1723,7 +1600,7 @@ struct ShooterClient {
     /// The ms of fixed steps the clock holds and has not run, and its rate.
     held_ms: f64,
     rate: f64,
-    clock: ClientClock,
+    clock: ServerClock,
     track: Track,
     me: Player,
     /// The blocks as the client has them.
@@ -1750,7 +1627,7 @@ impl ShooterClient {
         for message in self.link.receive(t) {
             match message {
                 ServerToClientMessage::PlayerSnapshot(snapshot) => {
-                    self.clock.observe(t, snapshot.tick);
+                    self.clock.observe(t / 1000.0, snapshot.tick);
                     for motion in &snapshot.others {
                         if motion.id == DODGER {
                             self.track.push(snapshot.tick, motion.position);
@@ -1807,7 +1684,7 @@ impl ShooterClient {
         if first {
             steps += INPUT_BUFFER_TARGET as u32;
         }
-        let render_tick = self.clock.render_tick(t);
+        let render_tick = self.clock.render_tick(t / 1000.0);
         let eye = self.me.eye_position();
         let camera = Transform::from_translation(eye).looking_to(intent.look, Vec3::Y);
         let mut new = 0;
@@ -1830,7 +1707,7 @@ impl ShooterClient {
                 camera,
                 hotbar_slot: intent.hotbar_slot,
                 remote_tick: render_tick,
-                interpolation_ms: self.clock.delay_ms(),
+                interpolation_ms: delay_ms(&self.clock),
                 subtick_frac: if last && (clicks || intent.place || intent.cast) {
                     (phase / TICK_MS * 256.0).clamp(0.0, 255.0) as u8
                 } else {
@@ -1905,7 +1782,7 @@ impl ShooterClient {
 
     /// The dodger where the client draws it at `t`.
     fn drawn_dodger(&self, t: f64) -> Option<Vec3> {
-        self.track.sample(self.clock.render_tick(t)?)
+        self.track.sample(self.clock.render_tick(t / 1000.0)?)
     }
 }
 
@@ -1981,7 +1858,7 @@ impl Impaired {
                 unacknowledged: VecDeque::new(),
                 held_ms: 0.0,
                 rate: 1.0,
-                clock: ClientClock::default(),
+                clock: ServerClock::default(),
                 track: Track::default(),
                 me,
                 blocks,

@@ -269,7 +269,8 @@ Per client, a jitter buffer of inputs by `InputSeq` (`crates/server/src/network/
 
 ### As built (amended with the Phase 4 interpolation lot)
 
-- `RemoteClock` (`crates/client/src/player/interpolation.rs`) is a second-order loop on the arrivals of
+- `RemoteClock` (`crates/client/src/player/interpolation.rs`), through the `ServerClock` it holds
+  (`crates/shared/src/server_clock.rs`), is a second-order loop on the arrivals of
   the snapshot channel (`PlayerSnapshot`, `MobMotions`, `ItemMotions`, observed as they are
   read, not the reliable messages a resend holds back): its phase is pulled toward each arrival
   both ways (3 /s, at most 0.1 tick an update, so the time drawn never steps back) and its rate
