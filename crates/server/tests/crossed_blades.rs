@@ -51,8 +51,8 @@ fn stack(item_id: ItemId) -> ItemStack {
     }
 }
 
-/// A stone floor whose top is at y = 1 and the three players on it, holding `held` (by id), under
-/// `combat`.
+/// A stone floor whose top is at y = 1 and the three players on it, holding `held` (the striker, the
+/// target, then the mate), under `combat`.
 struct Fight {
     app: App,
     time_ms: u64,
@@ -61,7 +61,7 @@ struct Fight {
 }
 
 impl Fight {
-    fn new(combat: CombatStyle, held: [(u64, ItemId); 3]) -> Self {
+    fn new(combat: CombatStyle, held: [ItemId; 3]) -> Self {
         let mut chunks =
             ChunkMap::with_loaded_region(IVec3::new(-32, -16, -32), IVec3::new(31, 15, 31));
         chunks.set_underground(shared::world::depths::Underground::Shallow);
@@ -76,7 +76,7 @@ impl Fight {
             chunks,
             ..Default::default()
         };
-        for (id, item) in held {
+        for (id, item) in [STRIKER, TARGET, MATE].into_iter().zip(held) {
             let mut player = Player::new(id, format!("p{id}"), home(id), Transform::default());
             player.inventory.inner.insert(0, stack(item));
             world_map.players.insert(id, player);
@@ -182,11 +182,7 @@ fn sword() -> u32 {
 fn a_perfect_parry_staggers_the_striker_who_then_takes_a_riposte() {
     let mut fight = Fight::new(
         CombatStyle::Crossed,
-        [
-            (STRIKER, ItemId::IronSword),
-            (TARGET, ItemId::IronSword),
-            (MATE, ItemId::Stick),
-        ],
+        [ItemId::IronSword, ItemId::IronSword, ItemId::Stick],
     );
     // The guard raised in the very tick the blow comes: half the damage, no posture lost
     fight.tick(&[(STRIKER, LEFT), (TARGET, RIGHT)]);
@@ -213,11 +209,7 @@ fn a_perfect_parry_staggers_the_striker_who_then_takes_a_riposte() {
     // A guard up for long halves the damage too, staggers no one and loses posture
     let mut fight = Fight::new(
         CombatStyle::Crossed,
-        [
-            (STRIKER, ItemId::IronSword),
-            (TARGET, ItemId::IronSword),
-            (MATE, ItemId::Stick),
-        ],
+        [ItemId::IronSword, ItemId::IronSword, ItemId::Stick],
     );
     fight.ticks(6, &[(TARGET, RIGHT)]);
     fight.tick(&[(STRIKER, LEFT), (TARGET, RIGHT)]);
@@ -241,11 +233,7 @@ fn held_blow(fight: &mut Fight, held: u32, target: &'static [NetworkAction]) {
 fn two_chops_of_an_axe_break_a_full_guard_and_the_next_blow_is_a_riposte() {
     let mut fight = Fight::new(
         CombatStyle::Crossed,
-        [
-            (STRIKER, ItemId::IronAxe),
-            (TARGET, ItemId::IronSword),
-            (MATE, ItemId::Stick),
-        ],
+        [ItemId::IronAxe, ItemId::IronSword, ItemId::Stick],
     );
     fight.ticks(6, &[(TARGET, RIGHT)]);
     // Held a second, let go: a chop, blocked, which drains more than half the posture
@@ -289,11 +277,7 @@ fn the_hook_of_an_axe_pulls_a_raised_guard_aside_but_not_under_the_classic_rules
     for combat in [CombatStyle::Crossed, CombatStyle::Classic] {
         let mut fight = Fight::new(
             combat,
-            [
-                (STRIKER, ItemId::IronAxe),
-                (TARGET, ItemId::IronSword),
-                (MATE, ItemId::IronSword),
-            ],
+            [ItemId::IronAxe, ItemId::IronSword, ItemId::IronSword],
         );
         let shield = stack(ItemId::Shield);
         fight
@@ -332,14 +316,7 @@ fn a_daggers_blow_in_the_back_does_twice_the_damage_but_not_under_the_classic_ru
         (CombatStyle::Crossed, true, 2 * dagger),
         (CombatStyle::Classic, true, dagger),
     ] {
-        let mut fight = Fight::new(
-            combat,
-            [
-                (STRIKER, ItemId::Dagger),
-                (TARGET, ItemId::Stick),
-                (MATE, ItemId::Stick),
-            ],
-        );
+        let mut fight = Fight::new(combat, [ItemId::Dagger, ItemId::Stick, ItemId::Stick]);
         fight.turned = turned;
         fight.tick(&[]);
         fight.tick(&[(STRIKER, LEFT)]);
@@ -355,11 +332,7 @@ fn a_daggers_blow_in_the_back_does_twice_the_damage_but_not_under_the_classic_ru
 fn a_dagger_held_then_let_go_is_thrown_and_falls_back_as_itself() {
     let mut fight = Fight::new(
         CombatStyle::Crossed,
-        [
-            (STRIKER, ItemId::Dagger),
-            (TARGET, ItemId::Stick),
-            (MATE, ItemId::Stick),
-        ],
+        [ItemId::Dagger, ItemId::Stick, ItemId::Stick],
     );
     held_blow(&mut fight, 14, &[]);
     assert!(
@@ -389,11 +362,7 @@ fn a_dagger_held_then_let_go_is_thrown_and_falls_back_as_itself() {
 fn a_mace_keeps_its_feet_through_its_swing_but_not_after_it() {
     let mut fight = Fight::new(
         CombatStyle::Crossed,
-        [
-            (STRIKER, ItemId::Stick),
-            (TARGET, ItemId::Mace),
-            (MATE, ItemId::IronSword),
-        ],
+        [ItemId::Stick, ItemId::Mace, ItemId::IronSword],
     );
     // The mate strikes the target in the tick the target's mace strikes the striker
     fight.tick(&[(TARGET, LEFT), (MATE, LEFT)]);
@@ -415,11 +384,7 @@ fn a_mace_keeps_its_feet_through_its_swing_but_not_after_it() {
 fn a_maces_held_blow_shakes_the_players_within_3_blocks() {
     let mut fight = Fight::new(
         CombatStyle::Crossed,
-        [
-            (STRIKER, ItemId::Mace),
-            (TARGET, ItemId::Stick),
-            (MATE, ItemId::Stick),
-        ],
+        [ItemId::Mace, ItemId::Stick, ItemId::Stick],
     );
     // As `held_blow`, the mate 4 blocks east of the striker
     fight.player_mut(TARGET).position = standing(0.5, -12.5);
@@ -436,14 +401,7 @@ fn a_maces_held_blow_shakes_the_players_within_3_blocks() {
 #[test]
 fn a_swords_blow_sweeps_the_player_beside_its_target_but_not_under_the_classic_rules() {
     for combat in [CombatStyle::Crossed, CombatStyle::Classic] {
-        let mut fight = Fight::new(
-            combat,
-            [
-                (STRIKER, ItemId::IronSword),
-                (TARGET, ItemId::Stick),
-                (MATE, ItemId::Stick),
-            ],
-        );
+        let mut fight = Fight::new(combat, [ItemId::IronSword, ItemId::Stick, ItemId::Stick]);
         // The mate beside the target, a block and a half from it
         fight.player_mut(MATE).position = standing(2.0, -1.5);
         fight.tick(&[]);
@@ -462,11 +420,7 @@ fn the_long_guard_of_a_spear_pushes_the_striker_back() {
     for (guard, pushed) in [(ItemId::Spear, true), (ItemId::IronSword, false)] {
         let mut fight = Fight::new(
             CombatStyle::Crossed,
-            [
-                (STRIKER, ItemId::IronSword),
-                (TARGET, guard),
-                (MATE, ItemId::Stick),
-            ],
+            [ItemId::IronSword, guard, ItemId::Stick],
         );
         fight.ticks(6, &[(TARGET, RIGHT)]);
         fight.tick(&[(STRIKER, LEFT), (TARGET, RIGHT)]);
@@ -481,11 +435,7 @@ fn the_long_guard_of_a_spear_pushes_the_striker_back() {
 fn a_team_mates_blow_lands_during_the_hitstun_and_a_chain_scales_down() {
     let mut fight = Fight::new(
         CombatStyle::Crossed,
-        [
-            (STRIKER, ItemId::IronSword),
-            (TARGET, ItemId::Stick),
-            (MATE, ItemId::IronSword),
-        ],
+        [ItemId::IronSword, ItemId::Stick, ItemId::IronSword],
     );
     fight.tick(&[(STRIKER, LEFT)]);
     assert_eq!(fight.health(TARGET), MAX_HEALTH - sword());
@@ -509,11 +459,7 @@ fn a_team_mates_blow_lands_during_the_hitstun_and_a_chain_scales_down() {
 fn under_the_classic_rules_a_hit_leaves_its_target_untouchable_and_an_axe_knocks_a_shield_down() {
     let mut fight = Fight::new(
         CombatStyle::Classic,
-        [
-            (STRIKER, ItemId::IronSword),
-            (TARGET, ItemId::Stick),
-            (MATE, ItemId::IronAxe),
-        ],
+        [ItemId::IronSword, ItemId::Stick, ItemId::IronAxe],
     );
     fight.tick(&[(STRIKER, LEFT)]);
     assert_eq!(fight.health(TARGET), MAX_HEALTH - sword());
@@ -532,11 +478,7 @@ fn under_the_classic_rules_a_hit_leaves_its_target_untouchable_and_an_axe_knocks
     // A shield raised for a quarter of a second, an axe knocks it down for 5 s
     let mut fight = Fight::new(
         CombatStyle::Classic,
-        [
-            (STRIKER, ItemId::IronAxe),
-            (TARGET, ItemId::IronSword),
-            (MATE, ItemId::Stick),
-        ],
+        [ItemId::IronAxe, ItemId::IronSword, ItemId::Stick],
     );
     fight
         .player_mut(TARGET)
@@ -555,11 +497,7 @@ fn under_the_classic_rules_a_hit_leaves_its_target_untouchable_and_an_axe_knocks
 fn a_player_thrown_into_a_wall_splats_stays_down_and_takes_a_riposte() {
     let mut fight = Fight::new(
         CombatStyle::Crossed,
-        [
-            (STRIKER, ItemId::Mace),
-            (TARGET, ItemId::Stick),
-            (MATE, ItemId::IronSword),
-        ],
+        [ItemId::Mace, ItemId::Stick, ItemId::IronSword],
     );
     // A wall just behind the target: a mace throws at 11 blocks/s
     fight.wall(-3);
@@ -588,11 +526,7 @@ fn a_player_thrown_into_a_wall_splats_stays_down_and_takes_a_riposte() {
     // Under the classic rules the same blow only throws it against the wall
     let mut fight = Fight::new(
         CombatStyle::Classic,
-        [
-            (STRIKER, ItemId::Mace),
-            (TARGET, ItemId::Stick),
-            (MATE, ItemId::IronSword),
-        ],
+        [ItemId::Mace, ItemId::Stick, ItemId::IronSword],
     );
     fight.wall(-3);
     fight.tick(&[(STRIKER, LEFT)]);
@@ -607,11 +541,7 @@ fn a_player_thrown_into_a_wall_splats_stays_down_and_takes_a_riposte() {
 fn a_thrown_player_techs_its_landing_up_at_once_and_untouchable_a_moment() {
     let mut fight = Fight::new(
         CombatStyle::Crossed,
-        [
-            (STRIKER, ItemId::IronSword),
-            (TARGET, ItemId::Stick),
-            (MATE, ItemId::IronSword),
-        ],
+        [ItemId::IronSword, ItemId::Stick, ItemId::IronSword],
     );
     fight.tick(&[(STRIKER, LEFT)]);
     assert_eq!(fight.health(TARGET), MAX_HEALTH - sword());
@@ -651,14 +581,7 @@ const PLUNGE: &[NetworkAction] = &[NetworkAction::SneakOrFlyDown, NetworkAction:
 #[test]
 fn a_plunge_shakes_the_players_within_its_radius_and_not_one_farther() {
     for combat in [CombatStyle::Crossed, CombatStyle::Classic] {
-        let mut fight = Fight::new(
-            combat,
-            [
-                (STRIKER, ItemId::IronSword),
-                (TARGET, ItemId::Stick),
-                (MATE, ItemId::Stick),
-            ],
-        );
+        let mut fight = Fight::new(combat, [ItemId::IronSword, ItemId::Stick, ItemId::Stick]);
         // The target 2 blocks from where the striker lands, the mate 4
         fight.player_mut(MATE).position = standing(4.5, 0.5);
         let striker = fight.player_mut(STRIKER);
@@ -696,11 +619,7 @@ fn a_dodge_makes_a_blow_swing_for_nothing_but_not_under_the_classic_rules() {
     for combat in [CombatStyle::Crossed, CombatStyle::Classic] {
         let mut fight = Fight::new(
             combat,
-            [
-                (STRIKER, ItemId::IronSword),
-                (TARGET, ItemId::IronSword),
-                (MATE, ItemId::Stick),
-            ],
+            [ItemId::IronSword, ItemId::IronSword, ItemId::Stick],
         );
         // The target dodges in the tick the blow comes
         fight.tick(&[(STRIKER, LEFT), (TARGET, SLIDE)]);
@@ -725,14 +644,7 @@ fn a_dodge_makes_a_blow_swing_for_nothing_but_not_under_the_classic_rules() {
 #[test]
 fn a_blow_struck_running_at_the_target_hits_harder_but_not_under_the_classic_rules() {
     for combat in [CombatStyle::Crossed, CombatStyle::Classic] {
-        let mut fight = Fight::new(
-            combat,
-            [
-                (STRIKER, ItemId::IronSword),
-                (TARGET, ItemId::Stick),
-                (MATE, ItemId::Stick),
-            ],
-        );
+        let mut fight = Fight::new(combat, [ItemId::IronSword, ItemId::Stick, ItemId::Stick]);
         // Three blocks south of the target, thrown at it at 16 blocks/s, then striking
         let striker = fight.player_mut(STRIKER);
         striker.position = standing(0.5, 1.5);

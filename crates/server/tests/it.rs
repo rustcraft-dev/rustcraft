@@ -20,119 +20,62 @@
 
 extern crate test;
 
-#[path = "abyss_pack.rs"]
 mod abyss_pack;
-#[path = "agent_bridge.rs"]
 mod agent_bridge;
-#[path = "arena_pack.rs"]
 mod arena_pack;
-#[path = "bedwars_pack.rs"]
 mod bedwars_pack;
-#[path = "bombercraft_pack.rs"]
 mod bombercraft_pack;
-#[path = "bossroom_pack.rs"]
 mod bossroom_pack;
-#[path = "bots_pack.rs"]
 mod bots_pack;
-#[path = "chambers_pack.rs"]
 mod chambers_pack;
-#[path = "chunk_cache.rs"]
 mod chunk_cache;
-#[path = "content_reload.rs"]
 mod content_reload;
-#[path = "course_pack.rs"]
 mod course_pack;
-#[path = "crossed_blades.rs"]
 mod crossed_blades;
-#[path = "data_block.rs"]
 mod data_block;
-#[path = "descent_pack.rs"]
 mod descent_pack;
-#[path = "determinism.rs"]
 mod determinism;
-#[path = "disasters.rs"]
 mod disasters;
-#[path = "ephemeral.rs"]
 mod ephemeral;
-#[path = "fair_hits.rs"]
 mod fair_hits;
-#[path = "flight_bench.rs"]
 mod flight_bench;
-#[path = "floor_pack.rs"]
 mod floor_pack;
-#[path = "gravity_generator.rs"]
 mod gravity_generator;
-#[path = "mobs_live.rs"]
 mod mobs_live;
-#[path = "mods_commands.rs"]
 mod mods_commands;
-#[path = "mods_hooks.rs"]
 mod mods_hooks;
-#[path = "mods_limits.rs"]
 mod mods_limits;
-#[path = "mods_mobs.rs"]
 mod mods_mobs;
-#[path = "mods_reload.rs"]
 mod mods_reload;
-#[path = "mods_worldgen.rs"]
 mod mods_worldgen;
-#[path = "movers.rs"]
 mod movers;
-#[path = "netcode_v2.rs"]
 mod netcode_v2;
-#[path = "new_block_live.rs"]
 mod new_block_live;
-#[path = "new_world.rs"]
 mod new_world;
-#[path = "orb_pack.rs"]
 mod orb_pack;
-#[path = "overload_pack.rs"]
 mod overload_pack;
-#[path = "pass_pack.rs"]
 mod pass_pack;
-#[path = "photos.rs"]
 mod photos;
-#[path = "pit_pack.rs"]
 mod pit_pack;
-#[path = "placeholder_block.rs"]
 mod placeholder_block;
-#[path = "power.rs"]
 mod power;
-#[path = "power_aboard.rs"]
 mod power_aboard;
-#[path = "recipes_live.rs"]
 mod recipes_live;
-#[path = "redline_pack.rs"]
 mod redline_pack;
-#[path = "removed_pack.rs"]
 mod removed_pack;
-#[path = "replica_pack.rs"]
 mod replica_pack;
-#[path = "reruns.rs"]
 mod reruns;
-#[path = "session.rs"]
 mod session;
-#[path = "shaft_pack.rs"]
 mod shaft_pack;
-#[path = "shutdown.rs"]
 mod shutdown;
-#[path = "skyblock_pack.rs"]
 mod skyblock_pack;
-#[path = "skyway_pack.rs"]
 mod skyway_pack;
-#[path = "skyway_runs.rs"]
 mod skyway_runs;
-#[path = "space_pack.rs"]
 mod space_pack;
-#[path = "transfer.rs"]
 mod transfer;
-#[path = "vertigo_pack.rs"]
 mod vertigo_pack;
-#[path = "wall_pack.rs"]
 mod wall_pack;
-#[path = "weightless_pack.rs"]
 mod weightless_pack;
-#[path = "world_rules.rs"]
 mod world_rules;
 
 /// The harness of the tests that run a pack's mods (`abyss_pack`, `flight_bench`, `shaft_pack`).
@@ -250,7 +193,7 @@ mod layout {
             let name = entry.unwrap().file_name().to_string_lossy().into_owned();
             if name.ends_with(".rs") && name != "it.rs" {
                 let module = name.trim_end_matches(".rs");
-                if !it.contains(&format!("#[path = \"{name}\"]\nmod {module};")) {
+                if !it.contains(&format!("\nmod {module};")) {
                     missing.push(name);
                 }
             }

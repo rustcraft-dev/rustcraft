@@ -15,7 +15,7 @@ use shared::messages::{ClientToServerMessage, ServerToClientMessage};
 use shared::{GameFolderPaths, GameServerConfig, REALTIME_TICKS_PER_SECOND};
 
 use crate::determinism::wander;
-use crate::pack_harness::TestClient;
+use crate::pack_harness::{solo_config, TestClient};
 
 /// How long a game of the network is played, on the clock of the machine: past the waiting room,
 /// whose countdown is of ten seconds, and into the round.
@@ -32,16 +32,9 @@ fn paths(game_folder: &tempfile::TempDir) -> GameFolderPaths {
 
 fn config(world: &str) -> GameServerConfig {
     GameServerConfig {
-        world_name: world.to_string(),
-        is_solo: true,
-        solo_host: None,
-        saves: None,
         max_render_distance: 6,
-        max_players: shared::MAX_PLAYERS,
-        new_world: Default::default(),
-        auth: Default::default(),
-        content: shared::ContentSource::Files,
         mods: shared::ModSource::Packs,
+        ..solo_config(world)
     }
 }
 

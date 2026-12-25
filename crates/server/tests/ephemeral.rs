@@ -75,15 +75,8 @@ fn start_server(ops: &str) -> (tempfile::TempDir, SocketAddr) {
         mods: ModSource::Off,
     };
     let options = server::ServerOptions {
-        network_packs: Vec::new(),
         ephemeral: true,
-        telemetry: false,
-        clock: Default::default(),
-        bench: false,
-        spawn_at_rim: None,
-        vehicle_showground: false,
-        park: None,
-        habitants: false,
+        ..Default::default()
     };
     thread::spawn(move || {
         server::init_with_options(socket, None, config, paths, None, options).unwrap()

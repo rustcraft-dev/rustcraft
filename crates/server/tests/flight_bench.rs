@@ -42,25 +42,19 @@ fn env_or(name: &str, default: u64) -> u64 {
         .unwrap_or(default)
 }
 
-/// `start_server`, with the limit of the render distance of a solo world (64).
-fn start(paths: &GameFolderPaths) -> (std::net::SocketAddr, thread::JoinHandle<()>) {
+/// `serve` of `config`, with the limit of the render distance of a solo world (64), its generation
+/// giving way to the frames as in a game.
+fn start(
+    paths: &GameFolderPaths,
+    config: GameServerConfig,
+) -> (std::net::SocketAddr, thread::JoinHandle<()>) {
     let socket =
         server::acquire_local_ephemeral_udp_socket(IpAddr::V4(Ipv4Addr::LOCALHOST)).unwrap();
     let addr = socket.local_addr().unwrap();
     let config = GameServerConfig {
-        world_name: WORLD.to_string(),
-        is_solo: true,
-        solo_host: None,
-        saves: None,
         max_render_distance: 64,
-        max_players: shared::MAX_PLAYERS,
-        new_world: NewWorldSettings {
-            seed: Some(SEED),
-            ..Default::default()
-        },
-        auth: Default::default(),
         content: ContentSource::WatchedFiles,
-        mods: ModSource::Packs,
+        ..config
     };
     let paths = paths.clone();
     (
@@ -211,7 +205,15 @@ fn bench_flight() {
 
     shared::perf::set_enabled(true);
     shared::perf::keep_samples(WORLDGEN);
-    let (addr, server) = start(&paths);
+    let config = GameServerConfig {
+        new_world: NewWorldSettings {
+            seed: Some(SEED),
+            ..Default::default()
+        },
+        mods: ModSource::Packs,
+        ..solo_config(WORLD)
+    };
+    let (addr, server) = start(&paths, config);
     let mut client = TestClient::join(addr, "delver");
     client.send(ClientToServerMessage::SetRenderDistance(distance));
 
@@ -481,25 +483,7 @@ fn bench_standing() {
     .unwrap();
 
     shared::perf::set_enabled(true);
-    let socket =
-        server::acquire_local_ephemeral_udp_socket(IpAddr::V4(Ipv4Addr::LOCALHOST)).unwrap();
-    let addr = socket.local_addr().unwrap();
-    let config = GameServerConfig {
-        world_name: world.clone(),
-        is_solo: true,
-        solo_host: None,
-        saves: None,
-        max_render_distance: 64,
-        max_players: shared::MAX_PLAYERS,
-        new_world: NewWorldSettings::default(),
-        auth: Default::default(),
-        content: ContentSource::WatchedFiles,
-        mods: ModSource::Packs,
-    };
-    let server = {
-        let paths = paths.clone();
-        thread::spawn(move || server::init(socket, config, paths).unwrap())
-    };
+    let (addr, server) = start(&paths, solo_config(&world));
     let mut client = TestClient::join(addr, "Spirit");
     client.send(ClientToServerMessage::SetRenderDistance(distance));
     println!("pid {}", std::process::id());

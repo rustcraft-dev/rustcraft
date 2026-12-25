@@ -115,21 +115,10 @@ fn session(folder: &Path) -> Session {
 /// POSTs `request` to the bridge with `token`, updating the server until it answered: the status
 /// and the JSON.
 fn post(app: &mut App, session: &Session, token: &str, request: Value) -> (u16, Value) {
-    post_to(app, session, "/", token, request)
+    post_feeding(app, session, "/", token, request, |_| {})
 }
 
-/// `post` to `path`.
-fn post_to(
-    app: &mut App,
-    session: &Session,
-    path: &str,
-    token: &str,
-    request: Value,
-) -> (u16, Value) {
-    post_feeding(app, session, path, token, request, |_| {})
-}
-
-/// `post_to`, `feed` run before each update of the server: what the clients send meanwhile.
+/// `post` to `path`, `feed` run before each update of the server: what the clients send meanwhile.
 fn post_feeding(
     app: &mut App,
     session: &Session,
@@ -873,15 +862,8 @@ fn the_player_follows_the_thread_of_claude_and_stops_it() {
 #[test]
 fn claude_hands_the_work_to_agents_answers_meanwhile_and_is_told_their_reports() {
     let (dir, folder) = folder();
-    let (mut app, mut host) = solo_server_and_host(&folder);
-    app.world_mut()
-        .resource_mut::<AgentBridge>()
-        .threads
-        .program = Some(stand_in(dir.path()));
-
     // at work on the message, Claude starts an agent
-    type_claude(&mut app, HOST, "wait, a house please");
-    news_until(&mut app, &mut host, MAIN_THREAD, ThreadState::Working);
+    let (mut app, mut host) = claude_at_work(dir.path(), &folder, "wait, a house please");
     let house = json!({ "title": "House", "task": "wait for the walls" });
     let (started, failed) =
         call_tool_as(&mut app, &folder, MAIN_THREAD, "start_agent", house.clone());

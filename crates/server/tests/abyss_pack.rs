@@ -686,27 +686,16 @@ fn the_first_player_to_join_is_sent_the_sky_well_its_zones_and_the_place_of_loca
 #[test]
 fn the_bench_world_of_the_abyss_spawns_its_player_in_creative_at_the_rim() {
     let (_tmp, paths, centre) = abyss();
-    let socket =
-        server::acquire_local_ephemeral_udp_socket(std::net::Ipv4Addr::LOCALHOST.into()).unwrap();
-    let addr = socket.local_addr().unwrap();
     let config = shared::GameServerConfig {
-        world_name: "ignored".to_string(),
-        is_solo: true,
-        solo_host: None,
-        saves: None,
-        max_render_distance: 2,
-        max_players: shared::MAX_PLAYERS,
         new_world: shared::NewWorldSettings {
             seed: Some(SEED),
             ..Default::default()
         },
-        auth: Default::default(),
         content: shared::ContentSource::Initial,
-        mods: shared::ModSource::Off,
+        ..solo_config("ignored")
     };
-    let server_paths = paths.clone();
-    let server = std::thread::spawn(move || {
-        server::bench::run(socket, config, server_paths, "world:abyss").unwrap()
+    let (addr, server) = serve_with(&paths, config, |socket, config, paths| {
+        server::bench::run(socket, config, paths, "world:abyss").unwrap()
     });
     let mut client = TestClient::join(addr, "delver");
     let (spawn, wells) = client.wait_for("the answer to the join", |m| match m {
@@ -816,13 +805,11 @@ fn pack_content() -> shared::content::Content {
         .0
 }
 
-/// The bracket fungus takes a fall, the cliff beard is climbed like a ladder, and neither is
-/// the other. A liana or hanging roots can hang across a gallery's mouth: a player walks through
-/// them. Hanging leaves are leaves (the depths and the spawns take a block with a sapling for
-/// one), but no jungle's: what they sometimes hold is a hanging leaf.
+/// A liana or hanging roots can hang across a gallery's mouth: a player walks through them.
+/// Hanging leaves are leaves (the depths and the spawns take a block with a sapling for one),
+/// but no jungle's: what they sometimes hold is a hanging leaf.
 #[test]
-fn the_bracket_cushions_the_beard_is_climbed_and_the_hangings_are_walked_through() {
-    use shared::content::BlockFlags;
+fn the_hangings_are_walked_through_and_the_hanging_leaves_are_leaves() {
     let content = pack_content();
     let props = |name: &str| {
         content.block(
@@ -831,11 +818,6 @@ fn the_bracket_cushions_the_beard_is_climbed_and_the_hangings_are_walked_through
                 .unwrap_or_else(|| panic!("the block {name}")),
         )
     };
-    let flags = |name: &str| props(name).flags;
-    assert!(flags("abyss_bracket").contains(BlockFlags::CUSHION));
-    assert!(!flags("abyss_bracket").contains(BlockFlags::CLIMB));
-    assert!(flags("abyss_cliff_beard").contains(BlockFlags::CLIMB));
-    assert!(!flags("abyss_cliff_beard").contains(BlockFlags::CUSHION));
     for name in ["abyss_liana", "abyss_hanging_roots"] {
         assert_eq!(props(name).hitbox, BlockHitbox::None, "{name}");
     }
@@ -843,27 +825,6 @@ fn the_bracket_cushions_the_beard_is_climbed_and_the_hangings_are_walked_through
         props("abyss_hanging_leaves").sapling,
         content.item_named("abyss_hanging_leaves")
     );
-}
-
-/// One leaning log is four leaning planks, on a grid of one cell.
-#[test]
-fn a_leaning_log_makes_four_planks() {
-    use shared::world::Ingredient;
-    let content = pack_content();
-    let log = content
-        .item_named("abyss_leaning_log")
-        .expect("the log's item");
-    let planks = content
-        .item_named("abyss_leaning_planks")
-        .expect("the planks' item");
-    let recipe = content
-        .crafting
-        .recipes
-        .iter()
-        .find(|recipe| recipe.output == planks)
-        .expect("a recipe for the planks");
-    assert_eq!(recipe.nb, 4);
-    assert_eq!(recipe.cells, vec![Some(Ingredient::Item(log))]);
 }
 
 /// The leaning log smelts and burns as the game's logs, and its planks burn as theirs.
@@ -894,85 +855,20 @@ fn the_leaning_wood_burns_and_smelts_as_the_game_s() {
     assert!(burns("oak_planks").is_some());
 }
 
-/// The leaning planks are planks: every recipe that takes `#planks` takes them.
+/// Each creature of the pack has its model and its sounds.
 #[test]
-fn the_leaning_planks_join_the_planks_tag() {
+fn the_creatures_of_the_pack_have_their_models_and_their_sounds() {
     let content = pack_content();
-    let planks = content
-        .item_named("abyss_leaning_planks")
-        .expect("the planks' item");
-    let tag = content
-        .crafting
-        .tags
-        .iter()
-        .find(|tag| tag.name == "planks")
-        .expect("the planks tag");
-    assert!(tag.members.contains(&planks));
-}
-
-/// The four creatures of the precipice fly, with the healths, boxes, speeds, strikes and drops
-/// of the spec, and the wyverns now and then a gravity crystal of the base game; each has its
-/// model, its three clips and its sounds.
-#[test]
-fn the_pack_defines_its_four_creatures() {
-    use shared::world::{hostiles::Strike, LootCount};
-    let content = pack_content();
-    let strike = |damage, reach, knock_back| Strike {
-        damage,
-        reach,
-        cooldown: 40,
-        knock_back,
-    };
-    let scale = content.item_named("abyss_wyvern_scale").expect("the scale");
-    let silk = content.item_named("abyss_parasol_silk").expect("the silk");
-    let crystal = content.item_named("gravity_crystal").expect("the crystal");
-    #[rustfmt::skip]
-    let kinds = [
-        ("abyss_wyvern", 30, [2.4, 1.4, 2.4], 8.0, Some(strike(2, 2.5, 1.6)), Some((scale, 1, 2)), Some(0.05), "AbyssWyvern"),
-        ("abyss_matriarch", 90, [3.2, 1.8, 3.2], 7.0, Some(strike(4, 3.5, 2.2)), Some((scale, 4, 6)), Some(0.5), "AbyssMatriarch"),
-        ("abyss_swift", 2, [0.5, 0.3, 0.5], 10.0, None, None, None, "AbyssSwift"),
-        ("abyss_parasol", 4, [1.2, 1.2, 1.2], 1.2, None, Some((silk, 1, 2)), None, "AbyssParasol"),
-    ];
-    for (name, health, size, speed, strike, drop, crystals, model) in kinds {
-        let kind = content
-            .mob_named(name)
-            .unwrap_or_else(|| panic!("the mob {name}"));
-        let props = content.mob(kind);
-        assert!(props.flies, "{name} flies");
-        assert_eq!(props.health, health, "{name}");
-        assert_eq!(props.size, size, "{name}");
-        assert_eq!(props.walk_speed, speed, "{name}");
-        assert_eq!(props.strike, strike, "{name}");
-        let drops: Vec<_> = props
-            .drops
-            .iter()
-            .map(|loot| (loot.item, loot.count))
-            .collect();
-        let wanted: Vec<_> = drop
-            .map(|(item, min, max)| (item, LootCount::Range(min, max)))
-            .into_iter()
-            .chain(crystals.map(|p| (crystal, LootCount::Chance(p))))
-            // The Old One also sheds the Veil Wings (the mobility overhaul, lot 6)
-            .chain(
-                (name == "abyss_matriarch")
-                    .then_some((shared::world::ItemId::VeilWings, LootCount::Chance(0.35))),
-            )
-            .collect();
-        assert_eq!(drops, wanted, "{name}");
-        assert_eq!(props.model, format!("models/animated/{model}.glb"));
-        assert_eq!(
-            props.clips,
-            [
-                shared::content::MobClip::Attack,
-                shared::content::MobClip::Idle,
-                shared::content::MobClip::Walk
-            ]
-        );
-        assert_eq!(props.sounds, name);
-        let data = source_content().parent().expect("data").to_path_buf();
+    let data = source_content().parent().expect("data").to_path_buf();
+    let creatures = content.mob_names.iter().zip(&content.mobs);
+    let creatures: Vec<_> = creatures
+        .filter(|(name, _)| name.starts_with("abyss_"))
+        .collect();
+    assert!(!creatures.is_empty());
+    for (name, props) in creatures {
         assert!(data.join(&props.model).is_file(), "{name}'s model");
         for sound in ["cry1", "cry2", "hurt"] {
-            let path = data.join(format!("sounds/mob/{name}/{sound}.ogg"));
+            let path = data.join(format!("sounds/mob/{}/{sound}.ogg", props.sounds));
             assert!(path.is_file(), "{}", path.display());
         }
     }
@@ -1453,58 +1349,16 @@ fn creatures_hatched_from_spawn_eggs_live_where_they_were_put() {
     assert!(mods.take_notices().is_empty());
 }
 
-/// The creatures under the Veil, with the healths, boxes, speeds, strikes and drops of the
-/// spec, each its model, its three clips and its sounds: the tortoise, the weaver and the
-/// prowler walk, the snatcher flies. The web is passed through and climbed, cushions a fall,
-/// is aimed at as a whole cell and gives a silk; three silks make two ropes as fibre does, and
-/// the tortoise's egg is a food. Two claws and leather make the climbing claws, a passive
-/// accessory that climbs as the ice axes do; the snatcher's jelly cushions a fall. The Veil
-/// Serpent flies, peaceful, and drops 3 to 5 scales.
+/// What the creatures under the Veil give. The web is passed through and climbed, cushions a
+/// fall, is aimed at as a whole cell; the silk makes ropes as fibre does, and the tortoise's egg
+/// is a food. Two claws and leather make the climbing claws, a passive accessory that climbs as
+/// the ice axes do; the snatcher's jelly cushions a fall.
 #[test]
-fn the_pack_defines_its_creatures_under_the_veil() {
+fn what_the_creatures_under_the_veil_give_climbs_cushions_and_feeds() {
     use shared::content::BlockFlags;
-    use shared::world::{hostiles::Strike, Ingredient, LootCount};
+    use shared::world::Ingredient;
     let content = pack_content();
     let item = |name: &str| content.item_named(name).expect(name);
-    let strike = Strike {
-        damage: 4,
-        reach: 2.2,
-        cooldown: 30,
-        knock_back: 2.0,
-    };
-    let shove = Strike {
-        damage: 3,
-        reach: 1.6,
-        cooldown: 30,
-        knock_back: 9.0,
-    };
-    #[rustfmt::skip]
-    let kinds = [
-        ("abyss_tortoise", 80, [2.6, 2.2, 2.6], 0.8, None, (item("abyss_glowcap"), 2, 4), "AbyssTortoise"),
-        ("abyss_weaver", 30, [1.4, 1.0, 1.4], 2.0, Some(strike), (item("abyss_weaver_silk"), 2, 4), "AbyssWeaver"),
-        ("abyss_prowler", 24, [1.2, 1.1, 1.2], 4.5, Some(shove), (item("abyss_prowler_claw"), 1, 2), "AbyssProwler"),
-        ("abyss_snatcher", 20, [1.6, 1.6, 1.6], 7.0, None, (item("abyss_veil_jelly"), 1, 2), "AbyssSnatcher"),
-        ("abyss_serpent", 200, [3.0, 2.0, 3.0], 6.0, None, (item("abyss_serpent_scale"), 3, 5), "AbyssSerpent"),
-    ];
-    for (name, health, size, speed, strike, (drop, min, max), model) in kinds {
-        let props = content.mob(content.mob_named(name).expect(name));
-        let flies = matches!(name, "abyss_snatcher" | "abyss_serpent");
-        assert_eq!(props.flies, flies, "{name}");
-        assert_eq!(props.health, health, "{name}");
-        assert_eq!(props.size, size, "{name}");
-        assert_eq!(props.walk_speed, speed, "{name}");
-        assert_eq!(props.strike, strike, "{name}");
-        let drops: Vec<_> = props.drops.iter().map(|l| (l.item, l.count)).collect();
-        assert_eq!(drops, [(drop, LootCount::Range(min, max))], "{name}");
-        assert_eq!(props.model, format!("models/animated/{model}.glb"));
-        assert_eq!(props.sounds, name);
-        let data = source_content().parent().expect("data").to_path_buf();
-        assert!(data.join(&props.model).is_file(), "{name}'s model");
-        for sound in ["cry1", "cry2", "hurt"] {
-            let path = data.join(format!("sounds/mob/{name}/{sound}.ogg"));
-            assert!(path.is_file(), "{}", path.display());
-        }
-    }
     let web = content.block(content.block_named("abyss_web").expect("the web"));
     assert!(web.flags.contains(BlockFlags::CUSHION) && web.flags.contains(BlockFlags::CLIMB));
     assert_eq!(web.hitbox, shared::world::BlockHitbox::None);

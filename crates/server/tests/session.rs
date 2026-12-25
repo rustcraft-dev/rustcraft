@@ -4425,13 +4425,7 @@ impl TestServer {
         let options = server::ServerOptions {
             network_packs: vec![(pack.to_string(), folder)],
             ephemeral: true,
-            telemetry: false,
-            clock: Default::default(),
-            bench: false,
-            spawn_at_rim: None,
-            vehicle_showground: false,
-            park: None,
-            habitants: false,
+            ..Default::default()
         };
         let handle = thread::spawn(move || {
             server::init_with_options(socket, None, config, paths, Some(realm), options).unwrap()

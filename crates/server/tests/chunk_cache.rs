@@ -22,14 +22,9 @@ use std::time::{Duration, Instant, SystemTime};
 const WAIT_TIMEOUT: Duration = Duration::from_secs(60);
 const PUMP_INTERVAL: Duration = Duration::from_millis(5);
 
-/// Starts a dedicated server of a generated world in a game folder of its own, and returns the
+/// Starts a dedicated server of a generated world of `seed` in a game folder of its own, and returns the
 /// folder and the address of the server. Nothing stops it: its thread lasts until the test ends.
-fn start_server(world_name: &str) -> (tempfile::TempDir, SocketAddr) {
-    start_server_of(world_name, 147)
-}
-
-/// `start_server`, of a world of `seed`.
-fn start_server_of(world_name: &str, seed: u32) -> (tempfile::TempDir, SocketAddr) {
+fn start_server(world_name: &str, seed: u32) -> (tempfile::TempDir, SocketAddr) {
     let tmp = tempfile::tempdir().unwrap();
     let paths = GameFolderPaths {
         game_folder_path: tmp.path().to_path_buf(),
@@ -54,15 +49,8 @@ fn start_server_of(world_name: &str, seed: u32) -> (tempfile::TempDir, SocketAdd
         mods: ModSource::Off,
     };
     let options = server::ServerOptions {
-        network_packs: Vec::new(),
         ephemeral: true,
-        telemetry: false,
-        clock: Default::default(),
-        bench: false,
-        spawn_at_rim: None,
-        vehicle_showground: false,
-        park: None,
-        habitants: false,
+        ..Default::default()
     };
     thread::spawn(move || {
         server::init_with_options(socket, None, config, paths, None, options).unwrap()
@@ -201,7 +189,7 @@ fn varied(chunks: &HashMap<IVec3, Chunk>) -> HashMap<IVec3, u64> {
 
 #[test]
 fn chunks_the_client_holds_unchanged_are_sent_as_their_position() {
-    let (_folder, address) = start_server("cached");
+    let (_folder, address) = start_server("cached", 147);
     let mut first = TestClient::connect(address, 1);
     let key = first.join("Alice", true);
     assert!(key.is_some(), "a dedicated server gives its world a key");
@@ -259,7 +247,7 @@ fn chunks_the_client_holds_unchanged_are_sent_as_their_position() {
 
 #[test]
 fn a_client_that_never_says_what_it_holds_gets_its_chunks_all_the_same() {
-    let (_folder, address) = start_server("silent");
+    let (_folder, address) = start_server("silent", 147);
     let mut client = TestClient::connect(address, 1);
     assert!(client.join("Alice", true).is_some());
     // no `CachedChunks`: the server waits a moment only
@@ -276,7 +264,7 @@ fn an_ephemeral_world_started_again_with_another_seed_keeps_its_key() {
     let keys: Vec<Option<u64>> = [147, 148]
         .into_iter()
         .map(|seed| {
-            let (_folder, address) = start_server_of("lobby", seed);
+            let (_folder, address) = start_server("lobby", seed);
             let mut client = TestClient::connect(address, 1);
             let key = client.join("Alice", true);
             client.leave();
