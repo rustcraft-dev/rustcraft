@@ -18,7 +18,6 @@
 #   N64   the world without mobs at RD 64 (the control)
 #   F64   J64 with the mob view raised to 64 chunks (RUSTCRAFT_BENCH_MOB_VIEW, which a binary
 #         from before lot 4 ignores): thousands of mobs in view, sent in batches
-#   F64u  F64 with one message for each mob, as before the batches (RUSTCRAFT_BENCH_MOB_BATCH=0)
 #   W64   a new world (base_new/game: the owner's seed and world type, no chunk yet, the abyss
 #         pack of assets/) joined directly at RD 64; measured 90 s after joining, while it is made
 #   W64w  W64 with the player taken 16 blocks east every 2 s, 20 times, from 5 s in (320 blocks)
@@ -47,7 +46,7 @@ scenario=$1; bin=$(realpath "$2"); out=$3
 : "${BENCH_DIR:?set BENCH_DIR to the folder holding base/game and base_nomobs/game}"
 
 base=base; rd=64; join_rd=; w=1280; h=720; settle=30; measure=20; deadline=; secs=150
-mob_view=; mob_batch=; walk=; world=; look=-135.7,13; report=; fly=; tp=
+mob_view=; walk=; world=; look=-135.7,13; report=; fly=; tp=
 case $scenario in
   M64r) join_rd=12 ;;
   H64r) join_rd=12; w=2000; h=1045 ;;
@@ -56,7 +55,6 @@ case $scenario in
   J64) deadline=150; secs=170 ;;
   N64) base=base_nomobs ;;
   F64) deadline=150; secs=170; mob_view=64 ;;
-  F64u) deadline=150; secs=170; mob_view=64; mob_batch=0 ;;
   W64) base=base_new; world=W64; settle=90; deadline=200; secs=230 ;;
   W64w) base=base_new; world=W64; settle=90; deadline=200; secs=230; walk=20,16,2 ;;
   G64r) base=base_nomobs; w=2000; h=1045 ;;
@@ -94,7 +92,7 @@ setsid gamescope --backend headless -W $w -H $h -w $w -h $h -r 1000 -- env -u WA
   RUSTCRAFT_PERF_RD=$rd RUSTCRAFT_PERF_SETTLE=$settle RUSTCRAFT_PERF_MEASURE=$measure \
   ${deadline:+RUSTCRAFT_PERF_DEADLINE=$deadline} \
   ${walk:+RUSTCRAFT_PERF_WALK=$walk} ${world:+RUSTCRAFT_PERF_WORLD=$world} \
-  ${report:+RUSTCRAFT_PERF_REPORT=1} ${fly:+RUSTCRAFT_PERF_FLY=$fly} ${tp:+RUSTCRAFT_PERF_TP=$tp} ${mob_view:+RUSTCRAFT_BENCH_MOB_VIEW=$mob_view} ${mob_batch:+RUSTCRAFT_BENCH_MOB_BATCH=$mob_batch} \
+  ${report:+RUSTCRAFT_PERF_REPORT=1} ${fly:+RUSTCRAFT_PERF_FLY=$fly} ${tp:+RUSTCRAFT_PERF_TP=$tp} ${mob_view:+RUSTCRAFT_BENCH_MOB_VIEW=$mob_view} \
   ${RUN_ENV:-} \
   taskset -c "${CPUSET:-0-15}" "$bin" --game-folder-path "$out/game" --assets-folder-path "$WT/assets" \
   > "$out/log.txt" 2>&1 &

@@ -1742,7 +1742,6 @@ pub fn metabolism_system(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::world::broadcast_world::get_all_active_chunks;
     use shared::messages::NetworkAction;
     use shared::players::game_mode::{DeathCause, GameMode, INVULNERABILITY_TICKS, MAX_HEALTH};
     use shared::players::{air::MAX_AIR, constants::EYE_HEIGHT, PLAYER_HEIGHT};
@@ -2461,7 +2460,7 @@ mod tests {
         // Air only
         assert!(chunks.is_chunk_loaded(air));
         assert!(!dirty.contains(&air));
-        let active = get_all_active_chunks(&players, |_| 2);
+        let active: Vec<IVec3> = active_chunks(&players, |_| 2, &Default::default()).collect();
         assert!(active.iter().all(|&c| chunks.is_chunk_loaded(c)));
         for c in active.into_iter().filter(|&c| c != IVec3::ZERO) {
             let uniform = chunks.chunk(c).unwrap().uniform().is_some();

@@ -599,10 +599,8 @@ mod tests {
     fn a_chunk_reads_back_as_it_was_written_whatever_the_numbers_of_the_world() {
         let mut rng = StdRng::seed_from_u64(7);
         for case in 0..40 {
-            let mut names: Vec<String> = LEGACY_BLOCK_NAMES.iter().map(|n| n.to_string()).collect();
-            names.shuffle(&mut rng);
             // a world that does not know some blocks yet
-            names.truncate(rng.gen_range(100..=names.len()));
+            let names = random_list(&mut rng, &LEGACY_BLOCK_NAMES, 100);
             let saved = SavedBlocks::new(names.clone());
             let kinds = [1, 3, 30, 300][case % 4];
             let chunk = random_chunk(&mut rng, &BlockId::ENGINE, kinds);

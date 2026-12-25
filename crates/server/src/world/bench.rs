@@ -16,21 +16,10 @@ use shared::players::Player;
 use shared::world::{render_distance_offsets, Chunk, ChunkMap};
 use shared::{game_message_to_payload, CHUNK_SIZE, TICKS_PER_SECOND};
 
-use super::broadcast_world::world_messages_around;
+use super::broadcast_world::{active_chunks, world_messages_around};
 use super::data::SentChunks;
 use super::generation::{generate_chunk, WorldGenerator};
-use super::simulation::{generate_missing_chunks, ChunkLoader};
-
-/// The chunks within the reaches of `players`, with the render distance `radius`, and around
-/// their twins, as the server's loader lists them once while they do not change.
-fn active_of(players: &HashMap<u64, Player>, radius: i32, chunks: &ChunkMap) -> Vec<IVec3> {
-    let reaches: Vec<_> = players
-        .values()
-        .map(|player| shared::world::ChunkReach::of_player(player, radius, chunks))
-        .collect();
-    let behind = super::broadcast_world::behind_portals(&reaches);
-    super::broadcast_world::active_chunks_of(&reaches, behind).collect()
-}
+use super::simulation::ChunkLoader;
 
 const SEED: u32 = 42;
 /// The chunk of a player standing on the plains of `SEED`, around height 64.
@@ -57,6 +46,14 @@ fn micros(since: Instant) -> f64 {
 /// written: their measures stay comparable.
 const BENCH_RADIUS: i32 = 6;
 
+/// The number in the variable `name` of the environment, or `default`.
+fn env_or(name: &str, default: i32) -> i32 {
+    std::env::var(name)
+        .ok()
+        .and_then(|value| value.parse().ok())
+        .unwrap_or(default)
+}
+
 fn median(mut samples: Vec<f64>) -> f64 {
     samples.sort_by(f64::total_cmp);
     samples[samples.len() / 2]
@@ -69,10 +66,7 @@ fn median(mut samples: Vec<f64>) -> f64 {
 #[test]
 #[ignore = "benchmark: run it in release with --ignored"]
 fn bench_step_ask() {
-    let radius = std::env::var("BENCH_RADIUS")
-        .ok()
-        .and_then(|value| value.parse().ok())
-        .unwrap_or(64);
+    let radius = env_or("BENCH_RADIUS", 64);
     let before = shared::world::ChunkReach::new(PLAYER_CHUNK, radius, &Default::default());
     let after =
         shared::world::ChunkReach::new(PLAYER_CHUNK + IVec3::X, radius, &Default::default());
@@ -179,10 +173,7 @@ fn generation_around(name: &str, centre: IVec3) {
 #[ignore = "benchmark: run it in release with --ignored"]
 fn bench_flight_generation() {
     use shared::world::{Biomes, WorldGenSettings};
-    let side: i32 = std::env::var("BENCH_SIDE")
-        .ok()
-        .and_then(|value| value.parse().ok())
-        .unwrap_or(12);
+    let side: i32 = env_or("BENCH_SIDE", 12);
     shared::perf::set_enabled(true);
     for (name, settings, centre) in [
         ("flat", WorldGenSettings::flat(), PLAYER_CHUNK.xz()),
@@ -621,10 +612,7 @@ fn bench_block_lookups() {
 #[ignore = "benchmark: run it in release with --ignored"]
 fn bench_join_generation() {
     // BENCH_RD sets the render distance
-    let radius = std::env::var("BENCH_RD")
-        .ok()
-        .and_then(|value| value.parse().ok())
-        .unwrap_or(BENCH_RADIUS);
+    let radius = env_or("BENCH_RD", BENCH_RADIUS);
     let mut players = HashMap::new();
     let position = (PLAYER_CHUNK * CHUNK_SIZE).as_vec3() + Vec3::splat(8.);
     players.insert(
@@ -639,7 +627,7 @@ fn bench_join_generation() {
     let mut ticks = Vec::new();
     let tick = Duration::from_millis(1000 / TICKS_PER_SECOND);
     let start = Instant::now();
-    let active = active_of(&players, radius, &chunks);
+    let active: Vec<IVec3> = active_chunks(&players, |_| radius, &chunks).collect();
     loop {
         let tick_start = Instant::now();
         loader.insert_made(&mut chunks, &mut dirty, &mut Default::default());
@@ -707,56 +695,6 @@ fn bench_join_sending() {
         ticks as f64 / 20.,
         bytes / 1024,
         largest / 1024
-    );
-}
-
-/// The chunks around each player that the simulation needs, checked after each batch of inputs
-/// of twenty players who send three batches per tick: the work of one tick.
-#[test]
-#[ignore = "benchmark: run it in release with --ignored"]
-fn bench_inputs_generation() {
-    let mut players = HashMap::new();
-    let mut chunks = ChunkMap::default();
-    for id in 0..20u64 {
-        let chunk = PLAYER_CHUNK + IVec3::new(id as i32 * 4, 0, 0);
-        let position = (chunk * CHUNK_SIZE).as_vec3() + Vec3::splat(8.);
-        players.insert(
-            id,
-            Player::new(id, "p".into(), position, Transform::default()),
-        );
-    }
-    let mut dirty = HashSet::new();
-    let generator = WorldGenerator::flat(SEED);
-    generate_missing_chunks(
-        &players,
-        |_| 1,
-        &mut chunks,
-        &mut dirty,
-        &mut Default::default(),
-        None,
-        &generator,
-    );
-    let mut samples = Vec::new();
-    for _ in 0..200 {
-        let start = Instant::now();
-        for _ in 0..3 {
-            for player in &players {
-                generate_missing_chunks(
-                    [player],
-                    |_| 1,
-                    &mut chunks,
-                    &mut dirty,
-                    &mut Default::default(),
-                    None,
-                    &generator,
-                );
-            }
-        }
-        samples.push(micros(start));
-    }
-    println!(
-        "inputs generation, 20 players: median {:.1} µs per tick",
-        median(samples)
     );
 }
 
@@ -833,10 +771,7 @@ fn bench_player_updates() {
 #[ignore = "benchmark: run it in release with --ignored"]
 fn bench_portal_area() {
     use shared::world::{FaceDirection, Portal, PortalColor};
-    let radius = std::env::var("BENCH_RD")
-        .ok()
-        .and_then(|value| value.parse().ok())
-        .unwrap_or(8);
+    let radius = env_or("BENCH_RD", 8);
     let mut players = HashMap::new();
     let position = (PLAYER_CHUNK * CHUNK_SIZE).as_vec3() + Vec3::splat(8.);
     players.insert(
@@ -850,7 +785,7 @@ fn bench_portal_area() {
     let tick = Duration::from_millis(1000 / TICKS_PER_SECOND);
     // The player's own render distance, made and sent
     let mut asked = 0;
-    let active = active_of(&players, radius, &chunks);
+    let active: Vec<IVec3> = active_chunks(&players, |_| radius, &chunks).collect();
     loop {
         loader.insert_made(&mut chunks, &mut dirty, &mut Default::default());
         if loader.ask(&active, None, &chunks, &mut asked) {
@@ -888,7 +823,7 @@ fn bench_portal_area() {
     let start = Instant::now();
     // Listed once, as the loader keeps them while the reach does not change
     let listed = Instant::now();
-    let active = active_of(&players, radius, &chunks);
+    let active: Vec<IVec3> = active_chunks(&players, |_| radius, &chunks).collect();
     let listing = listed.elapsed().as_secs_f64() * 1e3;
     while sent.chunks.len() < own + area && ticks < 10_000 {
         let tick_start = Instant::now();

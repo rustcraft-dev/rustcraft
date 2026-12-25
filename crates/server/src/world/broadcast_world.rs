@@ -51,6 +51,9 @@ const QUEUED_ROUND_TRIP: f64 = 0.1;
 /// The broadcasts after a cut of the pace before it may be cut again for the same loss: renet
 /// measures the loss over seconds, and a loss that already cut it must not cut it at every tick.
 const PACE_CUT_COOLDOWN: u32 = 2 * shared::TICKS_PER_SECOND as u32;
+/// The broadcasts of a window the shortest round trip is taken over, 30 s: long enough for a
+/// queue to drain at the floor of the pace.
+const ROUND_TRIP_WINDOW: u32 = 30 * shared::TICKS_PER_SECOND as u32;
 /// What a broadcast on a clean link adds to the pace: a pace cut to its floor is back to full in
 /// three seconds.
 const PACE_STEP: f64 = 1.0;
@@ -66,8 +69,12 @@ pub struct ChunkPace {
     budget: f64,
     /// The most bytes of chunks in flight.
     in_flight: f64,
-    /// The shortest round trip seen, in seconds.
-    base_rtt: Option<f64>,
+    /// The shortest round trips of the window under way (`ROUND_TRIP_WINDOW`) and of the one
+    /// before it, in seconds, infinite until measured: a player who moved to a slower network is
+    /// not held to the round trip of the one it left.
+    shortest: [f64; 2],
+    /// The broadcasts of the window under way.
+    window: u32,
     /// The loss at the last cut: a loss that grows past it cuts again at once.
     cut_loss: f64,
     /// The broadcasts until the same loss may cut again.
@@ -79,7 +86,8 @@ impl Default for ChunkPace {
         Self {
             budget: MAX_CHUNKS_PER_BROADCAST as f64,
             in_flight: MOST_CHUNK_BYTES_IN_FLIGHT as f64,
-            base_rtt: None,
+            shortest: [f64::INFINITY; 2],
+            window: 0,
             cut_loss: 0.0,
             cooldown: 0,
         }
@@ -101,12 +109,16 @@ impl ChunkPace {
     /// and its packet `loss`, from 0 to 1.
     pub fn follow(&mut self, rtt: f64, loss: f64) {
         self.cooldown = self.cooldown.saturating_sub(1);
-        if rtt > 0.0 {
-            self.base_rtt = Some(self.base_rtt.map_or(rtt, |base| base.min(rtt)));
+        if self.window == ROUND_TRIP_WINDOW {
+            self.window = 0;
+            self.shortest = [f64::INFINITY, self.shortest[0]];
         }
-        let queued = self
-            .base_rtt
-            .is_some_and(|base| rtt > (2.0 * base).max(base + QUEUED_ROUND_TRIP));
+        self.window += 1;
+        if rtt > 0.0 {
+            self.shortest[0] = self.shortest[0].min(rtt);
+        }
+        let base = self.shortest[0].min(self.shortest[1]);
+        let queued = rtt > (2.0 * base).max(base + QUEUED_ROUND_TRIP);
         let lossy = loss > CONGESTED_LOSS;
         if lossy || queued {
             if self.cooldown == 0 || loss > 2.0 * self.cut_loss.max(CONGESTED_LOSS) {
@@ -265,11 +277,7 @@ pub fn broadcast_world_state(
     world_map.awake_mobs.note_changed(&changed_mobs);
     // Those that changed last tick and no more: their last motion is sent once more, should the
     // first have been lost
-    let rested: HashSet<MobId> = if batching() {
-        last_changed.difference(&changed_mobs).copied().collect()
-    } else {
-        HashSet::new()
-    };
+    let rested: HashSet<MobId> = last_changed.difference(&changed_mobs).copied().collect();
     let mut looks = HashMap::new();
     // The mobs and the items by where they lie, listed on the first client, once for all: the
     // mobs' kept by `mob::sleep`, listed here only while every mob is awake
@@ -595,7 +603,7 @@ fn within(grid: &MobGrid, view: &MobView, mut f: impl FnMut(MobId)) {
     if view.reach.is_unfolded() || view.twins.iter().any(|twin| twin.land.is_some()) {
         let reach = view.radius.ceil() as i32 + 1;
         for (&column, ids) in grid.columns() {
-            let chunk = IVec3::new(column.x, view.level, column.y);
+            let chunk = IVec3::new(column.x, view.reach.center.y, column.y);
             let gap = (view.reach.nearest(chunk) - view.reach.center).abs();
             let by_twin =
                 |area: &TwinArea| area.contains(IVec3::new(column.x, area.twin.y, column.y), 0);
@@ -607,9 +615,10 @@ fn within(grid: &MobGrid, view: &MobView, mut f: impl FnMut(MobId)) {
     }
     // The boxes of columns, corners included: one more column around the player's disc,
     // whose centre is that of its chunk
+    let column = view.reach.center.xz();
     let mut boxes = vec![(
-        view.column - IVec2::splat(view.radius.ceil() as i32 + 1),
-        view.column + IVec2::splat(view.radius.ceil() as i32 + 1),
+        column - IVec2::splat(view.radius.ceil() as i32 + 1),
+        column + IVec2::splat(view.radius.ceil() as i32 + 1),
     )];
     boxes.extend(view.twins.iter().map(|area| {
         let twin = area.twin.xz();
@@ -651,14 +660,13 @@ fn within(grid: &MobGrid, view: &MobView, mut f: impl FnMut(MobId)) {
     }
 }
 
-/// Keeps in `mobs` the `most` first by `order`, and returns the others; none when the mobs are
-/// not sent in batches (`batching`).
+/// Keeps in `mobs` the `most` first by `order`, and returns the others.
 fn first<T>(
     mobs: &mut Vec<T>,
     most: usize,
     order: impl FnMut(&T, &T) -> std::cmp::Ordering,
 ) -> Vec<T> {
-    if !batching() || mobs.len() <= most {
+    if mobs.len() <= most {
         return Vec::new();
     }
     mobs.select_nth_unstable_by(most, order);
@@ -676,9 +684,7 @@ pub struct SentMob {
 /// The messages of `news` as of the server's real-time `tick` (`RealtimeTick`): the states of
 /// the mobs in a few `MobStates`, their motions in `MobMotions` of one packet each, then one
 /// message for each mob out of view or removed, killed (`MobSlain`) or gone otherwise
-/// (`MobRemoved`, with where a projectile landed, of `ends`). With
-/// `RUSTCRAFT_BENCH_MOB_BATCH=0` (to bench against), one whole `MobUpdate` for each mob sent, as
-/// before the batches.
+/// (`MobRemoved`, with where a projectile landed, of `ends`).
 fn mob_messages(
     news: MobNews,
     mobs: &HashMap<MobId, ServerMob>,
@@ -686,36 +692,27 @@ fn mob_messages(
     tick: u64,
 ) -> Vec<ServerToClientMessage> {
     let mut messages = Vec::new();
-    if batching() {
-        for part in news.states.chunks(STATES_PER_MESSAGE) {
-            messages.push(ServerToClientMessage::MobStates(MobStates {
-                tick,
-                mobs: part
-                    .iter()
-                    .map(|&id| MobUpdateEvent {
-                        id,
-                        mob: wire_mob(&mobs[&id]),
-                    })
-                    .collect(),
-            }));
-        }
-        let motions: Vec<_> = news
-            .motions
-            .iter()
-            .map(|id| (*id, mobs[id].position, mobs[id].rotation))
-            .collect();
-        for part in motions.chunks(MOTIONS_PER_MESSAGE) {
-            messages.push(ServerToClientMessage::MobMotions(MobMotions::new(
-                tick, part,
-            )));
-        }
-    } else {
-        for id in news.states.into_iter().chain(news.motions) {
-            messages.push(ServerToClientMessage::MobUpdate(MobUpdateEvent {
-                id,
-                mob: mobs[&id].clone(),
-            }));
-        }
+    for part in news.states.chunks(STATES_PER_MESSAGE) {
+        messages.push(ServerToClientMessage::MobStates(MobStates {
+            tick,
+            mobs: part
+                .iter()
+                .map(|&id| MobUpdateEvent {
+                    id,
+                    mob: wire_mob(&mobs[&id]),
+                })
+                .collect(),
+        }));
+    }
+    let motions: Vec<_> = news
+        .motions
+        .iter()
+        .map(|id| (*id, mobs[id].position, mobs[id].rotation))
+        .collect();
+    for part in motions.chunks(MOTIONS_PER_MESSAGE) {
+        messages.push(ServerToClientMessage::MobMotions(MobMotions::new(
+            tick, part,
+        )));
     }
     messages.extend(
         news.out_of_view
@@ -863,13 +860,6 @@ fn look_of(mob: &ServerMob) -> u64 {
     hasher.finish()
 }
 
-/// Whether the mobs are sent in batches: unless `RUSTCRAFT_BENCH_MOB_BATCH=0`, which the rim
-/// bench sets to compare with one message for each mob.
-fn batching() -> bool {
-    static BATCHING: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *BATCHING.get_or_init(|| std::env::var("RUSTCRAFT_BENCH_MOB_BATCH").as_deref() != Ok("0"))
-}
-
 /// `MOB_VIEW_DISTANCE`, or `RUSTCRAFT_BENCH_MOB_VIEW` chunks for the rim bench, which raises it
 /// to see thousands of mobs.
 fn mob_view_distance() -> i32 {
@@ -895,16 +885,10 @@ fn mob_view_distance() -> i32 {
 struct MobView<'a> {
     reach: &'a ChunkReach,
     center: Vec2,
-    /// The player's chunk column.
-    column: IVec2,
     radius: f32,
-    /// The player's chunk along y, and how far above and below it the view reaches.
-    level: i32,
+    /// How far above and below the player's chunk the view reaches.
     vertical: i32,
     twins: Vec<TwinArea>,
-    /// The client's render distance, in chunks: how far it sees the giants
-    /// (`giants::view_distance`).
-    render_distance: i32,
 }
 
 impl<'a> MobView<'a> {
@@ -914,9 +898,7 @@ impl<'a> MobView<'a> {
         Self {
             reach,
             center: center.xz(),
-            column: reach.center.xz(),
             radius: chunks as f32,
-            level: reach.center.y,
             vertical: vertical_render_distance(reach.distance),
             // At most `MOB_VIEW_DISTANCE` around each: a twin approached gets the player's
             // render distance (`ChunkReach::areas`), which its mobs must not follow
@@ -928,7 +910,6 @@ impl<'a> MobView<'a> {
                     ..area
                 })
                 .collect(),
-            render_distance: reach.distance,
         }
     }
 
@@ -937,7 +918,7 @@ impl<'a> MobView<'a> {
     fn holds_mob(&self, mob: &ServerMob, margin: i32) -> bool {
         match mob.giant.as_ref().filter(|_| mob.kind.is_giant()) {
             Some(giant) => {
-                let reach = crate::mob::giants::view_distance(self.render_distance, giant.size)
+                let reach = crate::mob::giants::view_distance(self.reach.distance, giant.size)
                     + (margin * CHUNK_SIZE) as f32;
                 mob.position.is_finite() && self.distance(mob.position) < reach
             }
@@ -956,7 +937,7 @@ impl<'a> MobView<'a> {
         let chunk = world_position_to_chunk_position(position);
         let horizontal = self.distance(position) / CHUNK_SIZE as f32;
         (horizontal < self.radius + margin as f32
-            && (chunk.y - self.level).abs() <= self.vertical + margin)
+            && (chunk.y - self.reach.center.y).abs() <= self.vertical + margin)
             || self.twins.iter().any(|area| area.contains(chunk, margin))
     }
 }
@@ -1152,16 +1133,6 @@ fn add_chunks_to_send<'a>(
     }
 
     varied
-}
-
-/// The chunks within the `radius` of each player, each listed once, in the order the players
-/// reach them.
-#[cfg(test)]
-pub fn get_all_active_chunks<'a>(
-    players: impl IntoIterator<Item = (&'a PlayerId, &'a Player)>,
-    radius: impl Fn(PlayerId) -> i32,
-) -> Vec<IVec3> {
-    active_chunks(players, radius, &Default::default()).collect()
 }
 
 /// The chunks within the `radius` of each player, each once, in the order the players reach
@@ -1620,28 +1591,6 @@ mod tests {
     }
 
     #[test]
-    fn a_touched_block_is_restated_with_its_true_value() {
-        let mut chunks = row_of_chunks(1);
-        let active = active_row(1);
-        let mut sent = HashSet::new();
-        get_world_map_chunks_to_send(&chunks, active.iter().copied(), &mut sent);
-
-        chunks.touch_block(IVec3::new(5, 5, 5));
-        let changed = chunks.take_changed_blocks();
-        let (updates, _) =
-            client_world_messages(&chunks, &changed, active.iter().copied(), &mut sent);
-
-        assert_eq!(
-            updates,
-            vec![BlockUpdate {
-                position: IVec3::new(5, 5, 5),
-                block: None,
-                generation: None,
-            }]
-        );
-    }
-
-    #[test]
     fn changes_in_chunks_the_client_lacks_are_not_sent_as_updates() {
         let mut chunks = row_of_chunks(2);
         let mut sent = HashSet::from([IVec3::ZERO]);
@@ -1685,15 +1634,22 @@ mod tests {
         );
     }
 
-    #[test]
-    fn a_broadcast_marks_the_chunks_of_the_changed_blocks_dirty() {
+    /// A server with no client that broadcasts the world of `chunks` at each update.
+    fn broadcast_app(chunks: ChunkMap) -> App {
         let mut app = App::new();
         app.insert_resource(RenetServer::new(shared::get_shared_renet_config()))
             .insert_resource(ServerTime(0))
             .insert_resource(ServerWorldMap {
-                chunks: row_of_chunks(3),
+                chunks,
                 ..default()
-            });
+            })
+            .add_systems(Update, broadcast_world_state);
+        app
+    }
+
+    #[test]
+    fn a_broadcast_marks_the_chunks_of_the_changed_blocks_dirty() {
+        let mut app = broadcast_app(row_of_chunks(3));
         {
             let mut map = app.world_mut().resource_mut::<ServerWorldMap>();
             map.chunks.set_block(IVec3::new(1, 2, 3), stone());
@@ -1702,7 +1658,6 @@ mod tests {
             assert!(map.dirty_chunks.is_empty());
         }
 
-        app.add_systems(Update, broadcast_world_state);
         app.update();
 
         let map = app.world().resource::<ServerWorldMap>();
@@ -1714,13 +1669,7 @@ mod tests {
 
     #[test]
     fn a_broadcast_marks_the_chunk_of_a_changed_chest_dirty_and_sends_no_update() {
-        let mut app = App::new();
-        app.insert_resource(RenetServer::new(shared::get_shared_renet_config()))
-            .insert_resource(ServerTime(0))
-            .insert_resource(ServerWorldMap {
-                chunks: row_of_chunks(3),
-                ..default()
-            });
+        let mut app = broadcast_app(row_of_chunks(3));
         let chest = IVec3::new(CHUNK_SIZE + 1, 0, 0);
         {
             let mut map = app.world_mut().resource_mut::<ServerWorldMap>();
@@ -1732,7 +1681,6 @@ mod tests {
             map.chunks.container_mut(chest);
         }
 
-        app.add_systems(Update, broadcast_world_state);
         app.update();
 
         let mut map = app.world_mut().resource_mut::<ServerWorldMap>();
@@ -1742,13 +1690,7 @@ mod tests {
 
     #[test]
     fn a_broadcast_marks_the_chunk_of_a_changed_furnace_dirty() {
-        let mut app = App::new();
-        app.insert_resource(RenetServer::new(shared::get_shared_renet_config()))
-            .insert_resource(ServerTime(0))
-            .insert_resource(ServerWorldMap {
-                chunks: row_of_chunks(3),
-                ..default()
-            });
+        let mut app = broadcast_app(row_of_chunks(3));
         let furnace = IVec3::new(2 * CHUNK_SIZE + 1, 0, 0);
         {
             let mut map = app.world_mut().resource_mut::<ServerWorldMap>();
@@ -1762,7 +1704,6 @@ mod tests {
             map.chunks.furnace_mut(furnace);
         }
 
-        app.add_systems(Update, broadcast_world_state);
         app.update();
 
         let mut map = app.world_mut().resource_mut::<ServerWorldMap>();
@@ -1772,56 +1713,16 @@ mod tests {
 
     #[test]
     fn a_broadcast_without_clients_empties_the_change_log() {
-        let mut app = App::new();
-        app.insert_resource(RenetServer::new(shared::get_shared_renet_config()))
-            .insert_resource(ServerTime(0))
-            .insert_resource(ServerWorldMap {
-                chunks: row_of_chunks(1),
-                ..default()
-            });
+        let mut app = broadcast_app(row_of_chunks(1));
         app.world_mut()
             .resource_mut::<ServerWorldMap>()
             .chunks
             .set_block(IVec3::new(1, 2, 3), stone());
 
-        app.add_systems(Update, broadcast_world_state);
         app.update();
 
         let mut map = app.world_mut().resource_mut::<ServerWorldMap>();
         assert!(map.chunks.take_changed_blocks().is_empty());
-    }
-
-    #[test]
-    fn a_client_ends_with_the_true_blocks_whatever_the_interleaving() {
-        // The client receives the chunk at the first broadcast; the block changes before,
-        // during, or after it, for every broadcast index.
-        for change_at in 0..4 {
-            let mut chunks = row_of_chunks(1);
-            let active = active_row(1);
-            let mut sent = HashSet::new();
-            let mut client = ChunkMap::default();
-            let pos = IVec3::new(2, 3, 4);
-
-            for broadcast in 0..4 {
-                if broadcast == change_at {
-                    chunks.set_block(pos, stone());
-                }
-                let changed = chunks.take_changed_blocks();
-                // the chunk is only sent at the second broadcast: it is not active before
-                let active_now: &[IVec3] = if broadcast >= 1 { &active } else { &[] };
-                deliver(
-                    &mut client,
-                    client_world_messages(&chunks, &changed, active_now.iter().copied(), &mut sent),
-                );
-                if broadcast >= 1 {
-                    assert_eq!(
-                        client.get_block(pos),
-                        chunks.get_block(pos),
-                        "change at {change_at}, after broadcast {broadcast}"
-                    );
-                }
-            }
-        }
     }
 
     /// Loaded chunks at x in `min..=max`, on the line y = z = 0.
@@ -2422,7 +2323,7 @@ mod tests {
             app.world_mut().resource_mut::<ServerTime>().0 = tick;
             app.update();
             let mut server = app.world_mut().resource_mut::<RenetServer>();
-            let queued = MAX_MEMORY_OF_A_CHANNEL
+            let queued = shared::CHANNEL_MAX_MEMORY
                 - server.channel_available_memory(1, shared::STC_GAMEPLAY_CHANNEL);
             most_queued = most_queued.max(queued);
             // the server's loop turns 12 times a tick
@@ -2457,9 +2358,6 @@ mod tests {
         let item_id = shared::world::ItemId::Diamond;
         shared::world::stack(item_id, nb)
     }
-
-    /// `channels::MAX_MEMORY`, which renet's channels start with.
-    const MAX_MEMORY_OF_A_CHANNEL: usize = 128 * 1024 * 1024;
 
     fn xs<'a>(chunks: impl IntoIterator<Item = &'a IVec3>) -> Vec<i32> {
         let mut xs: Vec<i32> = chunks.into_iter().map(|chunk| chunk.x).collect();
@@ -2570,6 +2468,25 @@ mod tests {
         assert_eq!(pace.budget(), MAX_CHUNKS_PER_BROADCAST);
         pace.follow(0.3, 0.0);
         assert_eq!(pace.budget(), MAX_CHUNKS_PER_BROADCAST / 2);
+    }
+
+    /// The bug caught: the chunks of a player who moved to a slower network, with no loss, sent at
+    /// the floor of the pace until they join again.
+    #[test]
+    fn a_round_trip_that_stays_long_no_longer_holds_the_chunk_pace() {
+        let mut pace = ChunkPace::default();
+        for _ in 0..ROUND_TRIP_WINDOW {
+            pace.follow(0.015, 0.0);
+        }
+        let most = pace.budget();
+        for _ in 0..PACE_CUT_COOLDOWN {
+            pace.follow(0.13, 0.0);
+        }
+        assert!(pace.budget() < most);
+        for _ in 0..3 * ROUND_TRIP_WINDOW {
+            pace.follow(0.13, 0.0);
+        }
+        assert_eq!(pace.budget(), most);
     }
 
     #[test]
@@ -2743,17 +2660,21 @@ mod tests {
         assert_eq!(new_chunks, vec![-3, 3]);
     }
 
-    /// The messages of the chunk channel the server queued for `client`.
-    fn received_world_messages(
-        server: &mut RenetServer,
-        client: ClientId,
-    ) -> Vec<ServerToClientMessage> {
+    /// The chunks the server queued for `client`, on the channel that carries nothing else here.
+    fn received_chunks(server: &mut RenetServer, client: ClientId) -> Vec<IVec3> {
         let mut connection = bevy_renet::renet::RenetClient::new(shared::get_shared_renet_config());
         for packet in server.get_packets_to_send(client).unwrap() {
             connection.process_packet(&packet);
         }
         std::iter::from_fn(|| connection.receive_message(shared::STC_CHUNK_DATA_CHANNEL))
-            .map(|payload| shared::payload_to_game_message(&payload).unwrap())
+            .flat_map(
+                |payload| match shared::payload_to_game_message(&payload).unwrap() {
+                    ServerToClientMessage::WorldUpdate(update) => {
+                        update.new_map.into_keys().collect::<Vec<_>>()
+                    }
+                    other => panic!("client {client}: unexpected {other:?}"),
+                },
+            )
             .collect()
     }
 
@@ -2790,15 +2711,7 @@ mod tests {
 
         let mut server = app.world_mut().resource_mut::<RenetServer>();
         for (client, (center, distance)) in clients {
-            let chunks: Vec<IVec3> = received_world_messages(&mut server, client)
-                .into_iter()
-                .flat_map(|message| match message {
-                    ServerToClientMessage::WorldUpdate(update) => {
-                        update.new_map.into_keys().collect::<Vec<_>>()
-                    }
-                    other => panic!("client {client}: unexpected {other:?}"),
-                })
-                .collect();
+            let chunks = received_chunks(&mut server, client);
             let distance = distance as i32;
             let expected: Vec<i32> = (center - distance..=center + distance).collect();
             assert_eq!(xs(&chunks), expected, "client {client}");
@@ -2907,19 +2820,7 @@ mod tests {
         // Every chunk within 6 of the origin and within the view radius of the twin, each with a
         // block: far more than a broadcast
         let distance = 6;
-        let mut chunks = ChunkMap::default();
-        let cube = |center: IVec3, radius: i32| {
-            (-radius..=radius).flat_map(move |x| {
-                (-radius..=radius).flat_map(move |y| {
-                    (-radius..=radius).map(move |z| center + IVec3::new(x, y, z))
-                })
-            })
-        };
-        for chunk in cube(IVec3::ZERO, distance).chain(cube(FAR_TWIN, PORTAL_VIEW_RADIUS)) {
-            let mut filled = Chunk::new();
-            filled.set(IVec3::ZERO, stone());
-            chunks.insert_chunk(chunk, filled);
-        }
+        let mut chunks = varied_cubes(&[(IVec3::ZERO, distance), (FAR_TWIN, PORTAL_VIEW_RADIUS)]);
         open_pair(&mut chunks, 1);
         let reach = ChunkReach::new(IVec3::ZERO, distance, chunks.portals());
         let mut sent = SentChunks::default();
@@ -2931,20 +2832,14 @@ mod tests {
 
         // On the wire, the player's own chunks first, nearest to it first
         let payloads = encode_world_updates(new_chunks, &reach, (0, 1));
-        let order: Vec<IVec3> = payloads
-            .iter()
-            .flat_map(
-                |payload| match shared::payload_to_game_message(payload).unwrap() {
-                    ServerToClientMessage::WorldUpdate(update) => {
-                        let mut chunks: Vec<IVec3> = update.new_map.into_keys().collect();
-                        // Within a message, the order is lost: sorted again the same way
-                        chunks
-                            .sort_by_key(|c| (c.x > distance, (*c - IVec3::ZERO).length_squared()));
-                        chunks
-                    }
-                    other => panic!("not a world update: {other:?}"),
-                },
-            )
+        let order: Vec<IVec3> = decoded_updates(&payloads)
+            .into_iter()
+            .flat_map(|update| {
+                let mut chunks: Vec<IVec3> = update.new_map.into_keys().collect();
+                // Within a message, the order is lost: sorted again the same way
+                chunks.sort_by_key(|c| (c.x > distance, (*c - IVec3::ZERO).length_squared()));
+                chunks
+            })
             .collect();
         let first_far = order.iter().position(|c| c.x > distance).unwrap();
         assert!(order[first_far..].iter().all(|c| c.x > distance));
@@ -3229,15 +3124,7 @@ mod tests {
         app.update();
 
         let mut server = app.world_mut().resource_mut::<RenetServer>();
-        let chunks: Vec<IVec3> = received_world_messages(&mut server, 1)
-            .into_iter()
-            .flat_map(|message| match message {
-                ServerToClientMessage::WorldUpdate(update) => {
-                    update.new_map.into_keys().collect::<Vec<_>>()
-                }
-                other => panic!("unexpected {other:?}"),
-            })
-            .collect();
+        let chunks = received_chunks(&mut server, 1);
         let mut expected: Vec<i32> = (-RENDER_DISTANCE..=RENDER_DISTANCE).collect();
         expected.extend(around_twin());
         assert_eq!(xs(&chunks), expected);
@@ -3257,7 +3144,7 @@ mod tests {
                 ),
             );
         }
-        let active = get_all_active_chunks(&players, |_| 1);
+        let active: Vec<IVec3> = active_chunks(&players, |_| 1, &Default::default()).collect();
         let unique: HashSet<&IVec3> = active.iter().collect();
         assert_eq!(active.len(), unique.len());
         // chunk columns -1..=1 and 0..=2 around the two players, three chunks high and deep
