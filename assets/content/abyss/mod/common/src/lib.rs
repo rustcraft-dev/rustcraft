@@ -526,7 +526,6 @@ fn hides(cell: Cell) -> bool {
     }
 }
 
-#[cfg(test)]
 /// Centred on the origin.
 pub const TEST_SITE: Site = Site {
     x: 0,
@@ -574,9 +573,8 @@ pub(crate) fn site_shapes() -> &'static [Shape] {
         })
     })
 }
-/// Sites of assorted phases and turns, centred on the origin.
-#[cfg(test)]
-pub(crate) const SITES: [Site; 6] = [
+/// Sites of assorted phases and turns, centred on the origin, for the tests and the previews.
+pub const SITES: [Site; 6] = [
     TEST_SITE,
     Site {
         x: 0,

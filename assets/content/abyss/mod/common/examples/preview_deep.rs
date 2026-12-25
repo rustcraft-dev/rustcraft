@@ -7,18 +7,17 @@
 //! hall. Written as PNG files to `$ABYSS_PREVIEW` (default `target/mods/abyss/preview-deep/`);
 //! `ABYSS_PREVIEW_VIEWS=0` leaves the views in perspective out. It asserts nothing.
 
+mod png;
+
 use std::f32::consts::TAU;
 use std::path::{Path, PathBuf};
 
 use common::{column, window_centre, Cell, Material, Shape, Site, LAKE_TOP, SLAB_BOTTOM, SLAB_TOP};
 
+use png::{scaled, write};
+
 const GROUND: i32 = 76;
-const SITE: Site = Site {
-    x: 0,
-    z: 0,
-    phases: [1.0, 2.0],
-    turn: 0.3,
-};
+const SITE: Site = common::SITES[1];
 /// The rows drawn: from over the hall down to the region's bottom.
 const TOP: i32 = -330;
 const BOTTOM: i32 = -816;
@@ -208,8 +207,12 @@ fn rim(shape: &Shape, folder: &Path, w: (i32, i32)) {
                 pixels[at..at + 3].copy_from_slice(&colour(c.cell(y)));
             }
         }
-        let (big, s) = upscale(&pixels, side, side, scale);
-        write(&folder.join(format!("rim_slice_y{y}.png")), s.0, s.1, &big);
+        write(
+            &folder.join(format!("rim_slice_y{y}.png")),
+            side * scale,
+            side * scale,
+            &scaled(&pixels, side, scale),
+        );
     }
     for (name, (ox, oz)) in [("east", (1, 0)), ("north", (0, -1))] {
         let (from, to) = (14, 46);
@@ -224,8 +227,12 @@ fn rim(shape: &Shape, folder: &Path, w: (i32, i32)) {
                 pixels[at..at + 3].copy_from_slice(&colour(c.cell(y)));
             }
         }
-        let (big, s) = upscale(&pixels, width, height, 14);
-        write(&folder.join(format!("rim_bay_{name}.png")), s.0, s.1, &big);
+        write(
+            &folder.join(format!("rim_bay_{name}.png")),
+            width * 14,
+            height * 14,
+            &scaled(&pixels, width, 14),
+        );
     }
 }
 
@@ -274,19 +281,6 @@ fn pillars(shape: &Shape, folder: &Path) {
             90,
         );
     }
-}
-
-fn upscale(pixels: &[u8], width: usize, height: usize, scale: usize) -> (Vec<u8>, (usize, usize)) {
-    let (w, h) = (width * scale, height * scale);
-    let mut out = vec![0u8; w * h * 3];
-    for y in 0..h {
-        for x in 0..w {
-            let from = ((y / scale) * width + x / scale) * 3;
-            let to = (y * w + x) * 3;
-            out[to..to + 3].copy_from_slice(&pixels[from..from + 3]);
-        }
-    }
-    (out, (w, h))
 }
 
 /// The cells of the cavern and the hall, a byte each (0 for air, else a material's index + 1).
@@ -601,60 +595,4 @@ fn trace(grid: &Grid, eye: [f32; 3], d: [f32; 3]) -> [f32; 3] {
         out[k] += haze[k] * through;
     }
     out
-}
-
-fn write(path: &Path, width: usize, height: usize, rgb: &[u8]) {
-    let mut raw = Vec::with_capacity((width * 3 + 1) * height);
-    for row in rgb.chunks(width * 3) {
-        raw.push(0); // no filter
-        raw.extend_from_slice(row);
-    }
-    let mut zlib = vec![0x78, 0x01];
-    let blocks: Vec<_> = raw.chunks(65535).collect();
-    for (i, block) in blocks.iter().enumerate() {
-        zlib.push(u8::from(i + 1 == blocks.len()));
-        let len = block.len() as u16;
-        zlib.extend(len.to_le_bytes());
-        zlib.extend((!len).to_le_bytes());
-        zlib.extend_from_slice(block);
-    }
-    zlib.extend(adler32(&raw).to_be_bytes());
-    let mut header = Vec::new();
-    header.extend((width as u32).to_be_bytes());
-    header.extend((height as u32).to_be_bytes());
-    header.extend([8, 2, 0, 0, 0]);
-    let mut png = b"\x89PNG\r\n\x1a\n".to_vec();
-    for (kind, data) in [(b"IHDR", &header), (b"IDAT", &zlib), (b"IEND", &Vec::new())] {
-        png.extend((data.len() as u32).to_be_bytes());
-        let start = png.len();
-        png.extend_from_slice(kind);
-        png.extend_from_slice(data);
-        let crc = crc32(&png[start..]);
-        png.extend(crc.to_be_bytes());
-    }
-    std::fs::write(path, png).expect("write a preview");
-}
-
-fn adler32(data: &[u8]) -> u32 {
-    let (mut a, mut b) = (1u32, 0u32);
-    for &byte in data {
-        a = (a + u32::from(byte)) % 65521;
-        b = (b + a) % 65521;
-    }
-    (b << 16) | a
-}
-
-fn crc32(data: &[u8]) -> u32 {
-    let mut crc = !0u32;
-    for &byte in data {
-        crc ^= u32::from(byte);
-        for _ in 0..8 {
-            crc = if crc & 1 != 0 {
-                (crc >> 1) ^ 0xEDB8_8320
-            } else {
-                crc >> 1
-            };
-        }
-    }
-    !crc
 }

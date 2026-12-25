@@ -5,52 +5,18 @@
 //! last bell to the hall's door (its line unrolled); written as PNG files to `$ABYSS_PREVIEW`
 //! (default `target/mods/abyss/preview-drowned/`). It asserts nothing.
 
+mod png;
+
 use std::path::{Path, PathBuf};
 
 use common::{
-    column, drowned_layout, hall_door, window_centre, Cell, Material, Shape, Site, FLOOR_Y,
+    column, drowned_layout, hall_door, window_centre, Cell, Material, Shape, FLOOR_Y, SITES,
     SLAB_TOP, WATER_TOP,
 };
 
+use png::{scaled, write};
+
 const GROUND: i32 = 76;
-const SITES: [Site; 6] = [
-    Site {
-        x: 0,
-        z: 0,
-        phases: [0.0, 0.0],
-        turn: -1.0908,
-    },
-    Site {
-        x: 0,
-        z: 0,
-        phases: [1.0, 2.0],
-        turn: 0.3,
-    },
-    Site {
-        x: 0,
-        z: 0,
-        phases: [0.84, 5.33],
-        turn: 0.85,
-    },
-    Site {
-        x: 0,
-        z: 0,
-        phases: [4.4, 1.2],
-        turn: 2.6,
-    },
-    Site {
-        x: 0,
-        z: 0,
-        phases: [2.9, 3.7],
-        turn: 4.1,
-    },
-    Site {
-        x: 0,
-        z: 0,
-        phases: [6.0, 0.4],
-        turn: 5.5,
-    },
-];
 const SLICES: [i32; 10] = [-252, -262, -268, -274, -280, -286, -300, -316, -330, -350];
 const HALF: i32 = 300;
 const TOP: i32 = WATER_TOP + 8;
@@ -267,77 +233,14 @@ fn section(
         .iter()
         .map(|&(x, z)| column(shape, x.round() as i32, z.round() as i32, GROUND))
         .collect();
-    let mut pixels = Vec::with_capacity(width * height * 3 * scale * scale);
+    let mut pixels = Vec::with_capacity(width * height * 3);
     for y in (bottom..=top).rev() {
-        let row: Vec<[u8; 3]> = columns.iter().map(|c| colour(c.cell(y))).collect();
-        for _ in 0..scale {
-            for p in &row {
-                for _ in 0..scale {
-                    pixels.extend(p);
-                }
-            }
-        }
+        pixels.extend(columns.iter().flat_map(|c| colour(c.cell(y))));
     }
     write(
         &folder.join(format!("{name}.png")),
         width * scale,
         height * scale,
-        &pixels,
+        &scaled(&pixels, width, scale),
     );
-}
-
-fn write(path: &Path, width: usize, height: usize, rgb: &[u8]) {
-    let mut raw = Vec::with_capacity((width * 3 + 1) * height);
-    for row in rgb.chunks(width * 3) {
-        raw.push(0);
-        raw.extend_from_slice(row);
-    }
-    let mut zlib = vec![0x78, 0x01];
-    let blocks: Vec<_> = raw.chunks(65535).collect();
-    for (i, block) in blocks.iter().enumerate() {
-        zlib.push(u8::from(i + 1 == blocks.len()));
-        let len = block.len() as u16;
-        zlib.extend(len.to_le_bytes());
-        zlib.extend((!len).to_le_bytes());
-        zlib.extend_from_slice(block);
-    }
-    zlib.extend(adler32(&raw).to_be_bytes());
-    let mut header = Vec::new();
-    header.extend((width as u32).to_be_bytes());
-    header.extend((height as u32).to_be_bytes());
-    header.extend([8, 2, 0, 0, 0]);
-    let mut png = b"\x89PNG\r\n\x1a\n".to_vec();
-    for (kind, data) in [(b"IHDR", &header), (b"IDAT", &zlib), (b"IEND", &Vec::new())] {
-        png.extend((data.len() as u32).to_be_bytes());
-        let start = png.len();
-        png.extend_from_slice(kind);
-        png.extend_from_slice(data);
-        let crc = crc32(&png[start..]);
-        png.extend(crc.to_be_bytes());
-    }
-    std::fs::write(path, png).expect("write a preview");
-}
-
-fn adler32(data: &[u8]) -> u32 {
-    let (mut a, mut b) = (1u32, 0u32);
-    for &byte in data {
-        a = (a + u32::from(byte)) % 65521;
-        b = (b + a) % 65521;
-    }
-    b << 16 | a
-}
-
-fn crc32(data: &[u8]) -> u32 {
-    let mut crc = 0xFFFF_FFFFu32;
-    for &byte in data {
-        crc ^= u32::from(byte);
-        for _ in 0..8 {
-            crc = if crc & 1 == 1 {
-                0xEDB8_8320 ^ (crc >> 1)
-            } else {
-                crc >> 1
-            };
-        }
-    }
-    !crc
 }

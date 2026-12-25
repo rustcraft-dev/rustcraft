@@ -15,6 +15,8 @@
 //! and each aerial root seen from the void; written as PNG files to `$ABYSS_PREVIEW` (default
 //! `target/mods/abyss/preview/`). It asserts nothing.
 
+mod png;
+
 use std::f32::consts::TAU;
 use std::path::{Path, PathBuf};
 
@@ -24,14 +26,11 @@ use common::{
     RootKind, Shape, Site, Stone, DOIGT_TOP, FLOOR_Y, VEIL_BOTTOM, VEIL_TOP, WATER_TOP,
 };
 
+use png::{scaled, write};
+
 /// The engine's ground, flat, under which `Keep` and `Dam` are rock.
 const GROUND: i32 = 76;
-const SITE: Site = Site {
-    x: 0,
-    z: 0,
-    phases: [1.0, 2.0],
-    turn: 0.3,
-};
+const SITE: Site = common::SITES[1];
 /// Le Doigt's top, the lip, the wall above the Veil, its top and bottom, the four levels of
 /// cradles of the Hanging Woods under it, over the Lagoon's grass, and in its water.
 const SLICES: [i32; 13] = [
@@ -223,21 +222,18 @@ fn doigt(shape: &Shape, folder: &Path) {
     // its top, 48 blocks across and 40 high, 4 pixels a block
     const SCALE: usize = 4;
     let (across, rows) = (48, 40);
-    let mut pixels = Vec::with_capacity(across as usize * SCALE * rows as usize * SCALE * 3);
+    let mut pixels = Vec::with_capacity(across as usize * rows as usize * 3);
     for row in 0..rows {
         let y = n.top + 16 - row;
-        let line: Vec<u8> = (0..across)
-            .flat_map(|t| colour(at((t - across / 2) as f32, y), y).repeat(SCALE))
-            .collect();
-        for _ in 0..SCALE {
-            pixels.extend(&line);
+        for t in 0..across {
+            pixels.extend(colour(at((t - across / 2) as f32, y), y));
         }
     }
     write(
         &folder.join("section_doigt_top.png"),
         across as usize * SCALE,
         rows as usize * SCALE,
-        &pixels,
+        &scaled(&pixels, across as usize, SCALE),
     );
 }
 
@@ -261,14 +257,14 @@ fn river_plan(shape: &Shape, river: &common::River, path: &Path) {
         corners[0].1.max(corners[1].1) + side,
     );
     let (w, h) = ((hi_x - lo_x) as usize, (hi_z - lo_z) as usize);
-    let mut rows = Vec::with_capacity(w * h * SCALE * SCALE * 3);
+    let mut rgb = Vec::with_capacity(w * h * 3);
     for j in 0..h {
         let z = SITE.z + lo_z as i32 + j as i32;
-        let line: Vec<u8> = (0..w)
-            .flat_map(|i| {
-                let x = SITE.x + lo_x as i32 + i as i32;
-                let c = column(shape, x, z, GROUND);
-                let rgb = (BOTTOM..=GROUND + 4)
+        for i in 0..w {
+            let x = SITE.x + lo_x as i32 + i as i32;
+            let c = column(shape, x, z, GROUND);
+            rgb.extend(
+                (BOTTOM..=GROUND + 4)
                     .rev()
                     .map(|y| (y, c.cell(y)))
                     .find(|&(y, cell)| match cell {
@@ -279,15 +275,11 @@ fn river_plan(shape: &Shape, river: &common::River, path: &Path) {
                     .map_or([0, 0, 0], |(y, cell)| {
                         let light = (1.0 - (GROUND - y) as f32 / 200.0).clamp(0.3, 1.0);
                         colour(cell, y).map(|c| (f32::from(c) * light) as u8)
-                    });
-                rgb.repeat(SCALE)
-            })
-            .collect();
-        for _ in 0..SCALE {
-            rows.extend(&line);
+                    }),
+            );
         }
     }
-    write(path, w * SCALE, h * SCALE, &rows);
+    write(path, w * SCALE, h * SCALE, &scaled(&rgb, w, SCALE));
 }
 
 /// A river in a section along the ray it falls from, 2 pixels a block: from 30 inside its
@@ -308,19 +300,13 @@ fn river_section(shape: &Shape, river: &common::River, path: &Path) {
     let (top, bottom) = (GROUND + 12, WATER_TOP - 4);
     let mut pixels = Vec::new();
     for y in (bottom..=top).rev() {
-        let line: Vec<u8> = columns
-            .iter()
-            .flat_map(|c| colour(c.cell(y), y).repeat(SCALE))
-            .collect();
-        for _ in 0..SCALE {
-            pixels.extend(&line);
-        }
+        pixels.extend(columns.iter().flat_map(|c| colour(c.cell(y), y)));
     }
     write(
         path,
         across * SCALE,
         (top - bottom + 1) as usize * SCALE,
-        &pixels,
+        &scaled(&pixels, across, SCALE),
     );
 }
 
@@ -382,18 +368,6 @@ fn from_above(c: &common::Column, from: i32, to: i32) -> [u8; 3] {
             let light = (1.0 - (GROUND - y) as f32 / 120.0).clamp(0.3, 1.15);
             colour(cell, y).map(|c| (f32::from(c) * light).min(255.0) as u8)
         })
-}
-
-/// Scales an image of `w` by `h` pixels up by `scale`.
-fn scaled(rgb: &[u8], w: usize, scale: usize) -> Vec<u8> {
-    let mut out = Vec::with_capacity(rgb.len() * scale * scale);
-    for row in rgb.chunks(w * 3) {
-        let line: Vec<u8> = row.chunks(3).flat_map(|p| p.repeat(scale)).collect();
-        for _ in 0..scale {
-            out.extend(&line);
-        }
-    }
-    out
 }
 
 /// The lip from above, 2 pixels a block, out from 150 to the region's edge: its first 30 blocks
@@ -1248,62 +1222,4 @@ fn root_views(shape: &Shape, folder: &Path) {
             (VEIL_BOTTOM + 2, FLOOR_Y - 2),
         );
     }
-}
-
-/// Writes an 8-bit RGB PNG, its image data in stored (uncompressed) deflate blocks.
-fn write(path: &Path, width: usize, height: usize, rgb: &[u8]) {
-    let mut raw = Vec::with_capacity((width * 3 + 1) * height);
-    for row in rgb.chunks(width * 3) {
-        raw.push(0); // no filter
-        raw.extend_from_slice(row);
-    }
-    let mut zlib = vec![0x78, 0x01];
-    let blocks: Vec<_> = raw.chunks(65535).collect();
-    for (i, block) in blocks.iter().enumerate() {
-        zlib.push(u8::from(i + 1 == blocks.len()));
-        let len = block.len() as u16;
-        zlib.extend(len.to_le_bytes());
-        zlib.extend((!len).to_le_bytes());
-        zlib.extend_from_slice(block);
-    }
-    zlib.extend(adler32(&raw).to_be_bytes());
-
-    let mut header = Vec::new();
-    header.extend((width as u32).to_be_bytes());
-    header.extend((height as u32).to_be_bytes());
-    header.extend([8, 2, 0, 0, 0]); // 8 bits, RGB, deflate, no filter, no interlace
-    let mut png = b"\x89PNG\r\n\x1a\n".to_vec();
-    for (kind, data) in [(b"IHDR", &header), (b"IDAT", &zlib), (b"IEND", &Vec::new())] {
-        png.extend((data.len() as u32).to_be_bytes());
-        let start = png.len();
-        png.extend_from_slice(kind);
-        png.extend_from_slice(data);
-        let crc = crc32(&png[start..]);
-        png.extend(crc.to_be_bytes());
-    }
-    std::fs::write(path, png).expect("write a preview");
-}
-
-fn crc32(bytes: &[u8]) -> u32 {
-    let mut crc = !0u32;
-    for &byte in bytes {
-        crc ^= u32::from(byte);
-        for _ in 0..8 {
-            crc = if crc & 1 == 1 {
-                (crc >> 1) ^ 0xEDB8_8320
-            } else {
-                crc >> 1
-            };
-        }
-    }
-    !crc
-}
-
-fn adler32(bytes: &[u8]) -> u32 {
-    let (mut a, mut b) = (1u32, 0u32);
-    for &byte in bytes {
-        a = (a + u32::from(byte)) % 65521;
-        b = (b + a) % 65521;
-    }
-    (b << 16) | a
 }
