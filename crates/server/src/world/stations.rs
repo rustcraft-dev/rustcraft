@@ -17,6 +17,7 @@ use shared::world::solar::Station;
 use crate::init::ServerLobby;
 use crate::network::extensions::SendGameMessageExtension;
 use crate::world::data::ServerWorldMap;
+use crate::world::format::read_ron_or_set_aside;
 
 mod cabin;
 mod docks;
@@ -48,17 +49,7 @@ impl Stations {
     /// alcoves, or in an alcove taken before it, is left out.
     pub fn load(dir: &Path) -> Self {
         let path = dir.join(STATIONS_FILE);
-        let Ok(text) = std::fs::read_to_string(&path) else {
-            return Self::default();
-        };
-        let mut stations = match ron::de::from_str::<Self>(&text) {
-            Ok(stations) => stations,
-            Err(err) => {
-                error!("Could not read {}: {err}", path.display());
-                let _ = std::fs::rename(&path, path.with_extension("ron.corrupt"));
-                return Self::default();
-            }
-        };
+        let mut stations: Self = read_ron_or_set_aside(&path);
         // a thread a station may not keep is let go, the station kept
         for station in &mut stations.list {
             if !station.thread.fits(station) {
@@ -269,7 +260,7 @@ pub fn stations_system(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use shared::world::solar::station::{alcove_middle, Motion};
+    use shared::world::solar::station::{alcove_cell, alcove_middle, Motion};
     use shared::world::solar::test_system;
     use shared::world::{Bodies, ChunkMap};
 
@@ -281,6 +272,32 @@ mod tests {
             chunks,
             ..Default::default()
         }
+    }
+
+    /// The cell of the ground the station of `with_a_station` hangs over.
+    pub(super) const GROUND: IVec3 = IVec3::new(37, 70, -21);
+
+    /// A world, kept in the folder `saved` if any, its chunks loaded around `GROUND`, with a
+    /// station of `kind` founded over it: the map and a cell of the station's alcove, off its
+    /// middle, whose chunks are not loaded.
+    pub(super) fn with_a_station(saved: Option<&Path>, kind: OrbitKind) -> (ServerWorldMap, IVec3) {
+        let mut chunks =
+            ChunkMap::with_loaded_region(GROUND - IVec3::splat(32), GROUND + IVec3::splat(32));
+        let solar = test_system();
+        let (lowest, highest) = solar.station_radii();
+        let way = (solar.earth_point(GROUND.as_vec3() + 0.5, 0.0) - solar.centre).normalize();
+        chunks.set_bodies(Bodies::default().with_solar(Some(solar.clone())));
+        let mut world_map = ServerWorldMap {
+            saved: saved.map(Path::to_path_buf),
+            chunks,
+            ..Default::default()
+        };
+        let at = solar.centre + way * (lowest + highest) / 2.0;
+        let station = found_station(&mut world_map, "Spire", kind, at).expect("founded");
+        (
+            world_map,
+            alcove_cell(station.alcove) + IVec3::new(5, -9, 2),
+        )
     }
 
     /// The bug caught: stations lost when the world is opened again, their ids given again, or

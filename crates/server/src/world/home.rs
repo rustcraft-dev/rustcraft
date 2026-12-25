@@ -35,6 +35,7 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 use super::data::ServerWorldMap;
+use super::format::read_ron_or_set_aside;
 use super::weather::ServerWeather;
 use crate::content::server_chat;
 use crate::init::{ServerLobby, ServerTime};
@@ -66,16 +67,7 @@ pub struct Places {
 
 impl Places {
     pub fn load(dir: &Path) -> Self {
-        let path = dir.join(PLACES_FILE);
-        let Ok(text) = std::fs::read_to_string(&path) else {
-            return Self::default();
-        };
-        ron::de::from_str(&text).unwrap_or_else(|err| {
-            // Kept aside: the next change would write over it
-            error!("Could not read {}: {err}", path.display());
-            let _ = std::fs::rename(&path, path.with_extension("ron.corrupt"));
-            Self::default()
-        })
+        read_ron_or_set_aside(&dir.join(PLACES_FILE))
     }
 
     /// Writes the places in the folder `dir` of their world, if it has one. Says whether they

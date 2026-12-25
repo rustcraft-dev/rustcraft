@@ -226,18 +226,19 @@ pub fn found(
 }
 
 /// The cell under the feet of the player `id`, where `/station found` lays a core when it is
-/// empty: the core laid, if it could be.
-fn core_under(world_map: &mut ServerWorldMap, id: PlayerId) -> Option<IVec3> {
+/// empty: the core laid, if it could be, and whether it was laid now.
+fn core_under(world_map: &mut ServerWorldMap, id: PlayerId) -> Option<(IVec3, bool)> {
     let player = world_map.players.get(&id)?;
     let feet = player.position - Vec3::Y * player.half_size().y;
     let under = (feet - Vec3::Y * 0.5).floor().as_ivec3();
-    if world_map.chunks.get_block(under).is_none() {
+    let empty = world_map.chunks.get_block(under).is_none();
+    if empty {
         let core = orbital_core()?;
         world_map
             .chunks
             .set_block(under, BlockData::new(core, BlockDirection::Front));
     }
-    Some(under)
+    Some((under, empty))
 }
 
 /// Whether the player `id` is within reach of an orbital core at `core`.
@@ -281,9 +282,9 @@ pub fn found_stations_system(world: &mut World) {
             let core = if order.by_command {
                 core_under(world_map, order.player)
             } else {
-                at_core(world_map, order.player, order.core).then_some(order.core)
+                at_core(world_map, order.player, order.core).then_some((order.core, false))
             };
-            let (Some(core), Some(name)) = (core, station_name(&order.name)) else {
+            let (Some((core, laid)), Some(name)) = (core, station_name(&order.name)) else {
                 debug!(
                     "Client {} asked for a station it cannot found",
                     order.player
@@ -298,6 +299,9 @@ pub fn found_stations_system(world: &mut World) {
                 (&name, order.kind),
                 core,
             );
+            if laid && founded.is_err() {
+                world_map.chunks.remove_block(core);
+            }
             let Some(mut server) = world.get_resource_mut::<RenetServer>() else {
                 continue;
             };
@@ -415,6 +419,28 @@ mod tests {
 
     fn found_at(world_map: &mut ServerWorldMap, core: IVec3) -> Result<Station, Refusal> {
         found(world_map, None, None, ("Halo", OrbitKind::Low), core)
+    }
+
+    /// The bug caught: the core laid for `/station found` left under the player it is refused to.
+    #[test]
+    fn a_station_refused_to_a_command_leaves_no_core_behind() {
+        let mut world_map = world();
+        let under = IVec3::new(8, 80, 8);
+        load_chunk_now(&mut world_map, None, global_block_to_chunk_pos(&under));
+        world_map.players.insert(1, stander(1, under));
+        world_map.station_orders.push(FoundOrder {
+            player: 1,
+            core: IVec3::ZERO,
+            name: "Halo".into(),
+            kind: OrbitKind::Low,
+            by_command: true,
+        });
+        let mut ecs = World::new();
+        ecs.insert_resource(world_map);
+        found_stations_system(&mut ecs);
+        let world_map = ecs.resource::<ServerWorldMap>();
+        assert!(world_map.stations.list().is_empty());
+        assert_eq!(world_map.chunks.get_block(under), None);
     }
 
     /// The bugs caught: a station whose blocks are left behind, lose what a chest held, or

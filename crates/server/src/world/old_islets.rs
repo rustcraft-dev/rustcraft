@@ -172,11 +172,14 @@ pub fn clear(world_map: &mut ServerWorldMap, seed: u32, terrain: &TerrainNoises,
         let chunks = cleared(islet, &read);
         gone += usize::from(!chunks.is_empty());
         for (pos, chunk) in chunks {
-            let contents =
-                numbers.read_contents(read_chunk_contents(world_dir, pos).unwrap_or_else(|err| {
+            let contents = match read_chunk_contents(world_dir, pos) {
+                Ok(contents) => numbers.read_contents(contents),
+                // left as its files have it: written, it would lose what its blocks hold
+                Err(err) => {
                     error!("Could not read what the blocks of the chunk {pos} hold: {err}");
-                    Default::default()
-                }));
+                    continue;
+                }
+            };
             insert_with_contents(&mut world_map.chunks, pos, chunk, contents);
             world_map.dirty_chunks.insert(pos);
         }
@@ -188,6 +191,7 @@ pub fn clear(world_map: &mut ServerWorldMap, seed: u32, terrain: &TerrainNoises,
 mod tests {
     use super::*;
     use crate::world::chunk_files::write_chunk_in_region;
+    use crate::world::container_files::CONTAINERS_DIR;
     use shared::world::BlockDirection;
     use std::collections::HashMap;
 
@@ -197,8 +201,9 @@ mod tests {
 
     /// The world of seed 42 with its first islet saved as a lump of stone, a block of `also` on
     /// it, and a block of stone beside its box, opened and cleared: whether the heart, `also` and
-    /// the block beside it are still there.
-    fn after_clearing(also: BlockId) -> [bool; 3] {
+    /// the block beside it are still there. With `unreadable`, the files of what the blocks hold
+    /// cannot be read.
+    fn after_clearing(also: BlockId, unreadable: bool) -> [bool; 3] {
         let terrain = TerrainNoises::new(42);
         let (low, high) = (-4..4)
             .flat_map(|x| (-4..4).map(move |z| IVec2::new(x, z)))
@@ -221,6 +226,10 @@ mod tests {
         for (pos, chunk) in &saved {
             write_chunk_in_region(&chunks_dir, *pos, chunk).unwrap();
         }
+        if unreadable {
+            // no folder of files: reading one is an error of the disk
+            std::fs::write(dir.path().join(CONTAINERS_DIR), "").unwrap();
+        }
         let mut map = ServerWorldMap::default();
         clear(&mut map, 42, &terrain, dir.path());
         cells.map(|cell| {
@@ -238,11 +247,21 @@ mod tests {
 
     #[test]
     fn an_islet_of_an_older_world_goes_and_what_is_beside_it_stays() {
-        assert_eq!(after_clearing(BlockId::Grass), [false, false, true]);
+        assert_eq!(after_clearing(BlockId::Grass, false), [false, false, true]);
     }
 
     #[test]
     fn an_islet_somebody_built_on_is_left_whole() {
-        assert_eq!(after_clearing(BlockId::OakPlanks), [true, true, true]);
+        assert_eq!(
+            after_clearing(BlockId::OakPlanks, false),
+            [true, true, true]
+        );
+    }
+
+    /// The bug caught: the chunk written without what its chests held, for a file of theirs that
+    /// could not be read once.
+    #[test]
+    fn a_chunk_whose_contents_cannot_be_read_is_left_as_its_files_have_it() {
+        assert_eq!(after_clearing(BlockId::Grass, true), [true, true, true]);
     }
 }

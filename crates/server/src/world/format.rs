@@ -4,7 +4,7 @@
 
 use bevy::log::{debug, error, warn};
 use bevy::math::IVec3;
-use serde::{Deserialize, Serialize};
+use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use shared::world::{Chunk, Container, MobId, ServerMob, WorldGenSettings, WorldSeed};
 use std::collections::HashMap;
 use std::fs::OpenOptions;
@@ -171,6 +171,21 @@ pub fn or_keep_damaged<T>(path: &Path, read: io::Result<T>, lost: &str) -> io::R
     }
 }
 
+/// What the RON file at `path` holds, the default without the file. One that cannot be read is set
+/// aside as `<name>.ron.corrupt`: the next change would write over it.
+pub fn read_ron_or_set_aside<T: DeserializeOwned + Default>(path: &Path) -> T {
+    let read = match std::fs::read_to_string(path) {
+        Ok(text) => ron::de::from_str(&text).map_err(|err| err.to_string()),
+        Err(err) if err.kind() == io::ErrorKind::NotFound => return T::default(),
+        Err(err) => Err(err.to_string()),
+    };
+    read.unwrap_or_else(|err| {
+        error!("Could not read {}: {err}", path.display());
+        let _ = std::fs::rename(path, path.with_extension("ron.corrupt"));
+        T::default()
+    })
+}
+
 /// Up to this many files, `commit` syncs each of them rather than the file system, which also
 /// waits for whatever other programs wrote to it: tens of milliseconds for the two files of a
 /// save without changed chunks.
@@ -251,6 +266,31 @@ mod tests {
         write_atomically(&path, b"second, longer").unwrap();
         assert_eq!(std::fs::read(&path).unwrap(), b"second, longer");
         assert!(!tmp.path().join("data.ron.tmp").exists());
+    }
+
+    /// The bug caught: a file that is no text taken for absent, and written over by the next
+    /// change.
+    #[test]
+    fn a_file_beside_the_world_that_is_no_text_is_set_aside() {
+        type Load = fn(&Path);
+        let loaders: [(&str, Load); 3] = [
+            ("places", |dir| drop(super::super::home::Places::load(dir))),
+            ("stations", |dir| {
+                drop(super::super::stations::Stations::load(dir))
+            }),
+            ("disasters", |dir| {
+                drop(super::super::disasters::record::load(dir))
+            }),
+        ];
+        for (name, load) in loaders {
+            let tmp = tempfile::tempdir().unwrap();
+            let path = tmp.path().join(name).with_extension("ron");
+            std::fs::write(&path, b"(\xff").unwrap();
+            load(tmp.path());
+            assert!(!path.exists(), "{name}");
+            let aside = std::fs::read(path.with_extension("ron.corrupt")).unwrap();
+            assert_eq!(aside, b"(\xff", "{name}");
+        }
     }
 
     #[test]

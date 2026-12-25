@@ -2,17 +2,13 @@ use std::path::Path;
 
 use bevy::math::IVec3;
 use shared::world::solar::station::dock::{DOCK, RECEIVED_SLOTS, SEND_SLOTS};
-use shared::world::solar::station::{alcove_cell, End, OrbitKind};
-use shared::world::solar::test_system;
+use shared::world::solar::station::{End, OrbitKind};
 use shared::world::{
-    stack, BlockData, BlockDirection, BlockId, Bodies, ChunkMap, Container, ItemId, ItemStack,
+    stack, BlockData, BlockDirection, BlockId, ChunkMap, Container, ItemId, ItemStack,
 };
 
 use super::*;
-use crate::world::stations::found_station;
-
-/// The cell of the ground anchor of the tests.
-const GROUND: IVec3 = IVec3::new(37, 70, -21);
+use crate::world::stations::tests::{with_a_station, GROUND};
 
 fn dirt(nb: u32) -> ItemStack {
     stack(ItemId::Dirt, nb)
@@ -21,20 +17,7 @@ fn dirt(nb: u32) -> ItemStack {
 /// A world kept in `dir` with a fixed station over `GROUND`, its thread linked, a dock laid on
 /// each anchor: the map and the cells of the docks on the ground and in the station.
 fn world(dir: &Path) -> (ServerWorldMap, IVec3, IVec3) {
-    let mut chunks =
-        ChunkMap::with_loaded_region(GROUND - IVec3::splat(16), GROUND + IVec3::splat(16));
-    let solar = test_system();
-    let (lowest, highest) = solar.station_radii();
-    let way = (solar.earth_point(GROUND.as_vec3() + 0.5, 0.0) - solar.centre).normalize();
-    chunks.set_bodies(Bodies::default().with_solar(Some(solar.clone())));
-    let mut world_map = ServerWorldMap {
-        saved: Some(dir.to_path_buf()),
-        chunks,
-        ..Default::default()
-    };
-    let at = solar.centre + way * (lowest + highest) / 2.0;
-    let station = found_station(&mut world_map, "Spire", OrbitKind::Fixed, at).expect("founded");
-    let orbital = alcove_cell(station.alcove) + IVec3::new(5, -9, 2);
+    let (mut world_map, orbital) = with_a_station(Some(dir), OrbitKind::Fixed);
     world_map
         .chunks
         .load_region(orbital - IVec3::splat(4), orbital + IVec3::splat(4));

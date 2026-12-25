@@ -9,6 +9,7 @@ use bevy::log::error;
 use serde::{Deserialize, Serialize};
 
 use super::edits::Patch;
+use crate::world::format::read_ron_or_set_aside;
 
 const RECORD_FILE: &str = "disasters.ron";
 
@@ -19,18 +20,7 @@ struct Record {
 
 /// The leftovers recorded in the world's folder `dir`, none if it has no record.
 pub fn load(dir: &Path) -> Vec<Patch> {
-    let path = dir.join(RECORD_FILE);
-    let Ok(text) = std::fs::read_to_string(&path) else {
-        return Vec::new();
-    };
-    match ron::de::from_str::<Record>(&text) {
-        Ok(record) => record.patches,
-        Err(err) => {
-            error!("Could not read {}: {err}", path.display());
-            let _ = std::fs::rename(&path, path.with_extension("ron.corrupt"));
-            Vec::new()
-        }
-    }
+    read_ron_or_set_aside::<Record>(&dir.join(RECORD_FILE)).patches
 }
 
 /// Writes the leftovers to the world's folder `dir` (none for an ephemeral world), or removes

@@ -85,17 +85,9 @@ impl Room {
         self.unloaded.is_none()
     }
 
-    /// Its air over its cells: 1 when it is full.
-    pub fn pressure(&self) -> f32 {
-        if self.cells.is_empty() {
-            return 0.0;
-        }
-        self.air / self.cells.len() as f32
-    }
-
     /// Whether the air in it can be breathed: sealed, at a pressure of 1.
     pub fn pressurised(&self) -> bool {
-        self.sealed && !self.cells.is_empty() && self.pressure() >= 1.0 - f32::EPSILON
+        self.sealed && self.air / self.cells.len() as f32 >= 1.0 - f32::EPSILON
     }
 }
 
@@ -350,30 +342,14 @@ impl Rooms {
             }
             let air: f32 = old
                 .iter()
-                .filter(|room| !room.cells.is_empty())
                 .map(|room| {
                     let shared = room.cells.iter().filter(|c| cells.contains(*c)).count();
                     room.air * shared as f32 / room.cells.len() as f32
                 })
                 .sum();
             let fresh = !old.iter().any(Room::found);
-            if part.sealed || part.breach.is_some() {
-                let air = air.min(cells.len() as f32);
-                made.push(
-                    self.keep(Room {
-                        cells,
-                        sealed: part.sealed,
-                        air,
-                        fresh,
-                        unloaded: part
-                            .breach
-                            .map(|at| shared::world::global_block_to_chunk_pos(&at)),
-                        pending: false,
-                    }),
-                );
-                continue;
-            }
-            if air >= HISS_AIR {
+            let open = !part.sealed && part.breach.is_none();
+            if open && air >= HISS_AIR {
                 let beside = |pos: &IVec3| {
                     cells.contains(pos)
                         || SIDES
@@ -393,14 +369,22 @@ impl Rooms {
                     ticks_left: LEAK_TICKS,
                 });
             }
-            made.push(self.keep(Room {
-                cells,
-                sealed: false,
-                air: 0.0,
-                fresh,
-                unloaded: None,
-                pending: false,
-            }));
+            made.push(
+                self.keep(Room {
+                    air: if open {
+                        0.0
+                    } else {
+                        air.min(cells.len() as f32)
+                    },
+                    cells,
+                    sealed: part.sealed,
+                    fresh,
+                    unloaded: part
+                        .breach
+                        .map(|at| shared::world::global_block_to_chunk_pos(&at)),
+                    pending: false,
+                }),
+            );
         }
         if !job.dirty.is_empty() {
             for id in made {
@@ -561,7 +545,7 @@ pub fn tick_rooms(rooms: &mut Rooms, world_map: &mut ServerWorldMap, check_unloa
             .filter(|cell| !chunks.breathable_air_at(cell.as_vec3() + 0.5))
             .and_then(|cell| rooms.ensure(chunks, cell, &mut budget));
         anchored.extend(id);
-        burn(rooms, chunks, pos, cell, id);
+        burn(rooms, chunks, pos, id);
     }
 
     // the air regenerators, which breathe as the generators do
@@ -626,28 +610,16 @@ pub fn tick_rooms(rooms: &mut Rooms, world_map: &mut ServerWorldMap, check_unloa
     blow_leaks(rooms, world_map);
 }
 
-/// Burns the fuel of the air generator at `pos`, which breathes into `cell`, in the room `id`:
-/// it lights when its room wants air (open, or sealed and not full, above the open air that is
-/// breathed), adds air to it while it burns, and keeps the room's air in its furnace.
-fn burn(
-    rooms: &mut Rooms,
-    chunks: &mut ChunkMap,
-    pos: IVec3,
-    cell: Option<IVec3>,
-    id: Option<RoomId>,
-) {
+/// Burns the fuel of the air generator at `pos`, which breathes into the room `id`, if any: it
+/// lights when its room wants air (open, or sealed and not full), adds air to it while it burns, and keeps the room's air in its furnace.
+fn burn(rooms: &mut Rooms, chunks: &mut ChunkMap, pos: IVec3, id: Option<RoomId>) {
     let Some(mut furnace) = chunks.furnace(pos).cloned() else {
         return;
     };
     let before = furnace.clone();
-    let open_air = cell.is_none_or(|cell| chunks.breathable_air_at(cell.as_vec3() + 0.5));
     let room = id
         .and_then(|id| rooms.rooms.get_mut(&id))
         .filter(|room| room.known());
-    let wants = match &room {
-        Some(room) => !open_air && !(room.sealed && room.pressurised()),
-        None => false,
-    };
     if let Some(room) = room {
         if room.fresh && room.sealed {
             room.air = room
@@ -655,7 +627,7 @@ fn burn(
                 .max(f32::from(furnace.cook))
                 .min(room.cells.len() as f32);
         }
-        if furnace.burn_left == 0 && wants {
+        if furnace.burn_left == 0 && !room.pressurised() {
             if let Some(ticks) = furnace.fuel.and_then(|fuel| air_fuel_ticks(fuel.item_id)) {
                 furnace.fuel = furnace.fuel.and_then(|fuel| {
                     (fuel.nb > 1).then_some(shared::world::ItemStack {
@@ -777,9 +749,6 @@ fn pump(rooms: &mut Rooms, from: Option<RoomId>, to: Option<RoomId>) {
 
 /// Pushes the dropped items in each leaking room toward its breach, for its last ticks.
 fn blow_leaks(rooms: &mut Rooms, world_map: &mut ServerWorldMap) {
-    if rooms.leaks.is_empty() {
-        return;
-    }
     let items = &mut world_map.dropped_items;
     for leak in &mut rooms.leaks {
         for id in items.ids() {
@@ -867,6 +836,22 @@ mod tests {
     /// A cell inside the box.
     const INSIDE: IVec3 = IVec3::new(4, VOID + 12, 4);
 
+    /// A player whose eyes are in `cell`.
+    fn visitor(cell: IVec3) -> shared::players::Player {
+        shared::players::Player::new(
+            1,
+            "visitor".into(),
+            cell.as_vec3() + Vec3::new(0.5, -0.6, 0.5),
+            Transform::default(),
+        )
+    }
+
+    /// The ice left in the generator of the box.
+    fn ice_left(world_map: &ServerWorldMap) -> u32 {
+        let furnace = world_map.chunks.furnace(MIN + IVec3::ONE).unwrap();
+        furnace.fuel.map_or(0, |fuel| fuel.nb)
+    }
+
     /// The box with a generator burning ice in it, run until its room is full.
     fn full_room() -> (Rooms, ServerWorldMap) {
         let mut world_map = world(MIN, MAX);
@@ -894,17 +879,22 @@ mod tests {
         run(&mut rooms, &mut world_map, 200);
         assert!(breathable_at(&world_map.chunks, true, Some(&rooms), eyes));
         // a full room spares the ice
-        let left = |world_map: &ServerWorldMap| {
-            world_map
-                .chunks
-                .furnace(MIN + IVec3::ONE)
-                .unwrap()
-                .fuel
-                .map_or(0, |f| f.nb)
-        };
-        let before = left(&world_map);
+        let before = ice_left(&world_map);
         run(&mut rooms, &mut world_map, 1000);
-        assert_eq!(left(&world_map), before);
+        assert_eq!(ice_left(&world_map), before);
+    }
+
+    /// The bug caught: an ice burnt each time a full room is found again, as its chunks load.
+    #[test]
+    fn a_full_room_found_again_spares_the_ice() {
+        let (mut rooms, mut world_map) = full_room();
+        // what still burns goes out
+        run(&mut rooms, &mut world_map, 1000);
+        let before = ice_left(&world_map);
+        let mut rooms = Rooms::default();
+        run(&mut rooms, &mut world_map, 5);
+        assert!(rooms.room_at(INSIDE).is_some_and(Room::pressurised));
+        assert_eq!(ice_left(&world_map), before);
     }
 
     #[test]
@@ -977,13 +967,7 @@ mod tests {
         put(&mut world_map.chunks, door + IVec3::Y, BlockId::DoorTop);
         let beyond = IVec3::new(MAX.x + 4, INSIDE.y, INSIDE.z);
         // a player stands in the empty one, which is kept
-        let mut player = shared::players::Player::new(
-            1,
-            "visitor".into(),
-            beyond.as_vec3() + Vec3::new(0.5, -1.0, 0.5),
-            Transform::default(),
-        );
-        player.position = beyond.as_vec3() + Vec3::new(0.5, -0.6, 0.5);
+        let player = visitor(beyond);
         world_map.players.insert(1, player);
         run(&mut rooms, &mut world_map, 2);
         let air = |rooms: &Rooms, cell| rooms.room_at(cell).map_or(0.0, |room| room.air);
@@ -1408,13 +1392,7 @@ mod tests {
         let far = global_block_to_chunk_pos(&(STATION_MAX - IVec3::ONE));
         assert_ne!(far, global_block_to_chunk_pos(&at));
         let cell = IVec3::new(12, STATION_MIN.y + 2, 4);
-        let mut player = shared::players::Player::new(
-            1,
-            "visitor".into(),
-            cell.as_vec3() + Vec3::new(0.5, -1.0, 0.5),
-            Transform::default(),
-        );
-        player.position = cell.as_vec3() + Vec3::new(0.5, -0.6, 0.5);
+        let player = visitor(cell);
         let eyes = player.eye_position();
         station.world_map.players.insert(1, player);
         restart_without(&mut station, far);

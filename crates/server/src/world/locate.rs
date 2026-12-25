@@ -333,10 +333,9 @@ impl Locator {
         at: IVec3,
         from: Vec3,
     ) -> String {
-        let distance = (at.xz() - from.floor().as_ivec3().xz()).as_vec2().length();
-        let content = nearest_answer(place, at, distance.round());
-        self.search(client, generator, from, move |generator, _| Answer {
-            content,
+        let place = place.to_string();
+        self.search(client, generator, from, move |generator, around| Answer {
+            content: nearest_answer(&place, at, around.distance(at)),
             arrival: Some(Arrivals::new(generator).at_a_place_of_a_mod(at, &wells)),
         })
     }
@@ -345,38 +344,33 @@ impl Locator {
     /// player `client` its direction and its distance, as a cartographer sells them; and the
     /// nearest great structure within `DUNGEON_RADIUS`, which the cartographer has heard of.
     pub fn start_directions(&self, client: ClientId, generator: Arc<WorldGenerator>, from: Vec3) {
-        let sender = self.sender.clone();
-        let from = from.floor().as_ivec3();
-        generation_pool()
-            .spawn(async move {
-                let around = Around::new(generator.terrain(), from.xz());
-                let way = |at: IVec3| around.way(at) - IVec3::Y * from.y;
-                let mut nearest: Option<(DungeonKind, IVec3)> = None;
-                let mut radius = DUNGEON_RADIUS;
-                for kind in DungeonKind::COMMON {
-                    let door_of =
-                        |region| generator.dungeon_site(kind, region).map(|site| site.door);
-                    let found = nearest_of(around, dungeon::REGION, radius, door_of);
-                    let Some(at) = found else {
-                        continue;
-                    };
-                    let nearer = |best| around.distance_squared(at) < around.distance_squared(best);
-                    if nearest.is_none_or(|(_, best)| nearer(best)) {
-                        nearest = Some((kind, at));
-                        // The next kinds are not searched farther
-                        radius = way(at).xz().as_vec2().length().ceil() as i32;
-                    }
-                }
-                let mut answer = match nearest {
-                    Some((kind, at)) => directions(kind, way(at)),
-                    None => "The cartographer knows of no dungeon around here".to_string(),
+        let feet = from.y.floor() as i32;
+        self.search(client, generator, from, move |generator, around| {
+            let way = |at: IVec3| around.way(at) - IVec3::Y * feet;
+            let mut nearest: Option<(DungeonKind, IVec3)> = None;
+            let mut radius = DUNGEON_RADIUS;
+            for kind in DungeonKind::COMMON {
+                let door_of = |region| generator.dungeon_site(kind, region).map(|site| site.door);
+                let found = nearest_of(around, dungeon::REGION, radius, door_of);
+                let Some(at) = found else {
+                    continue;
                 };
-                if let Some((kind, at)) = nearest_great(&generator, around, DUNGEON_RADIUS) {
-                    answer.push_str(&rumour(kind, way(at)));
+                let nearer = |best| around.distance_squared(at) < around.distance_squared(best);
+                if nearest.is_none_or(|(_, best)| nearer(best)) {
+                    nearest = Some((kind, at));
+                    // The next kinds are not searched farther
+                    radius = way(at).xz().as_vec2().length().ceil() as i32;
                 }
-                let _ = sender.send((client, answer.into()));
-            })
-            .detach();
+            }
+            let mut answer = match nearest {
+                Some((kind, at)) => directions(kind, way(at)),
+                None => "The cartographer knows of no dungeon around here".to_string(),
+            };
+            if let Some((kind, at)) = nearest_great(generator, around, DUNGEON_RADIUS) {
+                answer.push_str(&rumour(kind, way(at)));
+            }
+            answer.into()
+        });
     }
 
     /// The answers of the searches done since the last call.
@@ -703,6 +697,24 @@ mod tests {
             }
         }
         assert!(over > 3, "{over} places over the edge");
+    }
+
+    /// The bug caught: a place of a mod just over an edge said to be a whole sheet away.
+    #[test]
+    fn a_place_of_a_mod_over_an_edge_is_told_at_its_way_over_it() {
+        let settings = shared::world::WorldGenSettings::default();
+        let biomes = shared::world::Biomes::of(settings.biomes);
+        let generator = Arc::new(WorldGenerator::with(42, &settings, biomes));
+        let land = *generator.terrain().land().unwrap();
+        let from = IVec2::new(land.half() - 20, 40);
+        let at = land.column(from + IVec2::X * 60).extend(80).xzy();
+        assert!(!land.keeps(from.min(at.xz()), from.max(at.xz())));
+        let locator = Locator::default();
+        let feet = from.extend(80).xzy().as_vec3() + 0.5;
+        locator.start_mod_place(1, (generator, Vec::new()), "the pit", at, feet);
+        let receiver = locator.receiver.lock().unwrap();
+        let (_, answer) = receiver.recv().unwrap();
+        assert_eq!(answer.content, nearest_answer("the pit", at, 60.0));
     }
 
     #[test]

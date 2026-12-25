@@ -55,22 +55,18 @@ pub fn signal_system(
             .chunk(chunk_pos)
             .is_some_and(|chunk| chunk.may_hold(is_plate))
     };
-    if !chunks.keeps_loaded_chunks() {
+    let loaded = if chunks.keeps_loaded_chunks() {
+        chunks.take_loaded_chunks()
+    } else {
         signal.sim = SignalSim::default();
         logistics.reset();
         plate_chunks.clear();
         chunks.keep_loaded_chunks();
         let mut loaded: Vec<IVec3> = chunks.chunk_positions().collect();
         loaded.sort_by_key(|c| (c.x, c.y, c.z));
-        for chunk_pos in loaded {
-            signal.sim.load_chunk(chunks, chunk_pos);
-            logistics.load_chunk(chunks, chunk_pos);
-            if may_hold_plates(chunks, chunk_pos) {
-                plate_chunks.insert(chunk_pos);
-            }
-        }
-    }
-    for chunk_pos in chunks.take_loaded_chunks() {
+        loaded
+    };
+    for chunk_pos in loaded {
         signal.sim.load_chunk(chunks, chunk_pos);
         logistics.load_chunk(chunks, chunk_pos);
         if may_hold_plates(chunks, chunk_pos) {
@@ -116,6 +112,7 @@ pub fn signal_system(
         };
         feet.extend(
             (map.players.values())
+                .filter(|player| !player.game_mode.is_spectator())
                 .map(|player| player.position - Vec3::Y * player.height / 2.0)
                 .chain(mobs)
                 .chain(map.dropped_items.positions())
@@ -127,9 +124,9 @@ pub fn signal_system(
     let bodies = map
         .players
         .values()
-        .filter(|player| player.mode_before_spectator.is_none())
+        .filter(|player| !player.game_mode.is_spectator())
         .map(|player| {
-            let half = Vec3::new(player.width, player.height, player.width) / 2.0;
+            let half = player.half_size();
             (player.position - half, player.position + half)
         })
         .collect();
@@ -317,6 +314,8 @@ fn eject(map: &mut ServerWorldMap, ejection: Ejection, rng: &mut impl Rng) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use shared::gravity::Gravity;
+    use shared::players::{game_mode::GameMode, Player, PLAYER_HEIGHT};
     use shared::world::{BlockData, BlockDirection, ChunkMap, Container, MobKind};
 
     fn world() -> ServerWorldMap {
@@ -399,6 +398,76 @@ mod tests {
             let far = within - out * 40;
             assert!(!is_plate(chunks.get_block(chunks.place_of(far))));
             assert!(!may_stand_on_plate(&chunks, &plate_chunks, foot(far)));
+        }
+    }
+
+    /// The world after half a second of the signal, `block` set at the origin and `player` there.
+    fn after_signal(block: BlockId, player: Player) -> ServerWorldMap {
+        use bevy::ecs::system::RunSystemOnce;
+        let mut world = World::new();
+        world.insert_resource(Signal::default());
+        world.insert_resource(Logistics::default());
+        world.insert_resource(ServerTime(0));
+        let mut map = self::world();
+        map.chunks
+            .fill_box(IVec3::NEG_Y, IVec3::NEG_Y, BlockId::Stone);
+        map.chunks
+            .set_block(IVec3::ZERO, BlockData::new(block, BlockDirection::Front));
+        map.players.insert(1, player);
+        world.insert_resource(map);
+        for _ in 0..shared::WORLD_TICKS_PER_SECOND / 2 {
+            world.run_system_once(signal_system).unwrap();
+        }
+        world.remove_resource().unwrap()
+    }
+
+    /// The bugs caught: a door closed on who was once a spectator, or on who lies across it under
+    /// a sideways gravity, or held open by a spectator.
+    #[test]
+    fn a_hangar_door_closes_on_a_spectator_but_on_no_body_in_it() {
+        let inside = Vec3::new(0.5, PLAYER_HEIGHT / 2.0, 0.5);
+        let player = |position| Player::new(1, "p".into(), position, Transform::default());
+        let spectator = Player {
+            game_mode: GameMode::Spectator,
+            ..player(inside)
+        };
+        let once_spectator = Player {
+            mode_before_spectator: Some(GameMode::Survival),
+            ..player(inside)
+        };
+        // its middle more than half its width off the door
+        let lying = Player {
+            gravity: Gravity::East,
+            ..player(Vec3::new(1.0 + PLAYER_HEIGHT / 2.0 - 0.3, 0.5, 0.5))
+        };
+        for (who, player, closes) in [
+            ("a spectator", spectator, true),
+            ("once a spectator", once_spectator, false),
+            ("lying across", lying, false),
+        ] {
+            let map = after_signal(BlockId::HangarPanelOpen, player);
+            let panel = map.chunks.get_block(IVec3::ZERO).unwrap().id;
+            assert_eq!(panel == BlockId::HangarPanel, closes, "{who}");
+        }
+    }
+
+    #[test]
+    fn a_plate_is_pressed_by_a_player_but_by_no_spectator() {
+        for (game_mode, pressed) in [(GameMode::Survival, true), (GameMode::Spectator, false)] {
+            let feet = Vec3::new(0.5, 0.0, 0.5);
+            let player = Player {
+                game_mode,
+                ..Player::new(
+                    1,
+                    "p".into(),
+                    feet + Vec3::Y * PLAYER_HEIGHT / 2.0,
+                    Transform::default(),
+                )
+            };
+            let map = after_signal(BlockId::PressurePlate, player);
+            let level = map.chunks.get_block(IVec3::ZERO).unwrap().level;
+            let on = level & shared::world::signal::state::ON != 0;
+            assert_eq!(on, pressed, "{game_mode:?}");
         }
     }
 

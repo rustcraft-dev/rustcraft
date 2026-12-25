@@ -17,14 +17,14 @@ const ALONG_UNDER: f32 = 1.0;
 const ALONG_OVER: f32 = 3.0;
 
 /// Takes the players standing on or by the anchor at `at`, whose cabin `rider` took at `time`,
-/// into the other seats of the cabin, the nearest first: who they are.
+/// into the other seats of the cabin, the nearest first.
 pub fn board_companions(
     players: &mut HashMap<PlayerId, Player>,
     chunks: &ChunkMap,
     rider: PlayerId,
     at: IVec3,
     time: f64,
-) -> Vec<PlayerId> {
+) {
     let top = at.as_vec3() + Vec3::new(0.5, 1.0, 0.5);
     let mut near: Vec<(f32, PlayerId)> = players
         .iter()
@@ -39,16 +39,13 @@ pub fn board_companions(
         })
         .collect();
     near.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
-    let mut taken = Vec::new();
     for (seat, (_, id)) in (1..MAX_RIDERS).zip(near) {
         let Some(player) = players.get_mut(&id) else {
             continue;
         };
-        if board(player, chunks, at, seat, time).is_ok() {
-            taken.push(id);
-        }
+        // one who cannot board stays where it stands
+        let _ = board(player, chunks, at, seat, time);
     }
-    taken
 }
 
 #[cfg(test)]

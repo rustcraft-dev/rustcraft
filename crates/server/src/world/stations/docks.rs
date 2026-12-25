@@ -70,14 +70,6 @@ pub fn docks_system(world: &mut World, mut ticks: Local<u64>) {
     let Some(mut world_map) = world.get_resource_mut::<ServerWorldMap>() else {
         return;
     };
-    if world_map
-        .stations
-        .list
-        .iter()
-        .all(|station| !station.thread.is_linked())
-    {
-        return;
-    }
     ship_along_threads(&mut world_map, generator.as_deref());
 }
 

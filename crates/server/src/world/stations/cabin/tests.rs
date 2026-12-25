@@ -1,9 +1,9 @@
 use bevy::prelude::*;
 use shared::messages::{NetworkAction, PlayerFrameInput};
 use shared::players::game_mode::{GameMode, MAX_HEALTH};
-use shared::world::solar::station::{alcove_cell, End, OrbitKind, StationMsg, ThreadRefusal};
-use shared::world::solar::{test_system, Frame};
-use shared::world::{BlockData, BlockDirection, BlockId, Bodies};
+use shared::world::solar::station::{End, OrbitKind, StationMsg, ThreadRefusal};
+use shared::world::solar::Frame;
+use shared::world::{BlockData, BlockDirection, BlockId};
 
 use super::*;
 use std::sync::Arc;
@@ -16,10 +16,8 @@ use shared::messages::ServerToClientMessage;
 use crate::testing::{connect_local, send_input, tick_app};
 use crate::world::data::ServerWorldMap;
 use crate::world::simulation::LoadedGenerator;
-use crate::world::stations::found_station;
+use crate::world::stations::tests::{with_a_station, GROUND};
 
-/// The cell of the ground anchor of the tests.
-const GROUND: IVec3 = IVec3::new(37, 70, -21);
 /// Who calls the cabin, who stands by, who stands farther, and who waits in the station.
 const RIDER: PlayerId = 1;
 const MATE: PlayerId = 2;
@@ -34,19 +32,7 @@ const MOST_TICKS: u32 = 300 * shared::WORLD_TICKS_PER_SECOND as u32;
 /// ground anchor only), and the players
 /// of the tests standing there: the map and the cell of the orbital anchor.
 fn world(linked: bool) -> (ServerWorldMap, IVec3) {
-    let mut chunks =
-        ChunkMap::with_loaded_region(GROUND - IVec3::splat(32), GROUND + IVec3::splat(32));
-    let solar = test_system();
-    let (lowest, highest) = solar.station_radii();
-    let way = (solar.earth_point(GROUND.as_vec3() + 0.5, 0.0) - solar.centre).normalize();
-    chunks.set_bodies(Bodies::default().with_solar(Some(solar.clone())));
-    let mut world_map = ServerWorldMap {
-        chunks,
-        ..Default::default()
-    };
-    let at = solar.centre + way * (lowest + highest) / 2.0;
-    let station = found_station(&mut world_map, "Spire", OrbitKind::Fixed, at).expect("founded");
-    let orbital = alcove_cell(station.alcove) + IVec3::new(5, -9, 2);
+    let (mut world_map, orbital) = with_a_station(None, OrbitKind::Fixed);
     world_map
         .chunks
         .load_region(orbital - IVec3::splat(16), orbital + IVec3::splat(16));

@@ -1,35 +1,20 @@
 use std::path::Path;
 
 use bevy::math::IVec3;
-use shared::world::solar::station::{alcove_cell, OrbitKind, ThreadRefusal};
-use shared::world::solar::test_system;
-use shared::world::{BlockData, BlockDirection, Bodies, ChunkMap};
+use shared::world::solar::station::{OrbitKind, ThreadRefusal};
+use shared::world::{BlockData, BlockDirection};
 
 use super::*;
-use crate::world::stations::{found_station, Stations};
+use crate::world::stations::tests::{with_a_station, GROUND};
+use crate::world::stations::Stations;
 use crate::world::weather::tests::received;
 
-/// The cell of the ground the station of the tests hangs over.
-const GROUND: IVec3 = IVec3::new(37, 70, -21);
 const PLAYER: PlayerId = 3;
 
 /// A world kept in `dir`, its chunks loaded around `GROUND`, with a station of `kind` founded
 /// over it, and a cell of the station's alcove loaded, off its middle.
 fn world(dir: &Path, kind: OrbitKind) -> (ServerWorldMap, IVec3) {
-    let mut chunks =
-        ChunkMap::with_loaded_region(GROUND - IVec3::splat(32), GROUND + IVec3::splat(32));
-    let solar = test_system();
-    let (lowest, highest) = solar.station_radii();
-    let way = (solar.earth_point(GROUND.as_vec3() + 0.5, 0.0) - solar.centre).normalize();
-    chunks.set_bodies(Bodies::default().with_solar(Some(solar.clone())));
-    let mut world_map = ServerWorldMap {
-        saved: Some(dir.to_path_buf()),
-        chunks,
-        ..Default::default()
-    };
-    let at = solar.centre + way * (lowest + highest) / 2.0;
-    let station = found_station(&mut world_map, "Spire", kind, at).expect("founded");
-    let aboard = alcove_cell(station.alcove) + IVec3::new(5, -9, 2);
+    let (mut world_map, aboard) = with_a_station(Some(dir), kind);
     world_map
         .chunks
         .load_region(aboard - IVec3::ONE, aboard + IVec3::ONE);
