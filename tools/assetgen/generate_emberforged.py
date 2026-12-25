@@ -16,8 +16,7 @@ Usage: python3 tools/assetgen/generate_emberforged.py FIRE_CHARGE_PNG
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-from generate_village_textures import read, write  # noqa: E402
+from generate_village_textures import read, write
 
 GRAPHICS = Path(__file__).resolve().parents[2] / "assets" / "graphics"
 ITEMS = GRAPHICS / "base_textures" / "items"

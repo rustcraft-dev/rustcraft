@@ -9,21 +9,12 @@ Perfection has nothing like it. Deterministic.
 Usage (from the repository root): just assetgen run gravity_generator
 """
 
-from pathlib import Path
-
 import numpy as np
 from PIL import Image
 
-BLOCKS = Path(__file__).resolve().parents[2] / "assets/graphics/base_textures/blocks"
+from generate_hangar import BLOCKS, DARK, INK, ORANGE, STEEL, WHITE, colour
 
-
-def colour(code):
-    return np.array([int(code[i:i + 2], 16) for i in (0, 2, 4)]) / 255.0
-
-
-# the colours of the ship modules, and the amber of a fed generator
-WHITE, DARK, INK = colour("e9e8e2"), colour("3a3e46"), colour("22252b")
-ORANGE, STEEL = colour("e2621a"), colour("a4a9b0")
+# the amber of a fed generator
 AMBER, EMBER = colour("ffb347"), colour("7a3a12")
 
 

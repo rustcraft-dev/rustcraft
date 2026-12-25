@@ -6,9 +6,7 @@ ahead (right) and its string behind, with an arrow nocked while it is drawn.
 Usage: python3 tools/assetgen/generate_bow.py
 """
 
-from pathlib import Path
-
-from generate_armour import ITEMS, write
+from generate_boss import ITEMS, save
 
 OUTLINE, DARK, WOOD, LIGHT = "#2c1a0e", "#5f3c1e", "#8a5a2c", "#b98345"
 WRAP, WRAP_LIGHT = "#37526b", "#557a96"
@@ -83,18 +81,8 @@ def arrow():
     return cells
 
 
-def save(name, cells):
-    clear = bytes(4)
-    pixel = lambda colour: bytes.fromhex(colour[1:]) + b"\xff"
-    write(
-        ITEMS / f"{name}.png",
-        16,
-        [pixel(cells[(x, y)]) if (x, y) in cells else clear for y in range(16) for x in range(16)],
-    )
-
-
 if __name__ == "__main__":
-    save("Bow", bow(7, 7))
+    save(ITEMS / "Bow.png", bow(7, 7))
     for stage, (tip, nock) in enumerate(((7, 4), (6, 2), (5, 0)), 1):
-        save(f"Bow_Draw{stage}", bow(tip, nock))
-    save("Arrow", arrow())
+        save(ITEMS / f"Bow_Draw{stage}.png", bow(tip, nock))
+    save(ITEMS / "Arrow.png", arrow())

@@ -18,11 +18,9 @@ then `palette` and `furniture`.
 Usage: python3 tools/assetgen/generate_woods.py (needs Pillow)
 """
 
-from pathlib import Path
-
 from PIL import Image
 
-BLOCKS = Path(__file__).resolve().parents[2] / "assets" / "graphics" / "base_textures" / "blocks"
+from generate_palette import BLOCKS, luminance
 
 # The ramps, from the darkest shade to the lightest
 MAPLE_BARK = [(50, 26, 22), (82, 44, 34), (112, 62, 46), (140, 84, 62), (164, 106, 80)]
@@ -36,11 +34,6 @@ LARCH_NEEDLES = [(80, 90, 32), (120, 128, 42), (160, 160, 56), (196, 188, 80), (
 
 def load(name):
     return Image.open(BLOCKS / f"{name}.png").convert("RGBA")
-
-
-def luminance(pixel):
-    r, g, b = pixel[:3]
-    return 0.299 * r + 0.587 * g + 0.114 * b
 
 
 def along(ramp, t):

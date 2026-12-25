@@ -242,15 +242,14 @@ def power_pole_insulator():
 # --- Breaker ---------------------------------------------------------------
 def breaker_side():
     """The front's steel frame around a plain panel, with four screws."""
-    front = Tex.source("BreakerFront")
-    t = front.copy()
-    panel = [front.get(1, 1), front.get(3, 1), front.get(2, 1)]
+    t = Tex.source("BreakerFront")
+    panel = [t.get(1, 1), t.get(3, 1), t.get(2, 1)]
     r = random.Random(7)
     for y in range(1, 15):
         for x in range(1, 15):
             t.set(x, y, panel[r.choice((0, 1, 1, 2, 2, 2))])
     for x, y in ((2, 2), (13, 2), (2, 13), (13, 13)):
-        t.set(x, y, front.get(0, 0))
+        t.set(x, y, t.get(0, 0))
     return t
 
 
@@ -273,10 +272,9 @@ def breaker_front(open_):
 # --- Combustion generator --------------------------------------------------
 def generator_side():
     """The stone of the top around a grille that shows the copper of the alternator."""
-    top = Tex.source("GenTop")
+    t = Tex.source("GenTop")
     coil = Tex.source("CoilV")
-    t = top.copy()
-    stone = [top.get(x, y) for y in (0, 1, 14, 15) for x in range(16)]
+    stone = [t.get(x, y) for y in (0, 1, 14, 15) for x in range(16)]
     for y in range(2, 14):
         for x in range(2, 14):
             t.set(x, y, stone[(x * 7 + y * 13) % len(stone)])
@@ -318,21 +316,12 @@ def rod(pal, seed):
     return t
 
 
-def lightning_rod():
-    return rod(COPPER, 3)
-
-
-def hot_lightning_rod():
-    return rod(HOT, 3)
-
-
 # --- Drill -----------------------------------------------------------------
 def drill_bottom():
     """A steel plate, the hazard stripes of the top around it, the bit turning in its middle."""
-    top = Tex.source("DrillTop")
+    t = Tex.source("DrillTop")
     bit = Tex.source("DrillBit")
     plate = Tex.source("SteelPlain")
-    t = top.copy()
     for y in range(3, 13):
         for x in range(3, 13):
             t.set(x, y, plate.get(x, y))
@@ -371,8 +360,7 @@ def tesla_base():
 def tesla_top():
     """The toroid seen from above: polished steel, lit from the top-left, a dark hole in its
     middle."""
-    steel = Tex.source("Steel")
-    t = steel.copy()
+    t = Tex.source("Steel")
     pal = [IRON[2], IRON[4], IRON[5], IRON[6], hx("e5e4e0")]
     for y in range(16):
         for x in range(16):
@@ -754,8 +742,8 @@ BLOCK_TEXTURES = {
     "CombustionGenerator": generator_side,
     "CombustionGeneratorFront": lambda: unlit("GenFront"),
     "WindTurbineFront": wind_turbine_front,
-    "LightningRod": lightning_rod,
-    "HotLightningRod": hot_lightning_rod,
+    "LightningRod": lambda: rod(COPPER, 3),
+    "HotLightningRod": lambda: rod(HOT, 3),
     "InductionFurnaceFront": lambda: unlit("InductionFront"),
     "DrillBottom": drill_bottom,
     "TeslaCoilBase": tesla_base,

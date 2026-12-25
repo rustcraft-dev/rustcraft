@@ -32,8 +32,6 @@ ROOT = Path(__file__).resolve().parents[2]
 ITEMS = ROOT / "assets" / "graphics" / "base_textures" / "items"
 HUD = ROOT / "assets" / "graphics" / "hud"
 
-OUTLINE = (43, 47, 54, 255)
-
 
 def hex_rgba(code):
     code = code.lstrip("#")
@@ -131,8 +129,7 @@ COPPER = {
 def rocket_boots():
     """The Iron Boots of the pack, a copper band at the cuff and a copper nozzle through each
     heel, a lick of flame under it."""
-    boots = Image.open(ITEMS / "IronBoots.png").convert("RGBA")
-    out = boots.copy()
+    out = Image.open(ITEMS / "IronBoots.png").convert("RGBA")
     put = lambda x, y, key: out.putpixel((x, y), hex_rgba(COPPER[key]))
     for left in (1, 9):
         # The cuff: a copper band under the outline of the top
@@ -256,8 +253,7 @@ ANVIL = {
 def anvil_heels():
     """The Leather Boots of the pack, a heavy block of dark iron under each heel, flared at its
     foot as an anvil is."""
-    boots = Image.open(ITEMS / "LeatherBoots.png").convert("RGBA")
-    out = boots.copy()
+    out = Image.open(ITEMS / "LeatherBoots.png").convert("RGBA")
     put = lambda x, y, key: out.putpixel((x, y), hex_rgba(ANVIL[key]))
     for left in (1, 9):
         # The heel: the back of the boot from the ankle down cased in iron

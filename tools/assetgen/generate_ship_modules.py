@@ -17,9 +17,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-
-from ship_modules.voxel import Mat, Part, write_glb  # noqa: E402
+from ship_modules.voxel import Mat, Part, write_glb
 
 OUT = Path(__file__).resolve().parents[2] / "assets" / "models" / "ship"
 TEXTURES = OUT.parents[1] / "graphics" / "base_textures"
@@ -62,8 +60,6 @@ FONT = {
     "R": ("110", "101", "110", "101", "101"),
     "C": ("011", "100", "100", "100", "011"),
     "0": ("111", "101", "101", "101", "111"),
-    "1": ("010", "110", "010", "010", "111"),
-    "2": ("111", "001", "111", "100", "111"),
     "3": ("111", "001", "011", "001", "111"),
     "7": ("111", "001", "010", "010", "010"),
     "-": ("000", "000", "111", "000", "000"),
@@ -736,7 +732,7 @@ def junction():
     """Where two corridors cross: open on four sides."""
     n, r = 80, 38.6
     h, round_, square, up = room(80, n)
-    live, glass = room(80, n)[0], room(80, n)[0]
+    live = room(80, n)[0]
     cross = np.hypot(h.y - 40, up)
     wide = np.maximum(np.abs(h.y - 40), np.abs(up))
     h.put(((round_ < r) | (cross < r)) & (square > 24) & (wide > 24), WHITE)
@@ -760,7 +756,7 @@ def junction():
     h.put((np.hypot(h.x, h.y - 40) < 11) & (up > 36) & (up < 40), DARK)
     live.put((np.abs(np.hypot(h.x, h.y - 40) - 9) < 1) & (up > 39) & (up < 40), CYAN)
     h.cut(live.v > 0)
-    return "junction", {"hull": h, "live": live, "glass": glass}
+    return "junction", {"hull": h, "live": live}
 
 
 def curtain(side, length, ys):
@@ -783,7 +779,7 @@ def airlock():
     """An airlock: a thick room between two curtains of air, striped."""
     n, r = 64, 38.6
     h, round_, square, up = room(80, n)
-    live, glass = room(80, n)[0], room(80, n)[0]
+    live = room(80, n)[0]
     shell(h, round_, square, up, n, r)
     opening(h, round_, square, n, r)
     # four ribs outside, for the pumps between

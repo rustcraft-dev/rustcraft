@@ -16,7 +16,8 @@ import bpy
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from generate_sheep import FPS, ROOT, VOX, add_clip, box, deg, palette_material, part_object  # noqa: E402
+from generate_hostiles import box, part_object  # noqa: E402
+from generate_sheep import FPS, ROOT, VOX, add_clip, deg, palette_material  # noqa: E402
 
 ARGS = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 OUT_DIR = Path(ARGS[0]) if ARGS else ROOT / "assets" / "models" / "animated"
@@ -530,7 +531,7 @@ def export(animal):
         clips = {"Attack": lambda name: butt(animal, name), **clips}
     for name, cells in animal.parts.items():
         # No face is hidden by another part, as they move apart
-        obj = part_object(name, cells, animal.pivots[name], {}, material, index, scene.collection)
+        obj = part_object(name, cells, animal.pivots[name], [material], index, scene.collection)
         obj.parent = root
         for clip, keys in clips.items():
             add_clip(obj, clip, keys(name))

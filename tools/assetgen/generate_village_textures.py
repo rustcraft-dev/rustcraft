@@ -10,10 +10,10 @@ Usage: python3 tools/assetgen/generate_village_textures.py <folder of the pack's
 """
 
 import random
-import struct
 import sys
-import zlib
 from pathlib import Path
+
+from PIL import Image
 
 OUT = Path(__file__).resolve().parents[2] / "assets" / "graphics" / "base_textures" / "blocks"
 
@@ -48,71 +48,14 @@ COPIED = {
 
 
 def read(path):
-    """The pixels of a PNG, rows of (r, g, b, a): 8-bit RGB(A), or a palette of any depth."""
-    data = path.read_bytes()
-    pos, idat, palette, alpha = 8, b"", None, None
-    while pos < len(data):
-        (n,) = struct.unpack(">I", data[pos:pos + 4])
-        kind, body = data[pos + 4:pos + 8], data[pos + 8:pos + 8 + n]
-        pos += 12 + n
-        if kind == b"IHDR":
-            width, height, depth, colour = struct.unpack(">IIBB", body[:10])
-        elif kind == b"IDAT":
-            idat += body
-        elif kind == b"PLTE":
-            palette = body
-        elif kind == b"tRNS":
-            alpha = body
-    raw = zlib.decompress(idat)
-    bpp = {6: 4, 2: 3, 3: 1}[colour]
-    stride = (width * depth + 7) // 8 if colour == 3 else width * bpp
-    rows, prev, i = [], bytearray(stride), 0
-    for _ in range(height):
-        kind = raw[i]
-        line = bytearray(raw[i + 1:i + 1 + stride])
-        i += 1 + stride
-        for x in range(stride):
-            a = line[x - bpp] if x >= bpp else 0
-            b = prev[x]
-            c = prev[x - bpp] if x >= bpp else 0
-            if kind == 1:
-                line[x] = (line[x] + a) & 255
-            elif kind == 2:
-                line[x] = (line[x] + b) & 255
-            elif kind == 3:
-                line[x] = (line[x] + (a + b) // 2) & 255
-            elif kind == 4:
-                p = a + b - c
-                pa, pb, pc = abs(p - a), abs(p - b), abs(p - c)
-                line[x] = (line[x] + (a if pa <= pb and pa <= pc else b if pb <= pc else c)) & 255
-        rows.append(bytes(line))
-        prev = line
-    pixels = []
-    for row in rows:
-        out = []
-        for x in range(width):
-            if colour == 6:
-                out.append(tuple(row[x * 4:x * 4 + 4]))
-            elif colour == 2:
-                out.append(tuple(row[x * 3:x * 3 + 3]) + (255,))
-            else:
-                per = 8 // depth
-                j = (row[x // per] >> (8 - depth * (x % per + 1))) & ((1 << depth) - 1)
-                a = alpha[j] if alpha and j < len(alpha) else 255
-                out.append(tuple(palette[j * 3:j * 3 + 3]) + (a,))
-        pixels.append(out)
-    return pixels
+    """The pixels of a picture, rows of (r, g, b, a)."""
+    image = Image.open(path).convert("RGBA")
+    return [[image.getpixel((x, y)) for x in range(image.width)] for y in range(image.height)]
 
 
 def write(path, pixels):
-    raw = b"".join(b"\0" + b"".join(bytes(p) for p in row) for row in pixels)
-
-    def chunk(kind, body):
-        return struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body))
-
-    header = struct.pack(">IIBBBBB", len(pixels[0]), len(pixels), 8, 6, 0, 0, 0)
-    path.write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header)
-                     + chunk(b"IDAT", zlib.compress(raw, 9)) + chunk(b"IEND", b""))
+    data = b"".join(bytes(p) for row in pixels for p in row)
+    Image.frombytes("RGBA", (len(pixels[0]), len(pixels)), data).save(path)
 
 
 def hex_colour(colour, factor=1.0):

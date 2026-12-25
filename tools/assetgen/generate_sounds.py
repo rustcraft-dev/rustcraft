@@ -25,10 +25,10 @@ from pathlib import Path
 
 import numpy as np
 from scipy.io import wavfile
-from scipy.signal import butter, fftconvolve, lfilter, sosfilt
+from scipy.signal import butter, fftconvolve, sosfilt
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from sound_master import master  # noqa: E402
+from sound_master import k_weighted, master  # noqa: E402
 
 SR = 44100
 ROOT = Path(__file__).resolve().parents[2]
@@ -147,10 +147,6 @@ def mix(*parts):
     return out
 
 
-def rms(x):
-    return np.sqrt(np.mean(x**2)) or 1.0
-
-
 def outdoors(rng, x, wet=0.12):
     """A faint, dark, quickly dying reflection: the ground and the air around the player."""
     d = 0.3
@@ -162,21 +158,6 @@ def outdoors(rng, x, wet=0.12):
 
 
 # --- loudness ---------------------------------------------------------------
-
-
-def k_weighted(x):
-    """The two filters of ITU-R BS.1770: a head-related high shelf, then a high-pass."""
-    gain, q, fc = 3.99984385397, 0.7071752369554193, 1681.9744509555319
-    a = 10 ** (gain / 40)
-    w = 2 * np.pi * fc / SR
-    alpha, c = np.sin(w) / (2 * q), np.cos(w)
-    b = [a * ((a + 1) + (a - 1) * c + 2 * np.sqrt(a) * alpha), -2 * a * ((a - 1) + (a + 1) * c), a * ((a + 1) + (a - 1) * c - 2 * np.sqrt(a) * alpha)]
-    den = [(a + 1) - (a - 1) * c + 2 * np.sqrt(a) * alpha, 2 * ((a - 1) - (a + 1) * c), (a + 1) - (a - 1) * c - 2 * np.sqrt(a) * alpha]
-    x = lfilter(b, den, x)
-    q, fc = 0.5003270373253953, 38.13547087613982
-    w = 2 * np.pi * fc / SR
-    alpha, c = np.sin(w) / (2 * q), np.cos(w)
-    return lfilter([(1 + c) / 2, -(1 + c), (1 + c) / 2], [1 + alpha, -2 * c, 1 - alpha], x)
 
 
 def loudness(x):
@@ -511,10 +492,7 @@ def build_wind(rng):
     rush = band(colored(rng, d + xf, 1), 250, 1400, order=2)
     whistle = band(colored(rng, d + xf, 1), 560, 640, order=3) + band(colored(rng, d + xf, 1), 880, 940, order=3) * 0.5
     y = rumble * (0.6 + 0.4 * gust) + rush * 0.35 * gust**1.5 + whistle * 0.25 * gust**3
-    n, k = n_of(d), n_of(xf)
-    ramp = np.linspace(0, 1, k)
-    y[:k] = y[:k] * np.sqrt(ramp) + y[n : n + k] * np.sqrt(1 - ramp)
-    y = y[:n]
+    y = seam(y, d, xf)
     return y * 10 ** ((-24 - loudness(y)) / 20)
 
 
@@ -544,6 +522,13 @@ def loop_swell(rng, length, d, depth, cycles=(1, 2, 3, 5)):
     t = t_axis(length)
     x = sum(np.sin(2 * np.pi * k * t / d + rng.uniform(0, 2 * np.pi)) / k**0.5 for k in cycles)
     return 1 + depth * x / np.max(np.abs(x))
+
+
+def tones(rng, d, *partials):
+    """Partials, each `(cycles, gain)`, of whole numbers of cycles in a loop of `d` seconds, so
+    that they wrap at the seam, each of a random phase."""
+    t = t_axis(d)
+    return sum(gain * np.sin(2 * np.pi * cycles * t / d + rng.uniform(0, 2 * np.pi)) for cycles, gain in partials)
 
 
 def impulses(rng, n, rate, spread):

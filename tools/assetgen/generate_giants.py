@@ -114,16 +114,6 @@ def orient(yaw=0.0, pitch=0.0, roll=0.0):
     return Rz @ Ry @ Rx
 
 
-def frame_axes(forward, up_hint=(0, 0, 1)):
-    """Axes (columns) whose x is `forward` and whose z is as near `up_hint` as it can be."""
-    x = unit(forward)
-    z = np.asarray(up_hint, float) - np.dot(up_hint, x) * x
-    if np.linalg.norm(z) < 1e-6:
-        z = np.array([1.0, 0, 0]) - x[0] * x
-    z = unit(z)
-    return np.stack([x, np.cross(z, x), z], 1)
-
-
 def rock(sc, c, r, p=2.4, rot=None, rough=0.1, field=None):
     """A boulder: a superellipsoid of radii `r` round `c` (its sides flatter as `p` grows), turned
     by `rot` (axes as `orient` gives), its surface roughened by the sculpt's noise."""
@@ -457,27 +447,6 @@ def smooth(t):
 
 # ------------------------------------------------------------------ building and exporting
 
-def build(name, sc, coll):
-    """The giant as an empty holding its parts, each hanging from its parent's object."""
-    parts, pivots, parents = sc.rig()
-    h.VOX = sc.vs
-    colours = sorted({c for cells in parts.values() for c in cells.values()})
-    assert len(colours) <= h.P * h.P, f"{name}: {len(colours)} colours, the palette holds {h.P * h.P}"
-    mats, index = h.materials(colours, name)
-    root = bpy.data.objects.new(name, None)
-    coll.objects.link(root)
-    objects = {}
-    for part in sc.names:
-        obj = h.part_object(f"{name}_{part}", parts[part], pivots[part], mats, index, coll)
-        ac.merge_flat(obj)
-        parent = parents[part]
-        obj.parent = objects[parent] if parent else root
-        origin = pivots[parent] if parent else (0, 0, 0)
-        obj.location = tuple((p - o) * sc.vs for p, o in zip(pivots[part], origin))
-        objects[part] = obj
-    return root, objects
-
-
 def made(name):
     """The giant's sculpt, rig and clips."""
     mod = GIANTS[name]
@@ -490,7 +459,7 @@ def made(name):
 def export(name, path):
     scene = h.empty_scene()
     mod, sc, rig, clips = made(name)
-    root, objects = build(name, sc, scene.collection)
+    root, objects = ac.build(name, sc, scene.collection)
     hidden = set(getattr(mod, "HIDDEN", ()))
     for clip in sorted(clips):
         per_part = clips[clip].keys()
@@ -509,11 +478,7 @@ def export(name, path):
         objects[part].scale = (0, 0, 0)
     for obj in scene.objects:
         obj.select_set(True)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    bpy.ops.export_scene.gltf(filepath=str(path), export_format="GLB", use_selection=True,
-                              use_active_scene=True, export_animations=True,
-                              export_animation_mode="NLA_TRACKS",
-                              export_optimize_animation_keep_anim_object=True)
+    h.write_glb(path)
     for o in objects.values():
         o.data.calc_loop_triangles()
     triangles = sum(len(o.data.loop_triangles) for o in objects.values())
@@ -650,7 +615,7 @@ def previews(out, name):
     mod, sc, rig, clips = made(name)
     scene = ac.sky_scene()
     gpu(scene, 24)
-    root, objects = build(name, sc, scene.collection)
+    root, objects = ac.build(name, sc, scene.collection)
     report(name, mod, clips)
     hidden = set(getattr(mod, "HIDDEN", ()))
     for part in hidden:
@@ -722,7 +687,7 @@ def hero(out, name):
     sun.data.angle = math.radians(4)
     sun.rotation_euler = (math.radians(42), math.radians(18), math.radians(-38))
     scene.collection.objects.link(sun)
-    root, objects = build(name, sc, scene.collection)
+    root, objects = ac.build(name, sc, scene.collection)
     floor(scene.collection, 400, (0.78, 0.76, 0.71))
     clip_name, frame, direction, lens = mod.HERO
     keys = clips[clip_name].keys() if clip_name else {}

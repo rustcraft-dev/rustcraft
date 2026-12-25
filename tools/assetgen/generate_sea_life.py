@@ -248,9 +248,6 @@ def clips_stingray():
 
 # ------------------------------------------------------------------ the jellyfish
 
-JELLY_TOP = 18
-
-
 def jellyfish():
     """A moon jellyfish: a pale violet bell with four glowing rings, a glowing rim of four
     flaps, four frilled arms under it and glowing tentacles hanging from the rim."""
@@ -401,18 +398,9 @@ def octopus():
         length = 11 + (a % 3)
         side = 1 if a % 2 else -1
         # the line of the arm: out from the head, bending gently, its tip curled
-        line = []
+        cells, px, py = {}, math.cos(angle) * 2.0, math.sin(angle) * 2.0
         for s in range(length * 4 + 1):
-            n = s / 4
-            t = n / length
-            turn = angle + side * (0.35 * math.sin(t * PI) + 1.4 * max(0.0, t - 0.75) ** 1.5 * 4)
-            line.append((t, turn))
-        points, x, y = [], math.cos(angle) * 2.0, math.sin(angle) * 2.0
-        for t, turn in line:
-            points.append((x, y, t))
-            x, y = x + math.cos(turn) * 0.25, y + math.sin(turn) * 0.25
-        cells = {}
-        for (px, py, t) in points:
+            t = s / 4 / length
             width = 1.6 - 0.85 * t
             for i in range(math.floor(px - 2), math.ceil(px + 2)):
                 for j in range(math.floor(py - 2), math.ceil(py + 2)):
@@ -422,6 +410,8 @@ def octopus():
                     cells[(i, j, lift)] = sucker if t < 0.45 and lift == 0 else rng.choice(skin)
                     if t < 0.45:
                         cells[(i, j, 1)] = rng.choice(skin)
+            turn = angle + side * (0.35 * math.sin(t * PI) + 1.4 * max(0.0, t - 0.75) ** 1.5 * 4)
+            px, py = px + math.cos(turn) * 0.25, py + math.sin(turn) * 0.25
         parts[f"arm{a}"] = cells
         pivots[f"arm{a}"] = (math.cos(angle) * 2.5, math.sin(angle) * 2.5, 1)
     return parts, pivots, {"arm0": (0, 0, 12), "arm3": (0, 0, -10), "mantle": (-8, 0, 0)}

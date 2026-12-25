@@ -5,7 +5,7 @@ from pixel art and the iron palette of the armour (generate_armour.py).
 Usage: python3 tools/assetgen/generate_grapple.py
 """
 
-from generate_armour import ITEMS, write
+from generate_body_accessories import draw, outlined
 
 PALETTE = {
     "o": "#2b2f36",  # outline
@@ -46,26 +46,10 @@ def grapple():
         keys[x, y] = "i"
     keys[0, 13] = "l"
     keys[1, 13] = "h"
-    filled = dict(keys)
-    for x, y in filled:
-        for dx, dy in [(1, 0), (-1, 0), (0, 1), (0, -1)]:
-            at = (x + dx, y + dy)
-            if 0 <= at[0] < 16 and 0 <= at[1] < 16 and at not in filled:
-                keys[at] = "o"
-    keys.pop((1, 14), None)
-    return ["".join(keys.get((x, y), ".") for x in range(16)) for y in range(16)]
-
-
-def draw(name, rows):
-    assert len(rows) == 16 and all(len(row) == 16 for row in rows), name
-    clear = bytes(4)
-    pixel = lambda key: bytes.fromhex(PALETTE[key][1:]) + b"\xff"
-    write(
-        ITEMS / f"{name}.png",
-        16,
-        [clear if key == "." else pixel(key) for row in rows for key in row],
-    )
+    # the hole of the ring stays clear
+    keys[1, 14] = "."
+    return outlined(keys)
 
 
 if __name__ == "__main__":
-    draw("ChainGrapple", grapple())
+    draw("ChainGrapple", grapple(), PALETTE)

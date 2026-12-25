@@ -1,40 +1,5 @@
 #!/usr/bin/env python3
-"""Procedurally generates the sounds of the later features into assets/sounds/: the armour, the
-bow and its arrows, the experience, the engraving table, the anvil, the trade and the villagers' voices,
-the breeding and the taming, a mob falling into water, and the stings of the progress (a depth
-reached, an achievement, a boss, the victory, the credits, a skin imported), and the critical
-blows and the sweeps of the melee, and the mounts: a saddle put on, a boat's oars and a blow on its
-hull, and the shield's parry and the crossbow's loading and shot, and the weight of the blows: the
-swing of each weapon, a blow landing on each armour, a guard's clash, a guard broken and the chime of a
-perfect parry, and the fishing: a rod cast,
-a bite and the line drawn in; and the creatures of the seas and the deep caves: the fish, the
-Mossback, the Shardling and the Slagcrawler; and the companions: horse armour put on, a lead
-tied, a chest strapped on a donkey and a wolf's bite; and the furniture: a chair sat on, and an item
-put in a frame or turned in it; and the alchemy: an alembic bubbling open, a potion drunk, a splash
-potion shattering and a vial filled; and food chewed, a bite at a time; and the signal: the click of a lever or a button, a ram
-that pushes or draws back, and an ejector that throws; and the gravity crystals: the hum of a lit
-one, a seamless loop, and the whoomp of a body whose gravity turns; and the Ember Wings: a flap,
-and the rush and the sparks of an ember dive; and the chain grapple: a throw, the hook catching,
-the chain reeled in a click at a time, and let go; and the world that carries: the boing of a
-bounce mushroom and the whirr of a zipline's pulley, a seamless loop; and the Storm Wings and
-the Veil Wings: an electric dash and the zap of a full charge, the soft hum of a hover, and the
-roaring wind of a wind river, both seamless loops; and the ether runes: a blink, a rising column
-raised, an ether bridge opened and one of its slabs fading; and the ice axes biting into a
-wall, and the wingbeat of a ridden wyvern; and the air accessories: the whoof of an air jump,
-the Rocket Boots catching fire, their roar, a seamless loop, and their cough as the fuel runs
-out; the creak of the Spring Soles fully charged and the twang of their jump, and the thud of
-the Anvil Heels' slam; the blow of the Gust Bellows and the whoosh of the Dash Bracer; the
-hiss of the jetpack, a seamless loop, and the clank of the magnetic boots catching a wall; and
-the vehicles: an engine and a propeller, both seamless loops, a crash, a ship breaking
-up, the alarm of its cockpit, and an
-anchor dropped and lifted, and the whine of an electric motor and the hiss of an ion thruster,
-both seamless loops, and the sea on a hull: the water slapping on it and its planks creaking as
-it rocks; and the trains: the puffs of their steam, the roll of their wheels, their
-whistle and their brakes, all three seamless loops, two cars coupled and let go, and a train
-derailed; and electricity: the hum of a machine at work, the swish of a wind
-turbine's blades and the whir of an air regenerator, all seamless loops, the zap of a Tesla
-coil's arc, the clack of a breaker, a strike caught by a lightning rod, and the click of a ship's
-plug.
+"""Procedurally generates the sounds of the later features into assets/sounds/ (`main` lists them).
 
 Built with the primitives of `generate_sounds.py` (its seed, its loudness and its output), so
 that they sound of a piece with the others; every sound is synthesised here, entirely original
@@ -83,6 +48,7 @@ from generate_sounds import (
     sweep,
     t_axis,
     thump,
+    tones,
     vibrato,
     white,
     whoosh,
@@ -645,14 +611,7 @@ def build_boat_paddle(rng):
     d = 0.7
     dip = band(colored(rng, d, 1), 250, 3000) * env(d, 0.004, 0.04)
     push = band(colored(rng, d, 1), 180, 1400) * env(d, 0.12, 0.14)
-    parts = [dip * 0.5, push * 0.35]
-    for offset in np.sort(rng.uniform(0.25, 0.55, 6)):
-        f0 = rng.uniform(600, 1500)
-        tau = 0.012 * 900 / f0
-        t = t_axis(tau * 8)
-        drop = np.sin(2 * np.pi * np.cumsum(f0 * (1 + 2.0 * t)) / 44100) * env(tau * 8, 0.001, tau)
-        parts.append(place_at(d, drop * rng.uniform(0.1, 0.25), offset))
-    return finish(mix(*parts), -26)
+    return finish(mix(dip * 0.5, push * 0.35, drops(rng, d, 6, 0.25, 0.55)), -26)
 
 
 def build_boat_hit(rng):
@@ -882,12 +841,8 @@ def build_zipline_whirr(rng):
     in the loop; the hiss is crossfaded at the seam with equal power."""
     d, xf = 2.0, 0.4
     t = t_axis(d)
-
-    def tone(cycles, gain):
-        return gain * np.sin(2 * np.pi * cycles * t / d + rng.uniform(0, 2 * np.pi))
-
-    hum = tone(360, 1.0) + tone(720, 0.45) + tone(1080, 0.25) + tone(722, 0.2)
-    ticks = sum(tone(cycles, 0.05) for cycles in (24 * 40, 24 * 80)) * (0.5 + 0.5 * np.sin(2 * np.pi * 24 * t / d))
+    hum = tones(rng, d, (360, 1.0), (720, 0.45), (1080, 0.25), (722, 0.2))
+    ticks = tones(rng, d, (24 * 40, 0.05), (24 * 80, 0.05)) * (0.5 + 0.5 * np.sin(2 * np.pi * 24 * t / d))
     hiss = band(colored(rng, d + xf, 1), 2500, 8000, order=2)
     hiss = seam(hiss * loop_swell(rng, d + xf, d, 0.3, (1, 2)), d, xf)
     y = hum * loop_swell(rng, d, d, 0.15, (1, 2)) + ticks + hiss * 0.12
@@ -928,12 +883,7 @@ def build_veil_hover(rng):
     breathing whisper of air above it. Every partial has a whole number of cycles in the loop;
     the whisper is crossfaded at the seam with equal power."""
     d, xf = 2.0, 0.5
-    t = t_axis(d)
-
-    def tone(cycles, gain):
-        return gain * np.sin(2 * np.pi * cycles * t / d + rng.uniform(0, 2 * np.pi))
-
-    hum = tone(440, 1.0) + tone(442, 0.5) + tone(660, 0.3) + tone(880, 0.12)
+    hum = tones(rng, d, (440, 1.0), (442, 0.5), (660, 0.3), (880, 0.12))
     air = band(colored(rng, d + xf, 1), 1200, 7000, order=2)
     air = seam(air * loop_swell(rng, d + xf, d, 0.5, (1, 2)), d, xf)
     y = hum * loop_swell(rng, d, d, 0.25, (1, 2)) * 0.5 + air * 0.35
@@ -1190,14 +1140,9 @@ def build_gravity_hum(rng):
     a breath of air. Every partial has a whole number of cycles in the loop, so the tones wrap at
     the seam by themselves; the air is crossfaded there with equal power."""
     d, xf = 6.0, 1.5
-    t = t_axis(d)
-
-    def tone(cycles, gain):
-        return gain * np.sin(2 * np.pi * cycles * t / d + rng.uniform(0, 2 * np.pi))
-
-    drone = tone(660, 1.0) + tone(662, 0.6) + tone(990, 0.5) + tone(993, 0.35) + tone(1320, 0.2)
+    drone = tones(rng, d, (660, 1.0), (662, 0.6), (990, 0.5), (993, 0.35), (1320, 0.2))
     ring = sum(
-        tone(cycles, gain) * loop_swell(rng, d, d, 0.9, (1, 2, 3))
+        tones(rng, d, (cycles, gain)) * loop_swell(rng, d, d, 0.9, (1, 2, 3))
         for cycles, gain in ((5280, 0.07), (5283, 0.05), (7920, 0.04), (10560, 0.025))
     )
     air = band(colored(rng, d + xf, 1), 1500, 6000, order=2)
@@ -1389,15 +1334,11 @@ def build_vehicle_engine(rng):
     whole number of cycles in the loop; the rumble is crossfaded at the seam with equal power."""
     d, xf = 2.0, 0.4
     t = t_axis(d)
-
-    def tone(cycles, gain):
-        return gain * np.sin(2 * np.pi * cycles * t / d + rng.uniform(0, 2 * np.pi))
-
-    firing = sum(tone(50 * k, 1.0 / k**0.9) for k in range(1, 14))
+    firing = tones(rng, d, *((50 * k, 1.0 / k**0.9) for k in range(1, 14)))
     lope = 1 + 0.35 * np.sin(2 * np.pi * 25 * t / d + rng.uniform(0, 2 * np.pi))
     rumble = band(colored(rng, d + xf, 2), 40, 450, order=2)
     rumble = seam(rumble * loop_swell(rng, d + xf, d, 0.2, (1, 2)), d, xf)
-    whine = tone(1300, 0.03) + tone(2600, 0.01)
+    whine = tones(rng, d, (1300, 0.03), (2600, 0.01))
     y = firing * lope * 0.6 + rumble * 0.8 + whine
     return y * 10 ** ((-22 - loudness(y)) / 20)
 
@@ -1486,12 +1427,8 @@ def build_vehicle_motor(rng):
     a whole number of cycles in the loop; the breath is crossfaded at the seam with equal power."""
     d, xf = 2.0, 0.4
     t = t_axis(d)
-
-    def tone(cycles, gain):
-        return gain * np.sin(2 * np.pi * cycles * t / d + rng.uniform(0, 2 * np.pi))
-
-    whine = tone(560, 1.0) + tone(1120, 0.4) + tone(1121, 0.25) + tone(1680, 0.15) + tone(2240, 0.06)
-    inverter = tone(2800, 0.03) + tone(3360, 0.015)
+    whine = tones(rng, d, (560, 1.0), (1120, 0.4), (1121, 0.25), (1680, 0.15), (2240, 0.06))
+    inverter = tones(rng, d, (2800, 0.03), (3360, 0.015))
     ripple = 1 + 0.08 * np.sin(2 * np.pi * 28 * t / d + rng.uniform(0, 2 * np.pi))
     fan = seam(band(colored(rng, d + xf, 1), 300, 1800, order=2), d, xf)
     y = whine * ripple * loop_swell(rng, d, d, 0.06, (1, 2)) + inverter + fan * 0.12
@@ -1504,15 +1441,10 @@ def build_vehicle_ion_thruster(rng):
     faster as it pushes harder. The hiss is crossfaded at the seam with equal power; the tones and
     the flutter wrap whole."""
     d, xf = 2.0, 0.4
-    t = t_axis(d)
-
-    def tone(cycles, gain):
-        return gain * np.sin(2 * np.pi * cycles * t / d + rng.uniform(0, 2 * np.pi))
-
     hiss = band(colored(rng, d + xf, 0.8), 900, 5500, order=2)
     hiss = seam(hiss * loop_swell(rng, d + xf, d, 0.15, (2, 3, 5)), d, xf)
-    buzz = tone(294, 0.12) + tone(588, 0.07) + tone(589, 0.05) + tone(882, 0.03)
-    shimmer = tone(3528, 0.015) * loop_swell(rng, d, d, 0.8, (1, 3))
+    buzz = tones(rng, d, (294, 0.12), (588, 0.07), (589, 0.05), (882, 0.03))
+    shimmer = tones(rng, d, (3528, 0.015)) * loop_swell(rng, d, d, 0.8, (1, 3))
     y = hiss + buzz + shimmer
     return y * 10 ** ((-26 - loudness(y)) / 20)
 
@@ -1525,14 +1457,8 @@ def build_hull_slap(rng):
     knock = thump(rng, d, rng.uniform(95, 130), 55, 0.07)
     hull = modes(rng, d, [(rng.uniform(170, 230), 0.08, 1.0), (rng.uniform(330, 420), 0.05, 0.45)], 0.02)
     wash = band(colored(rng, d, 1), 350, 3500) * curve(d, (0, 0), (0.04, 0.5), (0.3, 0.2), (d, 0))
-    parts = [lip * 0.8, knock * 0.6, hull * 0.2, wash * 0.45]
-    for offset in np.sort(rng.uniform(0.12, 0.45, 4)):
-        f0 = rng.uniform(500, 1200)
-        tau = 0.012 * 900 / f0
-        t = t_axis(tau * 8)
-        drop = np.sin(2 * np.pi * np.cumsum(f0 * (1 + 2.0 * t)) / 44100) * env(tau * 8, 0.001, tau)
-        parts.append(place_at(d, drop * rng.uniform(0.05, 0.12), offset))
-    return finish(outdoors(rng, mix(*parts), 0.15), -29)
+    fall = drops(rng, d, 4, 0.12, 0.45, 500, 1200, (0.05, 0.12))
+    return finish(outdoors(rng, mix(lip * 0.8, knock * 0.6, hull * 0.2, wash * 0.45, fall), 0.15), -29)
 
 
 def build_hull_creak(rng):
@@ -1644,12 +1570,7 @@ def build_power_hum(rng):
     coil above it. Every partial has a whole number of cycles in the loop, so the tones wrap at the
     seam by themselves; the whisper is crossfaded there with equal power."""
     d, xf = 4.0, 1.0
-    t = t_axis(d)
-
-    def tone(cycles, gain):
-        return gain * np.sin(2 * np.pi * cycles * t / d + rng.uniform(0, 2 * np.pi))
-
-    hum = tone(400, 1.0) + tone(800, 0.45) + tone(801, 0.3) + tone(1200, 0.12) + tone(1600, 0.05)
+    hum = tones(rng, d, (400, 1.0), (800, 0.45), (801, 0.3), (1200, 0.12), (1600, 0.05))
     coil = band(colored(rng, d + xf, 1), 900, 3000, order=2)
     coil = seam(coil * loop_swell(rng, d + xf, d, 0.4, (1, 2)), d, xf)
     y = hum * loop_swell(rng, d, d, 0.12, (1, 2)) + coil * 0.04
@@ -1713,13 +1634,8 @@ def build_power_regenerator(rng):
     Every partial and the chop have whole numbers of cycles in the loop; the air is crossfaded at
     the seam with equal power."""
     d, xf = 4.0, 1.0
-    t = t_axis(d)
     tl = t_axis(d + xf)
-
-    def tone(cycles, gain):
-        return gain * np.sin(2 * np.pi * cycles * t / d + rng.uniform(0, 2 * np.pi))
-
-    whir = tone(360, 1.0) + tone(720, 0.35) + tone(1080, 0.12) + tone(361, 0.4)
+    whir = tones(rng, d, (360, 1.0), (720, 0.35), (1080, 0.12), (361, 0.4))
     chop = 0.75 + 0.25 * np.abs(np.sin(np.pi * 60 * tl / d + rng.uniform(0, np.pi))) ** 2
     air = band(colored(rng, d + xf, 1), 250, 2400, order=2)
     air = seam(air * chop * loop_swell(rng, d + xf, d, 0.15, (1, 2)), d, xf)

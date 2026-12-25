@@ -15,18 +15,11 @@ Usage: python3 tools/assetgen/generate_furniture.py (needs Pillow)
 """
 
 import random
-from pathlib import Path
 
 from PIL import Image
 
-TEXTURES = Path(__file__).resolve().parents[2] / "assets" / "graphics" / "base_textures"
-BLOCKS = TEXTURES / "blocks"
-ITEMS = TEXTURES / "items"
-SIZE = 16
+from generate_palette import BLOCKS, COLORS, ITEMS, SIZE, WOODS, load, luminance, shade
 
-WOODS = ["Oak", "Spruce", "Jungle", "Willow", "Acacia", "Birch", "DarkOak", "Maple", "Larch"]
-COLORS = ["White", "Orange", "Magenta", "LightBlue", "Yellow", "Lime", "Pink", "Gray",
-          "LightGray", "Cyan", "Purple", "Blue", "Brown", "Green", "Red", "Black"]
 DYE_RGB = {
     "White": (0xF9, 0xFF, 0xFE), "Orange": (0xF9, 0x80, 0x1D), "Magenta": (0xC7, 0x4E, 0xBD),
     "LightBlue": (0x3A, 0xB3, 0xDA), "Yellow": (0xFE, 0xD8, 0x3D), "Lime": (0x80, 0xC7, 0x1F),
@@ -37,21 +30,8 @@ DYE_RGB = {
 }
 
 
-def load(path):
-    return Image.open(path).convert("RGBA")
-
-
 def wool(color):
     return load(BLOCKS / ("Wool.png" if color == "White" else f"{color}Wool.png"))
-
-
-def luminance(pixel):
-    r, g, b = pixel[:3]
-    return 0.299 * r + 0.587 * g + 0.114 * b
-
-
-def shade(pixel, by):
-    return tuple(max(0, min(255, round(c * by))) for c in pixel[:3]) + (pixel[3],)
 
 
 def recolour_where(image, keep, shades_of):

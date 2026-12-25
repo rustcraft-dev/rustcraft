@@ -8,7 +8,8 @@ and the tones of Pixel Perfection's iron sword, under a short narrow blade.
 Usage: python3 tools/assetgen/generate_combat_gear.py
 """
 
-from generate_armour import HUD, ITEMS, outline, write
+from generate_armour import HUD, outline, write
+from generate_body_accessories import draw
 
 PALETTE = {
     "o": "#24160b",  # outline
@@ -142,22 +143,10 @@ DAGGER = """
 """
 
 
-def draw(name, art, palette=PALETTE):
-    rows = art.strip("\n").split("\n")
-    assert len(rows) == 16 and all(len(row) == 16 for row in rows), name
-    clear = bytes(4)
-    pixel = lambda key: bytes.fromhex(palette[key][1:]) + b"\xff"
-    write(
-        ITEMS / f"{name}.png",
-        16,
-        [clear if key == "." else pixel(key) for row in rows for key in row],
-    )
-
-
 if __name__ == "__main__":
-    draw("Shield", SHIELD)
-    draw("Bolt", BOLT)
-    draw("ThrowingAxe", THROWING_AXE)
-    draw("Mace", MACE)
-    draw("Dagger", DAGGER, STEEL)
+    draw("Shield", SHIELD.split(), PALETTE)
+    draw("Bolt", BOLT.split(), PALETTE)
+    draw("ThrowingAxe", THROWING_AXE.split(), PALETTE)
+    draw("Mace", MACE.split(), PALETTE)
+    draw("Dagger", DAGGER.split(), STEEL)
     write(HUD / "slot_shield.png", 16, outline(SHIELD))

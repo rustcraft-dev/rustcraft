@@ -7,8 +7,7 @@ palettes of generate_body_accessories.py.
 Usage: python3 tools/assetgen/generate_buckles.py
 """
 
-from generate_armour import ITEMS, write
-from generate_body_accessories import outlined
+from generate_body_accessories import draw, outlined
 
 PALETTE = {
     "o": "#2b2f36",  # outline
@@ -69,23 +68,11 @@ def buckle(ember):
     return outlined(keys)
 
 
-def draw(name, rows, metal):
-    assert len(rows) == 16 and all(len(row) == 16 for row in rows), name
-    dark, base, lit, highlight = METALS[metal]
-    palette = dict(PALETTE, M=dark, m=base, l=lit, h=highlight)
-    clear = bytes(4)
-    pixel = lambda key: bytes.fromhex(palette[key][1:]) + b"\xff"
-    write(
-        ITEMS / f"{name}.png",
-        16,
-        [clear if key == "." else pixel(key) for row in rows for key in row],
-    )
-
-
 if __name__ == "__main__":
     for name, metal in [("IronBuckle", "Iron"), ("EmberBuckle", "Ember")]:
         rows = buckle(metal == "Ember")
         print(name)
         for row in rows:
             print(row)
-        draw(name, rows, metal)
+        dark, base, lit, highlight = METALS[metal]
+        draw(name, rows, dict(PALETTE, M=dark, m=base, l=lit, h=highlight))

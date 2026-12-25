@@ -69,7 +69,6 @@ def inside(flask):
 def filled(flask, colour):
     """`flask` with the inside of its body filled with `colour`, under the glass: darker at the
     bottom and on the right, lighter at the top left."""
-    out = flask.copy()
     cells = inside(flask)
     # The body: below its neck, where the flask is at its widest
     widths = {}
@@ -88,7 +87,7 @@ def filled(flask, colour):
         across = (x - left) / max(1, right - left)
         factor = 1.15 - 0.35 * depth - 0.2 * across
         liquid.putpixel((x, y), shade(colour, factor))
-    liquid.alpha_composite(out)
+    liquid.alpha_composite(flask)
     return liquid
 
 

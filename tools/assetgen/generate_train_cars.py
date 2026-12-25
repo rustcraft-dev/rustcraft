@@ -42,9 +42,10 @@ class Car:
 
     def door(self, z):
         """A way in on each side, two blocks high, with a step under it."""
-        for x, into, toward in ((0, 1, "east"), (4, 3, "west")):
+        # a stair's facing is the opposite of the way one climbs it
+        for x, into, facing in ((0, 1, "west"), (4, 3, "east")):
             self.box(x, 1, z, x, 3, z, None)
-            self.put(x, 0, z, f"oak_stairs@{STAIRS[toward]}")
+            self.put(x, 0, z, f"oak_stairs@{facing}")
             self.put(into, 0, z, "dark_oak_planks")
 
     def body(self, low, middle, high, roof):
@@ -77,10 +78,6 @@ class Car:
         (OUT / f"{name}.ron").write_text("\n".join(lines))
 
 
-# the side a stair faces to be climbed toward the key
-STAIRS = {"east": "west", "west": "east"}
-
-
 def locomotive():
     car = Car(13, (3, 9))
     car.box(1, 2, 2, 3, 3, 6, "black_concrete")
@@ -89,7 +86,6 @@ def locomotive():
     for x in (0, 4):
         car.box(x, 1, 2, x, 1, 11, "red_concrete")
     car.put(2, 3, 1, "lantern")
-    car.put(2, 2, 1, "red_concrete")
     car.box(2, 4, 3, 2, 6, 3, "black_concrete")
     car.put(2, 4, 5, "copper_block")
     # the cab: the fire in front, the driver high at its left, the way to the train behind

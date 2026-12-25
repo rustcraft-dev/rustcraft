@@ -17,25 +17,17 @@ Usage: python3 tools/assetgen/make_portal_hum.py [output_dir]
 import sys
 from pathlib import Path
 
-import numpy as np
-
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from generate_sounds import band, colored, loop_swell, loudness, seam, t_axis, write_ogg  # noqa: E402
+from generate_sounds import band, colored, loop_swell, loudness, seam, tones, write_ogg  # noqa: E402
 
 
 def build_portal_hum(rng):
     """Seamless 6 s loop of a portal humming softly."""
     d, xf = 6.0, 1.5
-    t = t_axis(d)
-
-    def tone(cycles, gain):
-        # a whole number of cycles in the loop: it wraps at the seam
-        return gain * np.sin(2 * np.pi * cycles * t / d + rng.uniform(0, 2 * np.pi))
-
     # 55 Hz and its fifth, each with a twin a third or half a hertz off: a slow beat
-    drone = tone(330, 1.0) + tone(333, 0.7) + tone(495, 0.55) + tone(497, 0.4) + tone(660, 0.35)
+    drone = tones(rng, d, (330, 1.0), (333, 0.7), (495, 0.55), (497, 0.4), (660, 0.35))
     choir = sum(
-        tone(cycles, 0.08) * loop_swell(rng, d, d, 0.8, (1, 2, 3))
+        tones(rng, d, (cycles, 0.08)) * loop_swell(rng, d, d, 0.8, (1, 2, 3))
         for cycles in (1320, 1983, 2640, 3963)
     )
     air = band(colored(rng, d + xf, 1), 250, 1400, order=2)

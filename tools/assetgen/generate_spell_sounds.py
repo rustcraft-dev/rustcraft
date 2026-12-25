@@ -41,7 +41,6 @@ from generate_sounds import (
     thump,
     vibrato,
     white,
-    whoosh,
     write_ogg,
 )
 from scipy.signal import fftconvolve
@@ -83,11 +82,6 @@ def horn(d, f, attack=0.03, tau=0.5, bright=3):
     x = osc(d, f, [1 / k**1.1 for k in range(1, 12)], vibrato(d, 5.5, 0.004))
     opened = band(x, high=900 * bright)
     return (x * 0.4 + opened) * env(d, attack, tau) * np.clip(t / 0.05, 0, 1)
-
-
-def arpeggio(d, seq, voice):
-    """Notes one after the other, seq = [(time, freq, gain), ...], `voice(rng-free) -> part`."""
-    return mix(np.zeros(n_of(d)), *(place_at(d, voice(d - t, f) * g, t) for t, f, g in seq))
 
 
 def hz(base, *semitones):
@@ -133,7 +127,6 @@ def build_no_ether(rng):
 def build_learn(rng):
     """A glyph learnt: a luminous cascade of chimes climbing a pentatonic ladder, a warm pad under."""
     d = 1.5
-    t = t_axis(d)
     base = 523.25
     steps = [0, 4, 7, 9, 12, 16, 19, 24]
     seq = [(0.08 * i, base * 2 ** (s / 12), 0.55 + 0.05 * i) for i, s in enumerate(steps)]
@@ -152,12 +145,10 @@ def notes_bell(rng, d, f, tau=0.5):
 # --- the glyph stings --------------------------------------------------------
 
 
-def sting(rng, d, seq, voice, under=None, spark=0.2):
-    """Three notes and a flourish: `voice(rng, length, freq)` for each, `under` a sustained bed."""
+def sting(rng, d, seq, voice, spark=0.2):
+    """Three notes and a flourish: `voice(rng, length, freq)` for each."""
     parts = [place_at(d, voice(rng, d - t, f) * g, t) for t, f, g in seq]
     out = mix(np.zeros(n_of(d)), *parts)
-    if under is not None:
-        out = out + under
     flare = band(white(rng, d), 4000, 12000) * env(d, 0.002, 0.04) * spark
     return out + flare
 
@@ -225,7 +216,6 @@ def build_glyph_blink(rng):
 def build_glyph_bloom(rng):
     """Bloom: a harp arpeggio in a warm major, a breathy flute on the last note."""
     d = 1.0
-    t = t_axis(d)
     seq = [(0.0, 392, 0.8), (0.09, 523.25, 0.8), (0.18, 659.25, 0.8), (0.27, 784, 0.9)]
     x = sting(rng, d, seq, lambda r, length, f: pluck(r, length, f, 0.6), spark=0.0)
     flute = osc(d, 1046.5, [1, 0.12], vibrato(d, 5.5, 0.008)) * curve(d, (0, 0), (0.28, 0), (0.4, 1), (0.6, 0.6), (d, 0))
@@ -249,7 +239,6 @@ def build_glyph_lift(rng):
 def build_glyph_gust(rng):
     """Gust: a breathy whoosh with a sighing chord riding it."""
     d = 0.8
-    t = t_axis(d)
     w = band(colored(rng, d, 1), 300, 4500) * curve(d, (0, 0), (0.15, 1), (0.35, 0.7), (d, 0))
     w2 = band(colored(rng, d, 1), 1500, 7000) * curve(d, (0, 0), (0.1, 0.8), (0.5, 0), (d, 0))
     chord = sum(band(white(rng, d), fr * 0.97, fr * 1.03, 2) * 14 * g for fr, g in zip((392, 494, 587), (1, 0.8, 0.7)))
@@ -340,7 +329,6 @@ def build_meteor_fall(rng):
 def build_meteor_impact(rng):
     """A huge impact: a sub boom, a crack, a shockwave roar and debris raining for seconds."""
     d = 4.0
-    t = t_axis(d)
     sub = thump(rng, d, 90, 28, 1.0) + thump(rng, d, 55, 24, 1.6) * 0.8
     crack = (band(white(rng, d), 1500, 14000) * env(d, 0.0002, 0.03) + band(white(rng, d), 300, 3000) * env(d, 0.0002, 0.12)) * 1.0
     blast = band(colored(rng, d, 1), 40, 4000) * env(d, 0.002, 0.35)
@@ -426,7 +414,6 @@ def build_frost_burst(rng):
 def build_thaw(rng):
     """A gentle melt: slow drips, a soft crackle of ice letting go."""
     d = 1.0
-    t = t_axis(d)
     drips = np.zeros(n_of(d))
     for at in (0.05, 0.22, 0.31, 0.5, 0.62, 0.8):
         fr = rng.uniform(900, 1700)
@@ -488,7 +475,6 @@ def build_blink_in(rng):
 def build_bloom(rng):
     """A life wave: a rising harp glissando, leaves rustling, birdlike sparkle."""
     d = 1.5
-    t = t_axis(d)
     scale = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24]
     harp = np.zeros(n_of(d))
     for i, s in enumerate(scale):
@@ -507,7 +493,6 @@ def build_bloom(rng):
 def build_bloom_grand(rng):
     """A bigger bloom: a choir-like pad swelling under a longer glissando, birds and leaves."""
     d = 3.0
-    t = t_axis(d)
     scale = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24, 26, 28, 31]
     harp = np.zeros(n_of(d))
     for i, s in enumerate(scale):
@@ -569,7 +554,6 @@ def build_gust(rng):
 def build_rune_circle(rng):
     """A rune circle opening: a resonant gong, a deep hum, harmonics ringing around a circle."""
     d = 1.5
-    t = t_axis(d)
     f = 146.8
     gong = modes(rng, d, [(f * r, 1.2 / r**0.5, 0.65**i) for i, r in enumerate((1.0, 1.5, 2.0, 2.4, 3.0, 4.02, 5.43))], 0.004)
     hum = osc(d, f, [1, 0.5, 0.3, 0.2], vibrato(d, 4, 0.004)) + osc(d, f * 1.5, [0.6, 0.2])

@@ -126,10 +126,10 @@ def crampon_soles():
     return outlined(keys)
 
 
-def draw(name, rows):
+def draw(name, rows, palette=PALETTE):
     assert len(rows) == 16 and all(len(row) == 16 for row in rows), name
     clear = bytes(4)
-    pixel = lambda key: bytes.fromhex(PALETTE[key][1:]) + b"\xff"
+    pixel = lambda key: bytes.fromhex(palette[key][1:]) + b"\xff"
     write(
         ITEMS / f"{name}.png",
         16,

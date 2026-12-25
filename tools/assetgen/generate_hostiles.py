@@ -211,9 +211,7 @@ def braisille():
         if sum((i in (-5, 4), j in (-5, 4), k in (8, 17))) >= 2:
             del body[c]
     # lava cracks running down every side
-    walks = [(-4, -5, 17, (0, 0, -1)), (-5, 1, 17, (0, 0, -1)),
-             (4, -1, 17, (0, 0, -1)), (0, 4, 17, (0, 0, -1)), (-3, 4, 15, (0, 0, -1))]
-    for i, j, k, _ in walks:
+    for i, j, k in ((-4, -5, 17), (-5, 1, 17), (4, -1, 17), (0, 4, 17), (-3, 4, 15)):
         for step in range(9):
             if (i, j, k) in body:
                 body[(i, j, k)] = rng.choice(CRACK)
@@ -763,7 +761,7 @@ def clips_rouleur():
     return {"Attack": attack, "Idle": idle, "Walk": walk}
 
 
-# name used in the game, builder, clips, linear clips (looping turns)
+# name in the game: our working name, builder, clips
 MOBS = {
     "Stumpling": ("Souchard", souchard, clips_souchard),
     "Drowner": ("Noyeur", noyeur, clips_noyeur),
@@ -812,8 +810,9 @@ def materials(colours, name):
     return mats, index
 
 
-def part_object(name, cells, pivot, mats, index, coll):
-    """The visible faces of `cells` as one mesh, with its origin on `pivot`."""
+def part_object(name, cells, pivot, mats, index, coll, hidden_by=()):
+    """The visible faces of `cells` as one mesh, with its origin on `pivot`: those that neither
+    `cells` nor the voxels `hidden_by` cover."""
     bm = bmesh.new()
     uv = bm.loops.layers.uv.new("UVMap")
     px, py, pz = pivot
@@ -821,7 +820,8 @@ def part_object(name, cells, pivot, mats, index, coll):
         n = index[colour]
         u, v = ((n % P) + 0.5) / P, ((n // P) + 0.5) / P
         for (dx, dy, dz), corners in FACES:
-            if (i + dx, j + dy, k + dz) in cells:
+            neighbour = (i + dx, j + dy, k + dz)
+            if neighbour in cells or neighbour in hidden_by:
                 continue
             f = bm.faces.new([bm.verts.new(((i + cx - px) * VOX, (j + cy - py) * VOX, (k + cz - pz) * VOX))
                               for cx, cy, cz in corners])
@@ -881,15 +881,12 @@ def add_clip(obj, clip, keyframes, linear=False):
     action = obj.animation_data.action
     action.name = f"{obj.name}_{clip}"
     if linear:
-        for layer in getattr(action, "layers", []):
+        for layer in action.layers:
             for strip in layer.strips:
                 for bag in strip.channelbags:
                     for fc in bag.fcurves:
                         for kp in fc.keyframe_points:
                             kp.interpolation = "LINEAR"
-        for fc in getattr(action, "fcurves", []):
-            for kp in fc.keyframe_points:
-                kp.interpolation = "LINEAR"
     track = obj.animation_data.nla_tracks.new()
     track.name = clip
     track.strips.new(clip, 0, action)
@@ -901,22 +898,26 @@ def export(name, path):
     root, objects = build(name, scene.collection)
     _, builder, clips = MOBS[name]
     clips = clips() if clips else clips_braisille(objects)
-    length = 0
     for clip, per_part in sorted(clips.items()):
         clip_len = max(f for ks in per_part.values() for f, _, _ in ks)
-        length = max(length, clip_len)
         for part, obj in objects.items():
             ks = per_part.get(part) or [(0, None, None), (clip_len, None, None)]
             add_clip(obj, clip, ks, name in LINEAR)
     for obj in scene.objects:
         obj.select_set(obj is root or obj.parent is root)
+    write_glb(path)
+    faces = sum(len(o.data.polygons) for o in objects.values())
+    print(f"wrote {path}: {faces} faces, clips {sorted(clips)}")
+
+
+def write_glb(path):
+    """Exports what is selected in the scene to `path`. The last option keeps the clips that hold a
+    part still, whose number and order the game reads."""
     path.parent.mkdir(parents=True, exist_ok=True)
     bpy.ops.export_scene.gltf(filepath=str(path), export_format="GLB", use_selection=True,
                               use_active_scene=True, export_animations=True,
                               export_animation_mode="NLA_TRACKS",
                               export_optimize_animation_keep_anim_object=True)
-    faces = sum(len(o.data.polygons) for o in objects.values())
-    print(f"wrote {path}: {faces} faces, clips {sorted(clips)}")
 
 
 def empty_scene():
@@ -924,6 +925,29 @@ def empty_scene():
     scene = bpy.context.scene
     scene.render.fps = FPS
     return scene
+
+
+def make(creatures, framing, distance, above):
+    """The `main` of a script of other creatures: exports those named on its command line, all of
+    them by default, or with `--render DIR` draws each from `distance` blocks away and `above`
+    the centre of its frame."""
+    MOBS.clear()
+    MOBS.update(creatures)
+    if "--render" in ARGS:
+        out = Path(ARGS[ARGS.index("--render") + 1])
+        out.mkdir(parents=True, exist_ok=True)
+        for name in ARGS[ARGS.index("--render") + 2:] or list(creatures):
+            scene = set_scene()
+            root, _ = build(name, scene.collection, posed=True)
+            centre, lift = framing[name]
+            root.location.z = lift
+            ground(scene.collection)
+            lights(scene.collection)
+            camera(scene, scene.collection, (0, 0, centre), distance, centre + above)
+            render(scene, out / f"{name}.png", 600, 600)
+        return
+    for name in ARGS or creatures:
+        export(name, ROOT / "assets" / "models" / "animated" / f"{name}.glb")
 
 
 # ------------------------------------------------------------------ previews

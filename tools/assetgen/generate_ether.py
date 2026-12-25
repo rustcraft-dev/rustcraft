@@ -49,11 +49,9 @@ def tablet():
     keys = {}
     for y in range(1, 15):
         for x in range(2, 14):
-            corner = (x in (2, 13)) and (y in (1, 14))
-            if corner:
+            if x in (2, 13) and y in (1, 14):
                 continue
-            edge = x in (2, 13) or y in (1, 14) or ((x in (3, 12)) and (y in (1, 14)))
-            if edge:
+            if x in (2, 13) or y in (1, 14):
                 keys[x, y] = "o"
             elif x == 3 or y == 2:
                 keys[x, y] = "S"

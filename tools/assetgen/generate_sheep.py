@@ -20,8 +20,10 @@ import sys
 import tempfile
 from pathlib import Path
 
-import bmesh
 import bpy
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from generate_hostiles import box, part_object  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 ARGS = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
@@ -39,13 +41,6 @@ TAIL = {(i, j, k) for i in (-1, 0) for j in (9, 10) for k in (12, 13, 14)}
 
 
 # ---------------------------------------------------------------------------- the voxels
-
-def box(cells, xr, yr, zr, colour):
-    for i in xr:
-        for j in yr:
-            for k in zr:
-                cells[(i, j, k)] = colour(i, j, k)
-
 
 def sheep_cells():
     """Every part as {(x, y, z): colour}, in voxels; y points to the tail, z up."""
@@ -112,16 +107,6 @@ def pivots(parts):
 
 # ---------------------------------------------------------------------------- the meshes
 
-FACES = (
-    ((1, 0, 0), ((1, 0, 0), (1, 1, 0), (1, 1, 1), (1, 0, 1))),
-    ((-1, 0, 0), ((0, 1, 0), (0, 0, 0), (0, 0, 1), (0, 1, 1))),
-    ((0, 1, 0), ((1, 1, 0), (0, 1, 0), (0, 1, 1), (1, 1, 1))),
-    ((0, -1, 0), ((0, 0, 0), (1, 0, 0), (1, 0, 1), (0, 0, 1))),
-    ((0, 0, 1), ((0, 0, 1), (1, 0, 1), (1, 1, 1), (0, 1, 1))),
-    ((0, 0, -1), ((0, 1, 0), (1, 1, 0), (1, 0, 0), (0, 0, 0))),
-)
-
-
 def palette_material(colours, name="Sheep"):
     """A material whose texture holds one colour per pixel, and the pixel of each colour."""
     image = bpy.data.images.new(f"{name.lower()}_palette", PALETTE_SIZE, PALETTE_SIZE, alpha=False)
@@ -145,33 +130,6 @@ def palette_material(colours, name="Sheep"):
     texture.interpolation = "Closest"
     material.node_tree.links.new(texture.outputs["Color"], bsdf.inputs["Base Color"])
     return material, index
-
-
-def part_object(name, cells, pivot, hidden_by, material, index, collection):
-    """The visible faces of `cells` as one mesh, with its origin on `pivot`."""
-    bm = bmesh.new()
-    uv = bm.loops.layers.uv.new("UVMap")
-    px, py, pz = pivot
-    for (i, j, k), colour in cells.items():
-        n = index[colour]
-        u, v = ((n % PALETTE_SIZE) + 0.5) / PALETTE_SIZE, ((n // PALETTE_SIZE) + 0.5) / PALETTE_SIZE
-        for (dx, dy, dz), corners in FACES:
-            neighbour = (i + dx, j + dy, k + dz)
-            if neighbour in cells or neighbour in hidden_by:
-                continue
-            face = bm.faces.new([bm.verts.new(((i + cx - px) * VOX, (j + cy - py) * VOX, (k + cz - pz) * VOX))
-                                 for cx, cy, cz in corners])
-            for loop in face.loops:
-                loop[uv].uv = (u, v)
-    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=VOX / 1000)
-    mesh = bpy.data.meshes.new(name)
-    bm.to_mesh(mesh)
-    bm.free()
-    mesh.materials.append(material)
-    obj = bpy.data.objects.new(name, mesh)
-    obj.location = (px * VOX, py * VOX, pz * VOX)
-    collection.objects.link(obj)
-    return obj
 
 
 # ---------------------------------------------------------------------------- the clips
@@ -261,7 +219,7 @@ def main():
     objects = {}
     for name, pivot in pivots(parts).items():
         hidden_by = parts["body"] if name != "body" else {}
-        obj = part_object(name, parts[name], pivot, hidden_by, material, index, scene.collection)
+        obj = part_object(name, parts[name], pivot, [material], index, scene.collection, hidden_by)
         obj.parent = root
         objects[name] = obj
     for clip, keys in (("Eat", eat), ("Idle", idle), ("Walk", walk)):

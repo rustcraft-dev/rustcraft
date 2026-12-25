@@ -24,11 +24,9 @@ It also draws the two wings of the mobility lot 6, with the very same layout:
 Usage: python3 tools/assetgen/generate_ember_wings.py
 """
 
-import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-from generate_village_textures import write  # noqa: E402
+from generate_village_textures import write
 
 GRAPHICS = Path(__file__).resolve().parents[2] / "assets" / "graphics"
 
@@ -126,27 +124,27 @@ def icon():
     """Both wings spread in a V seen from behind: from the spine out, each column of a wing a
     feather hanging from the leading edge, which rises outward, longer the farther out, gold at
     its tip; every other one a little darker, so that they read apart."""
-    size = 16
-    pixels = [[CLEAR] * size for _ in range(size)]
-    for i in range(7):
-        x = 9 + i
-        top = 5 - (i + 1) // 2
-        length = 4 + i
-        pixels[top - 1][x] = OUTLINE
-        for y in range(top, top + length):
-            share = (y - top) / (length - 1)
-            colour = TIP if y == top + length - 1 else gradient(share)
-            if i % 2 == 1:
-                colour = tuple(round(c * 0.85) for c in colour[:3]) + (255,)
-            pixels[y][x] = colour
-        if top + length < size:
-            pixels[top + length][x] = OUTLINE
-    # the back between the wings
-    for y in range(4, 8):
-        pixels[y][8] = OUTLINE if y in (4, 7) else ROOT
+    def colour(share, tip, odd):
+        c = TIP if tip else gradient(share)
+        return tuple(round(v * 0.85) for v in c[:3]) + (255,) if odd else c
+
+    return wings_icon(colour, OUTLINE, ROOT)
+
+
+def outline(pixels, colour):
+    """`pixels` with `colour` on each clear pixel beside a drawn one."""
+    size = len(pixels)
+    around = []
     for y in range(size):
-        for x in range(8, size):
-            pixels[y][15 - x] = pixels[y][x]
+        for x in range(size):
+            if pixels[y][x] != CLEAR:
+                continue
+            near = [(x + dx, y + dy) for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1))]
+            if any(0 <= nx < size and 0 <= ny < size and pixels[ny][nx] not in (CLEAR, colour)
+                   for nx, ny in near):
+                around.append((x, y))
+    for x, y in around:
+        pixels[y][x] = colour
     return pixels
 
 
@@ -164,19 +162,7 @@ def flap_icon():
                 vx, vy = x + dx, y + dy
                 if 0 <= vx < size and 0 <= vy < size and pixels[vy][vx] == CLEAR:
                     pixels[vy][vx] = gradient(share)
-    # the outline around it
-    outline = []
-    for y in range(size):
-        for x in range(size):
-            if pixels[y][x] != CLEAR:
-                continue
-            near = [(x + dx, y + dy) for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1))]
-            if any(0 <= nx < size and 0 <= ny < size and pixels[ny][nx] not in (CLEAR, OUTLINE)
-                   for nx, ny in near):
-                outline.append((x, y))
-    for x, y in outline:
-        pixels[y][x] = OUTLINE
-    return pixels
+    return outline(pixels, OUTLINE)
 
 
 # --- the Storm Wings ---------------------------------------------------------
@@ -242,7 +228,6 @@ def storm_glow_layer():
 
 VEIL_ROOT = (196, 192, 236)
 VEIL_TIP = (240, 248, 255)
-VEIL_SHAFT = (250, 248, 255, 215)
 VEIL_EDGE = (214, 218, 246, 205)
 VEIL_GLOW_SHAFT = (40, 48, 68, 255)
 VEIL_GLOW_TIP = (60, 70, 90, 255)
@@ -290,7 +275,7 @@ def veil_glow_layer():
 
 
 def wings_icon(feather_colour, outline, back, vein=None):
-    """The V of two wings of `icon`, in another palette: `feather_colour(share, tip, odd)` the
+    """The V of two wings that `icon` describes, in any palette: `feather_colour(share, tip, odd)` the
     colour of a pixel of a feather, `vein(i, y)` an optional bright pixel over it."""
     size = 16
     pixels = [[CLEAR] * size for _ in range(size)]
@@ -307,6 +292,7 @@ def wings_icon(feather_colour, outline, back, vein=None):
             pixels[y][x] = colour
         if top + length < size:
             pixels[top + length][x] = outline
+    # the back between the wings
     for y in range(4, 8):
         pixels[y][8] = outline if y in (4, 7) else back
     for y in range(size):
@@ -343,18 +329,7 @@ def storm_bolt_icon():
             pixels[row][x] = STORM_VEIN
     for row, x in ((0, 5), (1, 4), (2, 3), (3, 4), (4, 5), (5, 4)):
         pixels[row][x] = STORM_CORE
-    outline = []
-    for y in range(size):
-        for x in range(size):
-            if pixels[y][x] != CLEAR:
-                continue
-            near = [(x + dx, y + dy) for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1))]
-            if any(0 <= nx < size and 0 <= ny < size and pixels[ny][nx] not in (CLEAR, STORM_OUTLINE)
-                   for nx, ny in near):
-                outline.append((x, y))
-    for x, y in outline:
-        pixels[y][x] = STORM_OUTLINE
-    return pixels
+    return outline(pixels, STORM_OUTLINE)
 
 
 def main():

@@ -550,12 +550,14 @@ def merge_flat(obj):
     bm.free()
 
 
-def build(name, coll):
-    """The creature as an empty holding its parts, each hanging from its parent's object."""
-    sc = CREATURES[name][0]()
+def build(name, sc, coll):
+    """The creature sculpted in `sc` as an empty holding its parts, each hanging from its
+    parent's object."""
     parts, pivots, parents = sc.rig()
     h.VOX = sc.vs  # the hostiles' mesher and clips are in voxels of this size
-    mats, index = h.materials(sorted({c for cells in parts.values() for c in cells.values()}), name)
+    colours = sorted({c for cells in parts.values() for c in cells.values()})
+    assert len(colours) <= h.P * h.P, f"{name}: {len(colours)} colours, the palette holds {h.P * h.P}"
+    mats, index = h.materials(colours, name)
     root = bpy.data.objects.new(name, None)
     coll.objects.link(root)
     objects = {}
@@ -567,7 +569,7 @@ def build(name, coll):
         origin = pivots[parent] if parent else (0, 0, 0)
         obj.location = tuple((p - o) * sc.vs for p, o in zip(pivots[part], origin))
         objects[part] = obj
-    return root, objects, sc
+    return root, objects
 
 
 def key_at(keyframes, frame):
@@ -584,7 +586,7 @@ def key_at(keyframes, frame):
 
 def export(name, path):
     scene = h.empty_scene()
-    root, objects, _ = build(name, scene.collection)
+    root, objects = build(name, CREATURES[name][0](), scene.collection)
     clips = CREATURES[name][1]()
     for clip, per_part in sorted(clips.items()):
         unknown = set(per_part) - set(objects)
@@ -594,11 +596,7 @@ def export(name, path):
             h.add_clip(obj, clip, per_part.get(part) or [(0, None, None), (clip_len, None, None)])
     for obj in scene.objects:
         obj.select_set(True)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    bpy.ops.export_scene.gltf(filepath=str(path), export_format="GLB", use_selection=True,
-                              use_active_scene=True, export_animations=True,
-                              export_animation_mode="NLA_TRACKS",
-                              export_optimize_animation_keep_anim_object=True)
+    h.write_glb(path)
     for o in objects.values():
         o.data.calc_loop_triangles()
     triangles = sum(len(o.data.loop_triangles) for o in objects.values())
@@ -696,7 +694,8 @@ def previews_long(out, name):
     body; its head up close; against white fog; and its clips from above (the undulation) and from
     the side (the rearing)."""
     scene = sky_scene()
-    root, objects, sc = build(name, scene.collection)
+    sc = CREATURES[name][0]()
+    root, objects = build(name, sc, scene.collection)
     box_outline(CREATURES[name][2])
     cells = np.array([c for part in sc.rig()[0].values() for c in part], float) * sc.vs
     lo, hi = cells.min(0), cells.max(0) + sc.vs
@@ -740,7 +739,8 @@ def previews(out, names):
             previews_long(out, name)
             continue
         scene = sky_scene()
-        root, objects, sc = build(name, scene.collection)
+        sc = CREATURES[name][0]()
+        root, objects = build(name, sc, scene.collection)
         box_outline(CREATURES[name][2])
         cells = [c for part in sc.rig()[0].values() for c in part]
         span = max(max(abs(v) for c in cells for v in c[:2]) * 2, max(c[2] for c in cells) - min(c[2] for c in cells)) * sc.vs

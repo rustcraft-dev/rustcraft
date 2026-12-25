@@ -314,7 +314,6 @@ def glyph_tablet(colour, rows):
     px = {p: rgba({"o": "#1d3340", "k": "#45484d", "s": "#6f7378", "S": "#92969b"}[k]) for p, k in tablet().items()}
     base = rgba(colour)
     bright = blend(base, rgba("#ffffff"), 0.6)
-    dim = blend(base, rgba("#2a2e36"), 0.35)
     for dy, row in enumerate(rows):
         for dx, key in enumerate(row):
             if key != ".":
@@ -352,9 +351,6 @@ def hud_diamond(fill, left_only=False):
                 px[p] = rgba(c)
     px = outlined(px, 9)
     return px
-
-
-HUD_OUT = rgba("#101113")
 
 
 def main():

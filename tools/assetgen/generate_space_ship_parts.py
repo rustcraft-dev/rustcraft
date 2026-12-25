@@ -41,7 +41,7 @@ def plate(pal, seed, base=2):
     """A riveted metal plate of `pal`, bevelled, speckled."""
     t = Tex(pal[base])
     t.bevel(0, 0, 15, 15, base, pal)
-    t.noise(base, pal, seed, 0.15)
+    t.noise(pal, seed, 0.15)
     for (x, y) in ((1, 1), (14, 1), (1, 14), (14, 14)):
         t.set(x, y, pal[-1])
         t.set(x + (1 if x < 8 else -1), y + (1 if y < 8 else -1), pal[0])
@@ -278,12 +278,10 @@ ITEM_ICONS = {
 
 def main():
     for name, draw in BLOCKS.items():
-        draw().save(name)
+        draw().save(OUT, name.removesuffix(".png"))
         print("wrote", name)
     for name, draw in ITEM_ICONS.items():
-        t = draw()
-        t.save(name)
-        (OUT / name).replace(ITEMS / name)
+        draw().save(ITEMS, name.removesuffix(".png"))
         print("wrote items/" + name)
 
 

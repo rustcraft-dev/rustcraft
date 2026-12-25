@@ -12,13 +12,9 @@ import math
 import random
 from pathlib import Path
 
-from PIL import Image
+from generate_power_blocks import Tex, hx
 
 OUT = Path(__file__).resolve().parents[2] / "assets" / "graphics" / "base_textures" / "blocks"
-
-
-def hx(s):
-    return tuple(int(s[i:i + 2], 16) for i in (0, 2, 4)) + (255,)
 
 
 # Palettes, darkest to lightest
@@ -29,52 +25,6 @@ DARK_IRON = [hx(c) for c in ("22201f", "34302f", "4a4240", "5a4f4c", "705f59", "
 COPPER = [hx(c) for c in ("5c3520", "8c5432", "c97848", "d9814d", "f19056")]
 BRASS = [hx(c) for c in ("4d3610", "7a5a1c", "a8801f", "d1a82e", "ecd05c")]
 CANVAS = [hx(c) for c in ("b8a98a", "cdbf9f", "ddd0b2", "ebe0c6", "f6eed9")]
-CLEAR = (0, 0, 0, 0)
-
-
-class Tex:
-    def __init__(self, fill=CLEAR):
-        self.p = [[fill] * 16 for _ in range(16)]
-
-    def set(self, x, y, c):
-        if 0 <= x < 16 and 0 <= y < 16:
-            self.p[y][x] = c
-
-    def get(self, x, y):
-        return self.p[y][x]
-
-    def rect(self, x0, y0, x1, y1, c):
-        for y in range(y0, y1 + 1):
-            for x in range(x0, x1 + 1):
-                self.set(x, y, c)
-
-    def bevel(self, x0, y0, x1, y1, base, pal):
-        """Filled box lit from the top-left: light top/left edge, dark bottom/right edge."""
-        self.rect(x0, y0, x1, y1, pal[base])
-        for x in range(x0, x1 + 1):
-            self.set(x, y0, pal[min(base + 1, len(pal) - 1)])
-            self.set(x, y1, pal[max(base - 1, 0)])
-        for y in range(y0, y1 + 1):
-            self.set(x0, y, pal[min(base + 1, len(pal) - 1)])
-            self.set(x1, y, pal[max(base - 1, 0)])
-
-    def noise(self, pal_idx, pal, seed, amount=0.25):
-        """Speckle: nudges some opaque pixels by one shade of the palette."""
-        r = random.Random(seed)
-        for y in range(16):
-            for x in range(16):
-                c = self.p[y][x]
-                if c in pal and r.random() < amount:
-                    i = pal.index(c) + r.choice((-1, 1))
-                    self.p[y][x] = pal[max(0, min(len(pal) - 1, i))]
-
-    def save(self, name):
-        im = Image.new("RGBA", (16, 16))
-        for y in range(16):
-            for x in range(16):
-                im.putpixel((x, y), self.p[y][x])
-        im.save(OUT / name)
-        return im
 
 
 def disc(t, cx, cy, r, c, filled=True, inner=None):
@@ -97,18 +47,10 @@ def ring_shaded(t, cx, cy, ro, ri, pal, rx=1.0, ry=1.0):
                 t.set(x, y, pal[i + (1 if lit > 0.85 else 0)])
 
 
-# --- Core ------------------------------------------------------------------
 # --- Helm ------------------------------------------------------------------
 def helm():
     t = Tex()
-    for y in range(16):
-        for x in range(16):
-            t.set(x, y, DARK_OAK[2 + (1 if (y // 4) % 2 else 0) - (1 if (x * 5 + y) % 9 == 0 else 0)])
-    for y in (3, 7, 11):  # plank seams
-        for x in range(16):
-            t.set(x, y, DARK_OAK[0])
     t.bevel(0, 0, 15, 15, 3, BRASS)
-    t.rect(1, 1, 14, 14, DARK_OAK[2])
     for y in range(1, 15):
         for x in range(1, 15):
             t.set(x, y, DARK_OAK[1 if (y // 4) % 2 == 0 else 2])
@@ -133,7 +75,6 @@ def helm():
     return t
 
 
-# --- Engine ----------------------------------------------------------------
 # --- Propeller -------------------------------------------------------------
 def propeller():
     t = Tex()
@@ -185,7 +126,6 @@ def wheel():
                 x = round(cx + math.cos(a) * s - math.sin(a) * off)
                 y = round(cy + math.sin(a) * s + math.cos(a) * off)
                 t.set(x, y, OAK[5] if off < 0 else OAK[3] if off == 0 else OAK[1])
-    disc(t, cx, cy, 2.0, IRON[2])
     ring_shaded(t, cx, cy, 2.0, 0, IRON)
     t.set(7, 7, IRON[5])
     t.set(8, 8, IRON[0])
@@ -214,15 +154,12 @@ def wing():
             t.set(x, y, OAK[4] if y == 0 else OAK[1])
     for y in range(16):
         t.set(0, y, OAK[5])
-    t.set(0, 0, OAK[5])
     return t
 
 
 def flap():
     t = fabric(23)
-    for y in (3, 4):  # red stripe
-        pass
-    for y in range(7, 11):
+    for y in range(7, 11):  # red stripe
         for x in range(16):
             t.set(x, y, hx("c7381f") if y in (7, 8) else hx("e8561f") if y == 9 else hx("a22a18"))
     for x in (0, 7, 15):
@@ -242,8 +179,6 @@ def flap():
     return t
 
 
-# --- Balloon ---------------------------------------------------------------
-# --- Thruster --------------------------------------------------------------
 # --- Gyroscope -------------------------------------------------------------
 def gyro_side():
     t = Tex(DARK_IRON[1])
@@ -293,7 +228,7 @@ TEXTURES = {
 
 def main():
     for name, draw in TEXTURES.items():
-        draw().save(name)
+        draw().save(OUT, name.removesuffix(".png"))
         print("wrote", name)
 
 

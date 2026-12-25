@@ -8,11 +8,9 @@ orange for flame, violet for plunder.
 Usage: python3 tools/assetgen/generate_scrolls.py
 """
 
-import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-from generate_village_textures import read, write  # noqa: E402
+from generate_village_textures import read, write
 
 ITEMS = Path(__file__).resolve().parents[2] / "assets" / "graphics" / "base_textures" / "items"
 

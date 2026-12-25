@@ -31,19 +31,17 @@ Usage (from the repository root): just assetgen run naval_modules
 
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-
-from generate_ship_modules import icon  # noqa: E402
-from ship_modules.voxel import Mat, Part, write_glb  # noqa: E402
+from generate_ship_modules import icon
+from ship_modules.voxel import Mat, Part, write_glb
 
 OUT = Path(__file__).resolve().parents[2] / "assets" / "models" / "ship"
 TEXTURES = OUT.parents[1] / "graphics" / "base_textures"
 
 NAVY = Mat("1d3354", 0.04, rough=0.32, wear=0.1)
-NAVY_DEEP = Mat("15263f", 0.05, rough=0.35, wear=0.1)
 ANTIFOUL = Mat("8f2a22", 0.07, rough=0.75, wear=0.08)
 HULL_WHITE = Mat("eeece5", 0.035, rough=0.3, wear=0.12)
 CREAM = Mat("e4dcc8", 0.04, rough=0.5, wear=0.12)
@@ -68,7 +66,6 @@ ORANGE = Mat("f26a1b", 0.05, rough=0.5, wear=0.12)
 RED_PAINT = Mat("b8322a", 0.05, rough=0.45, wear=0.12)
 BLACK = Mat("1c1d20", 0.05, rough=0.6, wear=0.1)
 CUSHION = Mat("e9e4d6", 0.06, rough=0.85, wear=0.08)
-SCREEN = Mat("0f1a20", 0.04, rough=0.1, wear=0.0)
 PORT = Mat("ff2a1e", glow=1.0, wear=0)
 STARBOARD = Mat("2bff6a", glow=1.0, wear=0)
 MASTHEAD = Mat("fff1cf", glow=1.0, wear=0)
@@ -98,20 +95,13 @@ def pivoted(part, pivot):
     return part, tuple(float(k) for k in pivot)
 
 
-class _View:
-    """A grid of voxels seen along another axis, for an icon."""
-
-    def __init__(self, v):
-        self.v = v
-
-
 def side_icon(parts, order):
     """The icon of a model seen from its side: `order` turns its axes to (across the picture, up
     the picture, toward the eye)."""
     views = {}
     for name, part in parts.items():
         part = part[0] if isinstance(part, tuple) else part
-        views[name] = _View(part.v.transpose(order))
+        views[name] = SimpleNamespace(v=part.v.transpose(order))
     return icon(views, False, False)
 
 
@@ -126,8 +116,7 @@ def hull_part(width, length, height, top=16, side=3, bottom=6, ahead=0, behind=0
 
 def section(p, width, height, plan, keel_rise):
     """The solid of a hull: its half-width at the deck along `y` is `plan`, narrowed toward the
-    keel by its bilge, its keel lifted by `keel_rise` along `y`. Returns the mask, and how deep
-    each voxel is from the deck over the depth of the hull, 0 to 1."""
+    keel by its bilge, its keel lifted by `keel_rise` along `y`. Returns its mask and its keel's."""
     depth = (8 - p.z) / (height * 16)
     full = width * 8
     if width == 3:
@@ -143,10 +132,10 @@ def section(p, width, height, plan, keel_rise):
     bottom = 8 - height * 16 + keel_rise
     solid = (np.abs(p.x) < hw) & (p.z < 8) & (p.z > bottom)
     keel = (np.abs(p.x) < 1.5) & (p.z <= bottom) & (p.z > bottom - 2.5) & (plan > full * 0.2)
-    return solid, keel, depth
+    return solid, keel
 
 
-def paint_hull(p, solid, keel, width, height, keel_rise, water=None):
+def paint_hull(p, solid, keel, width, height, water=None):
     """Topsides, the boot stripe at the waterline (`water`, else the one of the width's solid
     hulls), the bottom, the keel."""
     p.put(solid, TOPSIDES_WOOD if width == 3 else TOPSIDES)
@@ -164,7 +153,6 @@ def paint_hull(p, solid, keel, width, height, keel_rise, water=None):
     else:
         p.paint(edge & (p.z > 2) & (p.z < 6), RUBBER)
         p.paint(edge & (p.z > 0.2) & (p.z < 1.2), BRASS)
-    return water
 
 
 def deck(p, solid, width, plan):
@@ -187,7 +175,7 @@ def deck(p, solid, width, plan):
     p.paint(margin, VARNISH)
 
 
-def bulwark(p, width, plan, rise, opening=False):
+def bulwark(p, width, plan, rise):
     """A bulwark along the deck's edge, rising toward the bow, its cap rail varnished, freeing ports
     at its foot; on the small hulls, a varnished gunwale and a chrome rail on stanchions."""
     h = BULWARK[width] + rise
@@ -241,7 +229,7 @@ def bow(width, length, height, name):
     anchor in its hawse, the red and green lights on its shoulders, a pulpit or a fairlead."""
     over = 6
     p = hull_part(width, length, height, top=16 + SHEER[width], ahead=over)
-    live, glass = Part(p.v.shape, p.origin), Part(p.v.shape, p.origin)
+    live = Part(p.v.shape, p.origin)
     n = length * 16
     # the stem rakes forward as it rises: a voxel at height z reaches this far
     rake = (p.z - (8 - height * 16)) / (height * 16) * over
@@ -249,8 +237,8 @@ def bow(width, length, height, name):
     plan = np.where(p.y - rake < n, plan, 0)
     t = np.clip(p.y / n, 0, 1)
     keel_rise = np.clip((t - 0.35) / 0.65, 0, 1) ** 1.8 * (height * 16 - 4)
-    solid, keel, depth = section(p, width, height, plan, keel_rise)
-    paint_hull(p, solid, keel, width, height, keel_rise)
+    solid, keel = section(p, width, height, plan, keel_rise)
+    paint_hull(p, solid, keel, width, height)
     deck(p, solid, width, plan)
     rise = (np.clip(p.y / n, 0, 1) ** 2) * SHEER[width]
     bulwark(p, width, plan, rise)
@@ -299,17 +287,16 @@ def bow(width, length, height, name):
             p.put(flag, ORANGE)
             p.paint(flag & (p.z > 28.5) & (p.z < 30.5), HULL_WHITE)
     p.cut(live.v > 0)
-    return name, {"hull": p, "live": live, "glass": glass}
+    return name, {"hull": p, "live": live}
 
 
 def hull_section(width, length, height, name):
     """A length of hull with straight sides: portholes, the deck, a hatch on the larger."""
     p = hull_part(width, length, height)
-    live = Part(p.v.shape, p.origin)
     plan = np.full(p.v.shape, width * 8.0)
     plan = np.where((p.y >= 0) & (p.y < length * 16), plan, 0)
-    solid, keel, depth = section(p, width, height, plan, 0)
-    paint_hull(p, solid, keel, width, height, 0)
+    solid, keel = section(p, width, height, plan, 0)
+    paint_hull(p, solid, keel, width, height)
     deck(p, solid, width, plan)
     bulwark(p, width, plan, 0)
     full = width * 8
@@ -334,8 +321,7 @@ def hull_section(width, length, height, name):
         portholes(p, full, -11, 12, 12, r=1.8)
         for s in (-1, 1):
             cleat(p, s * (full - 5), length * 8, 8, along=False, mat=STEEL)
-    p.cut(live.v > 0)
-    return name, {"hull": p, "live": live}
+    return name, {"hull": p}
 
 
 def stern(width, length, height, name):
@@ -356,8 +342,8 @@ def stern(width, length, height, name):
     plan = np.where(into > 0, plan - r + np.sqrt(np.clip(r * r - into**2, 0, None)), plan)
     plan = np.where(p.y < n + rake, plan, 0)
     keel_rise = t**2 * (4 if width > 3 else 1)
-    solid, keel, depth = section(p, width, height, plan, keel_rise)
-    paint_hull(p, solid, keel, width, height, keel_rise)
+    solid, keel = section(p, width, height, plan, keel_rise)
+    paint_hull(p, solid, keel, width, height)
     deck(p, solid, width, plan)
     bulwark(p, width, plan, 0)
     if width > 3:
@@ -461,12 +447,11 @@ def hollow(width, length, name, kind="section"):
     height = HOLLOW_DEPTH[width]
     floor_at = 8 - (height - 1) * 16
     p = hull_part(width, length, height)
-    live = Part(p.v.shape, p.origin)
     n = length * 16
     plan = np.full(p.v.shape, width * 8.0)
     plan = np.where((p.y >= 0) & (p.y < n), plan, 0)
-    solid, keel, depth = section(p, width, height, plan, 0)
-    paint_hull(p, solid, keel, width, height, 0, water=8 - SOLID_DEPTH[width] * 16 + WATERLINE[width])
+    solid, keel = section(p, width, height, plan, 0)
+    paint_hull(p, solid, keel, width, height, water=8 - SOLID_DEPTH[width] * 16 + WATERLINE[width])
     deck(p, solid, width, plan)
     bulwark(p, width, plan, 0)
     full = width * 8
@@ -521,8 +506,7 @@ def hollow(width, length, name, kind="section"):
         else:
             cleat(p, full - 4, n / 2, 8)
             cleat(p, -full + 4, n / 2, 8)
-    p.cut(live.v > 0)
-    return name, {"hull": p, "live": live}
+    return name, {"hull": p}
 
 
 def helm_seat():
@@ -881,7 +865,7 @@ STAY_RISE = 112
 STAY_RUN = 49
 
 
-def head_sail(tack, rise, clew):
+def head_sail(rise, clew):
     """A sail hanked on a stay: its tack at the pivot, its head `rise` voxels up the stay, its
     clew at `clew` (`y`, `z`) from its tack; bellied toward `x`, in panels."""
     head = (rise, -rise * STAY_RUN / STAY_RISE)
@@ -950,8 +934,8 @@ def foresail():
     stay_head = head(stay_tack, stay_rise)
     p.put(p.tube(stay_tack, (0, stay_head[1] + 3, stay_head[2] - 3 * STAY_RUN / STAY_RISE), 0.4), STEEL)
     # a high-cut jib, its clew over the staysail's; the staysail low, its clew by the post
-    jib = head_sail(jib_tack, jib_rise, (44, -jib_tack[2] + 13))
-    staysail = head_sail(stay_tack, stay_rise, (4, -stay_tack[2] + 5))
+    jib = head_sail(jib_rise, (44, -jib_tack[2] + 13))
+    staysail = head_sail(stay_rise, (4, -stay_tack[2] + 5))
     return "foresail", {
         "hull": p,
         "jib": pivoted(jib, jib_tack),
@@ -1569,15 +1553,15 @@ SUBS = [
 
 
 HULLS = [
-    (lambda: bow(3, 3, 1, "small_bow"), False),
-    (lambda: hull_section(3, 2, 1, "small_hull"), False),
-    (lambda: stern(3, 1, 1, "small_stern"), False),
-    (lambda: bow(5, 4, 2, "hull_bow"), False),
-    (lambda: hull_section(5, 3, 2, "hull_section"), False),
-    (lambda: stern(5, 2, 2, "stern"), False),
-    (lambda: bow(7, 6, 3, "large_bow"), False),
-    (lambda: hull_section(7, 4, 3, "large_hull"), False),
-    (lambda: stern(7, 3, 3, "large_stern"), False),
+    lambda: bow(3, 3, 1, "small_bow"),
+    lambda: hull_section(3, 2, 1, "small_hull"),
+    lambda: stern(3, 1, 1, "small_stern"),
+    lambda: bow(5, 4, 2, "hull_bow"),
+    lambda: hull_section(5, 3, 2, "hull_section"),
+    lambda: stern(5, 2, 2, "stern"),
+    lambda: bow(7, 6, 3, "large_bow"),
+    lambda: hull_section(7, 4, 3, "large_hull"),
+    lambda: stern(7, 3, 3, "large_stern"),
 ]
 FITTINGS = [
     helm_seat,
@@ -1629,7 +1613,7 @@ GREAT_FITTINGS = ("passenger_deck", "ship_bridge", "deck_crane", "trawl_winch")
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
     only = set(sys.argv[1:])
-    makers = [make for make, _ in HULLS] + FITTINGS + HOLLOWS + GREAT + SUBS
+    makers = HULLS + FITTINGS + HOLLOWS + GREAT + SUBS
     for i, make in enumerate(makers):
         name, parts = make()
         if only and name not in only:

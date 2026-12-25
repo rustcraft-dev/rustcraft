@@ -11,16 +11,9 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
+from generate_hangar import CYAN, DARK, INK, ORANGE, STEEL, WHITE
+
 OUT = Path(__file__).resolve().parents[2] / "assets/graphics/base_textures/blocks/OrbitalCore.png"
-
-
-def colour(code):
-    return np.array([int(code[i:i + 2], 16) for i in (0, 2, 4)]) / 255.0
-
-
-# the colours of the ship modules
-WHITE, DARK, INK = colour("e9e8e2"), colour("3a3e46"), colour("22252b")
-ORANGE, STEEL, CYAN = colour("e2621a"), colour("a4a9b0"), colour("5fe4ff")
 
 
 def core():

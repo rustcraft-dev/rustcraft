@@ -6,9 +6,9 @@ Every picture is drawn here from shapes and palettes of our own.
 Usage: python3 tools/assetgen/generate_armour.py
 """
 
-import struct
-import zlib
 from pathlib import Path
+
+from PIL import Image
 
 GRAPHICS = Path(__file__).resolve().parents[2] / "assets" / "graphics"
 ITEMS = GRAPHICS / "base_textures" / "items"
@@ -122,24 +122,8 @@ def rgba(colour, alpha=255):
 
 
 def write(path, width, pixels):
-    height = len(pixels) // width
-    raw = b"".join(
-        b"\0" + b"".join(pixels[y * width + x] for x in range(width)) for y in range(height)
-    )
-
-    def chunk(kind, data):
-        return (
-            struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
-        )
-
-    header = struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 0)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(
-        b"\x89PNG\r\n\x1a\n"
-        + chunk(b"IHDR", header)
-        + chunk(b"IDAT", zlib.compress(raw, 9))
-        + chunk(b"IEND", b"")
-    )
+    Image.frombytes("RGBA", (width, len(pixels) // width), b"".join(pixels)).save(path)
 
 
 def grid(art):

@@ -5,41 +5,10 @@ joints. Both tile, and the same seed draws them again.
 Usage: python3 tools/assetgen/generate_gloomrock.py
 """
 
-import struct
-import zlib
-from pathlib import Path
+from generate_volcanic import BLOCKS, SIZE, Random, png
 
-BLOCKS = Path(__file__).resolve().parents[2] / "assets" / "graphics" / "base_textures" / "blocks"
-SIZE = 16
 # From the darkest to the lightest: joints and cracks, then the rock's shades
 SHADES = ["1c1d23", "26272e", "2e2f37", "363740", "3e3f49", "474954", "52545f"]
-
-
-class Random:
-    """A small linear congruential generator, so that the textures do not change with Python."""
-
-    def __init__(self, seed):
-        self.state = seed
-
-    def next(self):
-        self.state = (self.state * 1103515245 + 12345) & 0x7FFFFFFF
-        return self.state
-
-    def below(self, count):
-        return (self.next() >> 8) % count
-
-
-def png(pixels):
-    raw = b"".join(
-        b"\0" + b"".join(bytes.fromhex(SHADES[pixels[y][x]]) for x in range(SIZE)) for y in range(SIZE)
-    )
-
-    def chunk(kind, data):
-        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
-
-    header = struct.pack(">IIBBBBB", SIZE, SIZE, 8, 2, 0, 0, 0)
-    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header)
-            + chunk(b"IDAT", zlib.compress(raw, 9)) + chunk(b"IEND", b""))
 
 
 def gloomrock():
@@ -109,5 +78,5 @@ def wrapped(a, b):
     return dx * dx + dy * dy
 
 
-(BLOCKS / "Gloomrock.png").write_bytes(png(gloomrock()))
-(BLOCKS / "CobbledGloomrock.png").write_bytes(png(cobbles()))
+(BLOCKS / "Gloomrock.png").write_bytes(png(gloomrock(), SHADES))
+(BLOCKS / "CobbledGloomrock.png").write_bytes(png(cobbles(), SHADES))

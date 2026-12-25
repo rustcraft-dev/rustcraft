@@ -17,12 +17,8 @@ Requirements: numpy, scipy, and ffmpeg built with libvorbis.
 Usage: python3 tools/assetgen/generate_camera_sounds.py [output_dir] [--only PREFIX]
 """
 
-import sys
-from pathlib import Path
-
 import numpy as np
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
 from generate_sounds import (
     band,
     colored,

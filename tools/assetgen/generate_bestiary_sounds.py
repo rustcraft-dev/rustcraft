@@ -10,13 +10,11 @@ Usage: python3 tools/assetgen/generate_bestiary_sounds.py
 """
 
 import subprocess
-import sys
 from pathlib import Path
 
 import numpy as np
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-from sound_master import master  # noqa: E402
+from sound_master import master
 
 ROOT = Path(__file__).resolve().parents[2]
 MOB = ROOT / "assets" / "sounds" / "mob"

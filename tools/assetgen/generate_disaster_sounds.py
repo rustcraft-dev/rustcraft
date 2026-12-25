@@ -18,13 +18,9 @@ Requirements: numpy, scipy, and ffmpeg built with libvorbis.
 Usage: python3 tools/assetgen/generate_disaster_sounds.py [output_dir] [--only PREFIX]
 """
 
-import sys
-from pathlib import Path
-
 import numpy as np
 from scipy.signal import fftconvolve
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
 from generate_sounds import (
     SR,
     band,
@@ -72,9 +68,9 @@ def tail(rng, d, decay, high, low=None):
     return ir / np.sqrt(np.sum(ir**2))
 
 
-def verb(x, ir, wet, extra=0.0):
-    """`x` with its tail `ir` mixed in at `wet`, `extra` seconds longer."""
-    y = fftconvolve(x, ir)[: len(x) + n_of(extra)]
+def verb(x, ir, wet):
+    """`x` with its tail `ir` mixed in at `wet`."""
+    y = fftconvolve(x, ir)[: len(x)]
     return mix(x, y * wet)
 
 
@@ -109,7 +105,7 @@ def stone_hit(rng, f0, tau, loud=1.0):
     return (ring * 0.7 + grit * 0.6) * loud
 
 
-def scatter(rng, length, d, events):
+def scatter(length, events):
     """Lays `events` = [(time, sound), ...] into `length` s, wrapping past the end onto the start."""
     n = n_of(length)
     out = np.zeros(n)
@@ -130,13 +126,9 @@ def loop_end(y, d, xf, db=-22):
     return y * 10 ** ((db - loudness(y)) / 20)
 
 
-def poisson_times(rng, length, rate, shape=None):
+def poisson_times(rng, length, rate):
     count = rng.poisson(rate * length)
-    t = rng.uniform(0, length, count)
-    if shape is not None:
-        keep = rng.uniform(0, 1, count) < shape(t)
-        t = t[keep]
-    return t
+    return rng.uniform(0, length, count)
 
 
 # --- tornado ----------------------------------------------------------------
@@ -174,7 +166,7 @@ def build_tornado_debris(rng):
             events.append((t + k * rng.uniform(0.03, 0.12), wood_knock(rng, f0, rng.uniform(0.008, 0.04), rng.uniform(0.4, 1.2))))
     for t in poisson_times(rng, length, 2.0):
         events.append((t, stone_hit(rng, rng.uniform(900, 2400), rng.uniform(0.004, 0.012), rng.uniform(0.2, 0.6))))
-    knocks = scatter(rng, length, d, events)
+    knocks = scatter(length, events)
     crackle = grains(rng, length, gust**2 * 160.0, 700, 6500, (0.0002, 0.0012), 0.9)
     snaps = grains(rng, length, gust**3 * 6.0, 1200, 5500, (0.0006, 0.003), 0.5, bands=3)
     y = bed * 1.0 + whistle * 0.04 * gust + knocks * 0.45 + crackle * 0.16 + snaps * 0.5
@@ -202,11 +194,10 @@ def build_eruption_rumble(rng):
     return loop_end(y, d, xf, -21)
 
 
-def blast(rng, d, boom_f, debris_decay, crack_gain, tail_decay, tail_wet, seed_shift=0.0):
+def blast(rng, d, boom_f, debris_decay, crack_gain, tail_decay, tail_wet):
     """A volcanic explosion: a sharp low boom, a crack, a roar of debris, rock falling, and a long
     rolling tail whose brightness dies away."""
     n = n_of(d)
-    t = t_axis(d)
     boom = thump(rng, d, boom_f * 1.8, boom_f * 0.45, 0.45) * 1.2
     sub = band(colored(rng, d, 2), 15, 90, order=3) * env(d, 0.01, 1.1)
     crack = band(white(rng, d), 150, 4500) * env(d, 0.0008, 0.035) * crack_gain
@@ -316,7 +307,7 @@ def smash(rng, d, wood, stone, creak, falling):
         events.append((rng.uniform(0.0, d * 0.7) if k else 0.0, wood_knock(rng, rng.uniform(90, 700), rng.uniform(0.01, 0.06), (1.4 if k == 0 else rng.uniform(0.2, 0.8)))))
     for k in range(int(stone)):
         events.append((rng.uniform(0.0, d * 0.75) if k else 0.01, stone_hit(rng, rng.uniform(500, 2200), rng.uniform(0.006, 0.025), (1.2 if k == 0 else rng.uniform(0.2, 0.6)))))
-    hits = scatter(rng, d, d, [(t, s) for t, s in events if t < d - 0.4])
+    hits = scatter(d, [(t, s) for t, s in events if t < d - 0.4])
     body = place_at(d, thump(rng, 0.5, 110, 45, 0.09, 1.2), 0.0)
     wrench = np.zeros(n)
     if creak:

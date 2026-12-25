@@ -130,20 +130,18 @@ def shifted(mask, dy, dx):
 
 def cracks(face, rnd):
     """Short broken lines across the face, as those of a cobblestone: `1` a crack."""
-    h, w = face.shape
     out = np.zeros(face.shape, int)
     inner = face & shifted(face, 1, 0) & shifted(face, -1, 0) & shifted(face, 0, 1) \
         & shifted(face, 0, -1)
     starts = list(zip(*np.where(inner)))
     rnd.shuffle(starts)
     for y, x in starts[: len(starts) // 22]:
-        kind = 1
         length = rnd.randint(2, 5)
         dy, dx = rnd.choice([(0, 1), (0, -1), (1, 0), (-1, 0)])
         for _ in range(length):
-            if not (0 <= y < h and 0 <= x < w) or not inner[y, x]:
+            if not inner[y, x]:
                 break
-            out[y, x] = kind
+            out[y, x] = 1
             # a crack turns now and then, at right angles, as those of a cobblestone
             if rnd.random() < 0.35:
                 dy, dx = (dx, dy) if rnd.random() < 0.5 else (-dx, -dy)

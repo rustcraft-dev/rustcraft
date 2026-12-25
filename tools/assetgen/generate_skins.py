@@ -95,8 +95,6 @@ def draw(spec):
             return hair
         if style == "long" and x in (0, 7) and y < 7:
             return hair
-        if style != "bald" and fringe <= 1 and y == fringe and x in (0, 7):
-            return hair
         if y == 3 and x in (1, 2, 5, 6):
             return shade(spec.get("brows", hair), 0.8)
         if spec.get("glasses") and y == 4 and x in (0, 3, 4, 7):
@@ -195,28 +193,16 @@ def hat_layer(hat, kind, spec):
 
     def band(face, x, y, w, h):
         # a band of two rows: a beanie, a headscarf
-        if face == "top":
-            return hat
-        if face == "bottom":
-            return None
         return hat if y < 2 else None
 
     def cap(face, x, y, w, h):
         # a crown of two rows, and a peak of a row over the eyes
-        if face == "top":
-            return hat
-        if face == "bottom":
-            return None
         if face == "front" and y == 2:
             return shade(hat, 0.75)
         return hat if y < 2 else None
 
     def helmet(face, x, y, w, h):
         # down the sides and the back, open on the face
-        if face == "top":
-            return hat
-        if face == "bottom":
-            return None
         if face == "front":
             if y < 2 or (y == 2 and x in (0, 7)) or x in (3, 4) and y < 6:
                 return hat if y != 1 else shade(hat, 0.8)
@@ -225,10 +211,6 @@ def hat_layer(hat, kind, spec):
 
     def hardhat(face, x, y, w, h):
         # a crown of two rows, a lamp on its front, and a peak all round
-        if face == "top":
-            return hat
-        if face == "bottom":
-            return None
         if face == "front" and y == 1 and x in (3, 4):
             return (255, 250, 200)
         if y == 2:
@@ -237,32 +219,28 @@ def hat_layer(hat, kind, spec):
 
     def hood(face, x, y, w, h):
         # all round the head but the face, which it frames
-        if face == "bottom":
-            return None
         if face == "front":
             return shade(hat, 0.8) if y == 0 or x in (0, 7) else None
         return hat
 
     def brim(face, x, y, w, h):
         # a crown with a band, the brim of the hat as low as the layer reaches
-        if face == "top":
-            return hat
-        if face == "bottom":
-            return None
         if y == 1:
             return spec.get("hat_band", shade(hat, 0.6))
         return hat if y < 3 else None
 
     def tall(face, x, y, w, h):
         # a cook's hat: white all down to the brow
-        if face == "top":
-            return hat
-        if face == "bottom":
-            return None
         return shade(hat, 0.9) if y == 2 else hat if y < 2 else None
 
-    return {"band": band, "cap": cap, "hardhat": hardhat, "helmet": helmet, "hood": hood, "brim": brim,
-            "tall": tall}[kind]
+    sides = {"band": band, "cap": cap, "hardhat": hardhat, "helmet": helmet, "hood": hood, "brim": brim,
+             "tall": tall}[kind]
+
+    def layer(face, x, y, w, h):
+        # every hat covers the top of the head and nothing under it
+        return hat if face == "top" else None if face == "bottom" else sides(face, x, y, w, h)
+
+    return layer
 
 
 # The second layers of the body and the arms: a jacket and its sleeves

@@ -18,6 +18,8 @@ from pathlib import Path
 
 from PIL import Image
 
+from generate_volcanic import Random
+
 TEXTURES = Path(__file__).resolve().parents[2] / "assets" / "graphics" / "base_textures"
 BLOCKS = TEXTURES / "blocks"
 ITEMS = TEXTURES / "items"
@@ -25,20 +27,6 @@ PP_URL = ("https://raw.githubusercontent.com/NovaWostra/Pixel-Perfection-Chorus-
           "assets/minecraft/textures/")
 PP_CACHE = Path(os.environ.get("ABYSS_PP", "/tmp/abyss_pp"))
 SIZE = 16
-
-
-class Random:
-    """A small linear congruential generator, so that the textures do not change with Python."""
-
-    def __init__(self, seed):
-        self.state = seed
-
-    def next(self):
-        self.state = (self.state * 1103515245 + 12345) & 0x7FFFFFFF
-        return self.state
-
-    def below(self, count):
-        return (self.next() >> 8) % count
 
 
 def image_of(rows):

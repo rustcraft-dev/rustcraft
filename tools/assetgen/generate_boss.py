@@ -8,10 +8,7 @@ Usage: python3 tools/assetgen/generate_boss.py
 
 import math
 import random
-import sys
-from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
 from generate_armour import ITEMS, write
 
 BLOCKS = ITEMS.parent / "blocks"

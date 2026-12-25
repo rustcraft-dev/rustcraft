@@ -8,23 +8,10 @@ Usage: python3 tools/assetgen/generate_caverns_textures.py
 from pathlib import Path
 
 from generate_village_textures import write
+from generate_volcanic import Random
 
 ROOT = Path(__file__).resolve().parents[2] / "assets" / "graphics" / "base_textures"
 SIZE = 16
-
-
-class Random:
-    """A small linear congruential generator, so that the textures do not change with Python."""
-
-    def __init__(self, seed):
-        self.state = seed
-
-    def next(self):
-        self.state = (self.state * 1103515245 + 12345) & 0x7FFFFFFF
-        return self.state
-
-    def below(self, count):
-        return (self.next() >> 8) % count
 
 
 def rgba(colour, alpha=255):

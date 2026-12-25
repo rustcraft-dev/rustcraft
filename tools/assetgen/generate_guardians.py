@@ -218,28 +218,5 @@ CREATURES = {
 FRAMING = {"Thornwarden": (1.3, 0), "HollowKing": (1.2, 0), "ObsidianSentinel": (1.4, 0)}
 
 
-def main():
-    # The builder of the hostiles makes these too
-    h.MOBS.clear()
-    h.MOBS.update(CREATURES)
-    h.FRAMING.update(FRAMING)
-    args = h.ARGS
-    if "--render" in args:
-        out = Path(args[args.index("--render") + 1])
-        out.mkdir(parents=True, exist_ok=True)
-        for name in args[args.index("--render") + 2:] or list(CREATURES):
-            scene = h.set_scene()
-            root, _ = h.build(name, scene.collection, posed=True)
-            centre, lift = FRAMING[name]
-            root.location.z = lift
-            h.ground(scene.collection)
-            h.lights(scene.collection)
-            h.camera(scene, scene.collection, (0, 0, centre), 4.2, centre + 0.8)
-            h.render(scene, out / f"{name}.png", 600, 600)
-        return
-    for name in args or CREATURES:
-        h.export(name, h.ROOT / "assets" / "models" / "animated" / f"{name}.glb")
-
-
 if __name__ == "__main__":
-    main()
+    h.make(CREATURES, FRAMING, 4.2, 0.8)

@@ -10,14 +10,10 @@ Requirements: curl and ImageMagick (`magick`).
 Usage: python3 tools/assetgen/generate_farm_items.py
 """
 
-import subprocess
 import tempfile
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
-ITEMS = ROOT / "assets" / "graphics" / "base_textures" / "items"
-BLOCKS = ROOT / "assets" / "graphics" / "base_textures" / "blocks"
-PACK = "https://raw.githubusercontent.com/Athemis/PixelPerfectionCE/master/assets/minecraft/textures/"
+from generate_sea_trades import BLOCKS, ITEMS, draw, fetch, magick
 
 # (our picture, the pack's picture, ImageMagick's recolouring)
 TAKEN = [
@@ -76,27 +72,6 @@ FRIED_PALETTE = {"w": "#f4f1e6", "o": "#cfc7b0", "y": "#f2a81d", "Y": "#ffd24a"}
 # The apples on the leaves and the sapling: (x, y, colour)
 APPLES_ON_LEAVES = [(3, 2), (11, 4), (6, 9), (13, 12), (1, 13), (9, 14)]
 APPLES_ON_SAPLING = [(5, 4), (10, 6)]
-
-
-def magick(*args):
-    subprocess.run(["magick", *map(str, args)], check=True)
-
-
-def fetch(name, into):
-    path = into / (name.replace("/", "_") + ".png")
-    if not path.exists():
-        subprocess.run(["curl", "-sfL", "-o", str(path), PACK + name + ".png"], check=True)
-    return path
-
-
-def draw(art, palette, path):
-    rows = [row for row in art.strip("\n").split("\n")]
-    args = ["-size", "16x16", "xc:none"]
-    for y, row in enumerate(rows):
-        for x, c in enumerate(row):
-            if c in palette:
-                args += ["-fill", palette[c], "-draw", f"point {x},{y}"]
-    magick(*args, path)
 
 
 def apples(source, spots, path):

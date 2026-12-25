@@ -6,7 +6,7 @@ from Pixel Perfection, so it is ours, drawn from the shape and the palette below
 Usage: python3 tools/assetgen/generate_skyblock_items.py
 """
 
-from generate_armour import ITEMS, write
+from generate_armour import ITEMS, grid, rgba, write
 
 COIN = """
 ................
@@ -44,22 +44,16 @@ ISLAND = {
 }
 
 
-def hex_rgba(colour):
-    return bytes.fromhex(colour[1:]) + b"\xff"
-
-
 def sky_coin():
-    rows = COIN.strip("\n").split("\n")
-    assert len(rows) == 16 and all(len(row) == 16 for row in rows)
     pixels = []
-    for y, row in enumerate(rows):
+    for y, row in enumerate(grid(COIN)):
         for x, key in enumerate(row):
             if (x, y) in ISLAND:
-                pixels.append(hex_rgba(ISLAND[(x, y)]))
+                pixels.append(rgba(ISLAND[(x, y)]))
             elif key == ".":
                 pixels.append(b"\0\0\0\0")
             else:
-                pixels.append(hex_rgba(PALETTE[key]))
+                pixels.append(rgba(PALETTE[key]))
     return pixels
 
 
