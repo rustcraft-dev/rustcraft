@@ -3,42 +3,19 @@
 //! spawn egg has them too, and it drops by its new loot; a mob naming an item that does not exist is refused with its file and its
 //! entry. It installs content other than the game's, so it is alone in its file and its process.
 
-use std::collections::HashMap;
 use std::time::Instant;
 
 use bevy::math::Vec3;
 use bevy::transform::components::Transform;
-use shared::messages::{NetworkAction, PlayerFrameInput, ServerToClientMessage};
+use shared::messages::{NetworkAction, PlayerFrameInput};
 use shared::world::{raycast, ItemId, MobId, MobKind, ServerMob};
 
 use crate::pack_harness::{
-    plain_folder, serve, solo_config, write_content_files, TestClient, WAIT_TIMEOUT,
+    known_mobs, plain_folder, serve, solo_config, write_content_files, TestClient, WAIT_TIMEOUT,
 };
 
 const SHEEP_HEALTH: &str = "health: 8,\n            size: (0.9, 1.25, 0.9),";
 const SHEEP_DROPS: &str = r#"(item: "raw_mutton", count: Range(1, 2)),"#;
-
-/// The mobs the client was told of, as last told, but those removed.
-fn known_mobs(client: &TestClient) -> HashMap<MobId, ServerMob> {
-    let mut mobs = HashMap::new();
-    for message in &client.inbox {
-        match message {
-            ServerToClientMessage::WorldUpdate(update) => {
-                mobs.extend(update.mobs.iter().map(|(id, mob)| (*id, mob.clone())));
-            }
-            ServerToClientMessage::MobUpdate(update) => {
-                mobs.insert(update.id, update.mob.clone());
-            }
-            ServerToClientMessage::MobRemoved(id, _)
-            | ServerToClientMessage::MobSlain(id)
-            | ServerToClientMessage::MobOutOfView(id) => {
-                mobs.remove(id);
-            }
-            _ => {}
-        }
-    }
-    mobs
-}
 
 /// Pumps until a sheep `pick` accepts is known, and returns its id.
 fn wait_for_sheep(
@@ -48,7 +25,7 @@ fn wait_for_sheep(
 ) -> MobId {
     let start = Instant::now();
     loop {
-        if let Some((id, _)) = known_mobs(client)
+        if let Some((id, _)) = known_mobs(&client.inbox)
             .into_iter()
             .find(|(id, mob)| mob.kind == MobKind::Sheep && pick(*id, mob))
         {
@@ -141,7 +118,7 @@ fn a_mob_edited_in_the_files_of_a_running_server_takes_its_new_numbers_after_a_r
     wait_for_sheep(&mut client, "the sheep grown to its new box", |id, mob| {
         id == first && mob.height == 1.5
     });
-    let sheep = &known_mobs(&client)[&first];
+    let sheep = &known_mobs(&client.inbox)[&first];
     assert_eq!(
         Vec3::new(sheep.width, sheep.height, sheep.depth),
         MobKind::Sheep.size()
@@ -153,7 +130,7 @@ fn a_mob_edited_in_the_files_of_a_running_server_takes_its_new_numbers_after_a_r
     let born = wait_for_sheep(&mut client, "a second sheep born of the egg", |id, mob| {
         id != first && mob.height == 1.5
     });
-    let born = &known_mobs(&client)[&born];
+    let born = &known_mobs(&client.inbox)[&born];
     assert_eq!((born.width, born.depth), (0.9, 0.9));
     assert_eq!(born.max_health(), 30);
     client.exit(server);

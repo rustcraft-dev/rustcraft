@@ -424,11 +424,6 @@ impl PlayerViews {
         pick(&view)
     }
 
-    /// The views queued, oldest first.
-    pub fn queued(&self) -> &[PlayerView] {
-        &self.queued
-    }
-
     /// What is known of the player `id` now.
     pub fn latest(&self, id: PlayerId) -> Option<&PlayerView> {
         self.players.get(&id)

@@ -5,9 +5,9 @@
 //! out, its strata show their titles, and its glass moths fly to the lamps and dim them. Each
 //! test copies the content files of the game and of the pack, with the pack's built `.wasm`,
 //! into a temporary assets folder, and installs the same content, so that they can share their
-//! process. The game has no command that moves a player, so a test puts its player where it
-//! wants it by writing its file in the world before it joins (`put_player`). The `.wasm` are
-//! built by `just build-mods`, which `just test` and `just check` run first.
+//! process. A test puts its player where it wants it by writing its file in the world before it
+//! joins (`put_player`). The `.wasm` are built by `just build-mods`, which `just test` and
+//! `just check` run first.
 
 use std::time::{Duration, Instant};
 

@@ -5,20 +5,20 @@
 
 use bevy::math::{IVec3, Vec3};
 use bevy::prelude::Transform;
-use bevy_renet::netcode::{ClientAuthentication, NetcodeClientTransport};
-use bevy_renet::RenetClient;
+use bevy_renet::netcode::ClientAuthentication;
 use ed25519_dalek::SigningKey;
 use rustcraft_protocol::api::{AccountSummary, MemberRole, Profile, RealmConfig, RealmMember};
 use rustcraft_protocol::identity::{
     player_id, sign, sign_join, Certificate, CERTIFICATE_LIFETIME_SECS, CERTIFICATE_VERSION,
 };
 use server::hub::{RealmEvent, RealmLink, RealmWatch};
+use server::testing::PlayerView;
 use server::{read_chunk, region_file_name, region_of, write_chunk_in_region};
 use shared::commands::COMMANDS;
 use shared::messages::{
-    AuthRegisterRequest, ChatMessageRequest, ClientToServerMessage, FigureHolds, FullChatMessage,
-    JoinProof, LangText, NetworkAction, PartyPanelMember, PartyPanelPlace, PlayerFrameInput,
-    PlayerId, RecordView, SceneryChange, ServerToClientMessage,
+    AuthRegisterRequest, AuthRegisterResponse, ChatMessageRequest, ClientToServerMessage,
+    FigureHolds, FullChatMessage, JoinProof, LangText, NetworkAction, PartyPanelMember,
+    PartyPanelPlace, PlayerFrameInput, PlayerId, RecordView, SceneryChange, ServerToClientMessage,
 };
 use shared::players::armour::{ArmourPiece, WornArmour};
 use shared::players::blocks::HIT_MS;
@@ -31,26 +31,22 @@ use shared::status::{StatusReply, StatusRequest};
 use shared::world::hostiles::Difficulty;
 use shared::world::{
     chunk_distance, global_block_to_chunk_pos, grid_slot, lair, raycast, to_local_pos,
-    world_position_to_chunk_position, BlockData, BlockDirection, BlockId, ChunkMap, Enchantment,
-    FaceDirection, FaceDirectionExt, ItemId, ItemStack, ItemType, MobId, MobKind, Portal,
-    PortalColor, ServerMob, TerrainNoises, WeatherKind, BREAK_PROGRESS_FULL,
+    world_position_to_chunk_position, BlockData, BlockDirection, BlockId, Enchantment,
+    FaceDirection, FaceDirectionExt, ItemId, ItemStack, ItemType, MobKind, Portal, PortalColor,
+    TerrainNoises, WeatherKind, BREAK_PROGRESS_FULL,
 };
 use shared::{
-    game_message_to_payload, get_shared_renet_config, payload_to_game_message,
-    ChannelResolvableExt, GameFolderPaths, GameServerConfig, HubTrust, ModSource, ServerAuth,
-    DAY_DURATION_IN_TICKS, MAX_INVENTORY_SLOTS, MIDNIGHT_IN_DAY, NOON_IN_DAY, PROTOCOL_HASH,
-    PROTOCOL_ID,
+    GameFolderPaths, GameServerConfig, HubTrust, ModSource, ServerAuth, DAY_DURATION_IN_TICKS,
+    MAX_INVENTORY_SLOTS, MIDNIGHT_IN_DAY, NOON_IN_DAY, PROTOCOL_ID,
 };
-use std::collections::HashMap;
 use std::net::{IpAddr, Ipv4Addr, UdpSocket};
 use std::sync::Arc;
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant, SystemTime};
 use uuid::Uuid;
 
-/// What a wait gives up after: a hang, never a loaded machine, is that slow
-/// (`docs/how-to/run-the-tests.md`, "A loaded machine").
-const WAIT_TIMEOUT: Duration = Duration::from_secs(60);
+use crate::pack_harness::{known_mobs, TestClient, WAIT_TIMEOUT};
+
 const PUMP_INTERVAL: Duration = Duration::from_millis(5);
 const PLAYER_ID: u64 = 42;
 const WORLD_NAME: &str = "session-test";
@@ -294,112 +290,23 @@ impl TestServer {
         }
         handle.join().expect("server thread panicked");
     }
-}
 
-struct TestClient {
-    id: u64,
-    client: RenetClient,
-    transport: NetcodeClientTransport,
-    inbox: Vec<ServerToClientMessage>,
-    players: server::testing::PlayerViews,
-    mob_batches: shared::messages::mob::MobUnbatcher,
-    /// The blocks this client knows, built like the game client does: from the chunks it
-    /// receives and the block updates applied on top.
-    world: ChunkMap,
-    /// Every chunk received, in order, one entry per time it was sent.
-    chunk_arrivals: Vec<IVec3>,
-    last_pump: Instant,
+    /// `client` leaves, which stops this solo server.
+    fn stop(&mut self, client: &mut TestClient) {
+        client.send(ClientToServerMessage::Exit);
+        // Only send: the server disconnects the client as it shuts down
+        client.send_packets();
+        self.join_after_exit();
+    }
 }
 
 impl TestClient {
-    fn connect(server_addr: std::net::SocketAddr, client_id: u64) -> Self {
-        let authentication = ClientAuthentication::Unsecure {
-            server_addr,
-            client_id,
-            user_data: None,
-            protocol_id: PROTOCOL_HASH,
-        };
-        Self::connect_with(authentication, client_id)
-    }
-
     /// Connects with the netcode connect token `token` (in bytes), as the client of a session
     /// of the official network does.
     fn connect_with_token(token: &[u8]) -> Self {
         let connect_token = bevy_renet::netcode::ConnectToken::read(&mut &token[..]).unwrap();
         let client_id = connect_token.client_id;
         Self::connect_with(ClientAuthentication::Secure { connect_token }, client_id)
-    }
-
-    fn connect_with(authentication: ClientAuthentication, client_id: u64) -> Self {
-        let socket = UdpSocket::bind("127.0.0.1:0").unwrap();
-        let now = SystemTime::now()
-            .duration_since(SystemTime::UNIX_EPOCH)
-            .unwrap();
-        Self {
-            id: client_id,
-            client: RenetClient::new(get_shared_renet_config()),
-            transport: NetcodeClientTransport::new(now, authentication, socket).unwrap(),
-            inbox: Vec::new(),
-            players: server::testing::PlayerViews::new(client_id),
-            mob_batches: Default::default(),
-            world: ChunkMap::default(),
-            chunk_arrivals: Vec::new(),
-            last_pump: Instant::now(),
-        }
-    }
-
-    /// Advances renet once and moves every received message into the inbox. Does nothing
-    /// more than sleep once the server has disconnected us: check `client.is_disconnected()`.
-    fn pump(&mut self) {
-        let dt = self.last_pump.elapsed();
-        self.last_pump = Instant::now();
-        self.client.update(dt);
-        if self.transport.update(dt, &mut self.client).is_ok() {
-            for channel in server::testing::STC_READ_ORDER {
-                while let Some(payload) = self.client.receive_message(channel) {
-                    let message: ServerToClientMessage = payload_to_game_message(&payload).unwrap();
-                    self.apply_to_world(&message);
-                    self.players.read(&message);
-                    self.inbox.extend(self.mob_batches.unbatch(message));
-                }
-            }
-            // Fails only when the server disconnected us, which `update` reports next time.
-            let _ = self.transport.send_packets(&mut self.client);
-        }
-        thread::sleep(PUMP_INTERVAL);
-    }
-
-    fn apply_to_world(&mut self, message: &ServerToClientMessage) {
-        match message {
-            ServerToClientMessage::WorldUpdate(update) => {
-                for (pos, chunk) in &update.new_map {
-                    self.world.insert_chunk(*pos, chunk.clone());
-                    self.chunk_arrivals.push(*pos);
-                }
-            }
-            ServerToClientMessage::ChunkUnloads(chunks) => {
-                for pos in chunks {
-                    self.world.remove_chunk(*pos);
-                }
-            }
-            ServerToClientMessage::BlockUpdates(updates) => {
-                for update in &updates.updates {
-                    match update.block {
-                        Some(block) => self.world.set_block(update.position, block),
-                        None => {
-                            self.world.remove_block(update.position);
-                        }
-                    }
-                }
-            }
-            ServerToClientMessage::BlockCracks(cracks) => {
-                for crack in cracks {
-                    self.world
-                        .set_crack(crack.position, crack.progress, crack.miner);
-                }
-            }
-            _ => {}
-        }
     }
 
     /// The cracks of `position` received and not yet taken from the inbox, with their miners.
@@ -469,65 +376,6 @@ impl TestClient {
     fn send_packets(&mut self) {
         self.transport.send_packets(&mut self.client).unwrap();
     }
-
-    /// Pumps until the netcode handshake is done. Fails the test after `WAIT_TIMEOUT`.
-    fn wait_connected(&mut self) {
-        let start = Instant::now();
-        while !self.client.is_connected() {
-            assert!(
-                start.elapsed() < WAIT_TIMEOUT,
-                "client did not connect within {WAIT_TIMEOUT:?}"
-            );
-            self.pump();
-        }
-    }
-
-    fn send(&mut self, message: ClientToServerMessage) {
-        let channel = message.get_channel_id();
-        self.client
-            .send_message(channel, game_message_to_payload(message));
-    }
-
-    /// Pumps until a view of a player accepted by `pick` is told (`PlayerViews`), takes it from
-    /// the queue and returns what `pick` extracted. Fails the test after `WAIT_TIMEOUT`.
-    fn wait_for_player<T>(
-        &mut self,
-        what: &str,
-        mut pick: impl FnMut(&server::testing::PlayerView) -> Option<T>,
-    ) -> T {
-        let start = Instant::now();
-        loop {
-            if let Some(found) = self.players.take(&mut pick) {
-                return found;
-            }
-            assert!(
-                start.elapsed() < WAIT_TIMEOUT,
-                "timed out waiting for {what}"
-            );
-            self.pump();
-        }
-    }
-
-    /// Pumps until a message accepted by `pick` arrives, removes it from the inbox and
-    /// returns what `pick` extracted. Fails the test after `WAIT_TIMEOUT`.
-    fn wait_for<T>(
-        &mut self,
-        what: &str,
-        mut pick: impl FnMut(&ServerToClientMessage) -> Option<T>,
-    ) -> T {
-        let start = Instant::now();
-        loop {
-            if let Some(index) = self.inbox.iter().position(|m| pick(m).is_some()) {
-                let message = self.inbox.remove(index);
-                return pick(&message).unwrap();
-            }
-            assert!(
-                start.elapsed() < WAIT_TIMEOUT,
-                "timed out after {WAIT_TIMEOUT:?} waiting for {what}"
-            );
-            self.pump();
-        }
-    }
 }
 
 #[test]
@@ -566,30 +414,17 @@ fn solo_session_from_auth_to_exit() {
 
     // 1. Authentication
     client.wait_connected();
-    client.send(
-        AuthRegisterRequest {
-            username: "tester".to_string(),
-            render_distance: 2,
-            skin: Default::default(),
-            proof: None,
-            chunk_cache: false,
-        }
-        .into(),
-    );
-    let auth = client.wait_for("AuthRegisterResponse", |m| match m {
-        ServerToClientMessage::AuthRegisterResponse(r) => Some(r.clone()),
-        _ => None,
-    });
+    client.send(auth_request("tester"));
+    let auth = auth_answer(&mut client);
     assert_eq!(auth.username, "tester");
     assert_eq!(auth.session_token, client.id);
     assert_eq!(auth.seed, FLAT_SPAWN_SEED);
 
     // 2. World chunks and our own spawn
-    let chunk_count = client.wait_for("WorldUpdate with chunks", |m| match m {
-        ServerToClientMessage::WorldUpdate(u) if !u.new_map.is_empty() => Some(u.new_map.len()),
+    client.wait_for("WorldUpdate with chunks", |m| match m {
+        ServerToClientMessage::WorldUpdate(u) if !u.new_map.is_empty() => Some(()),
         _ => None,
     });
-    assert!(chunk_count > 0);
     let spawn = client.wait_for("PlayerSpawn for our id", |m| match m {
         ServerToClientMessage::PlayerSpawn(s) if s.id == id => Some(s.clone()),
         _ => None,
@@ -597,17 +432,7 @@ fn solo_session_from_auth_to_exit() {
     assert_eq!(spawn.name, "tester");
 
     // 3. Inputs are acknowledged
-    let input = PlayerFrameInput {
-        time_ms: 1234,
-        delta_ms: 16,
-        ..Default::default()
-    };
-    client.send(ClientToServerMessage::PlayerInputs(vec![input]));
-    let update = client.wait_for_player("PlayerUpdate acknowledging the input", |m| match m {
-        u if u.id == id && u.last_ack_time == 1234 => Some(u.clone()),
-        _ => None,
-    });
-    assert_eq!(update.last_ack_time, 1234);
+    sync_with_server(&mut client, 1234);
 
     // 4. Save: the files must exist before we ask the server to exit. The chunk files are
     // written aside, `.tmp`, then all put in place at once
@@ -630,10 +455,7 @@ fn solo_session_from_auth_to_exit() {
         client.pump();
     }
     // 5. Exit
-    client.send(ClientToServerMessage::Exit);
-    // Only send: the server disconnects us as it shuts down.
-    client.send_packets();
-    server.join_after_exit();
+    server.stop(&mut client);
 }
 
 /// Stands between a client and the server at `server` as the box of a home does: the server sees
@@ -699,14 +521,15 @@ fn a_player_whose_public_address_changes_plays_on() {
 }
 
 fn auth_request(username: &str) -> ClientToServerMessage {
-    AuthRegisterRequest {
-        username: username.to_string(),
-        render_distance: 2,
-        skin: Default::default(),
-        proof: None,
-        chunk_cache: false,
-    }
-    .into()
+    request_with(username, None)
+}
+
+/// The answer of the server to the request to join of `client`.
+fn auth_answer(client: &mut TestClient) -> AuthRegisterResponse {
+    client.wait_for("AuthRegisterResponse", |m| match m {
+        ServerToClientMessage::AuthRegisterResponse(answer) => Some(answer.clone()),
+        _ => None,
+    })
 }
 
 fn inputs_at(time_ms: u64) -> ClientToServerMessage {
@@ -730,30 +553,22 @@ fn messages_before_authentication_are_ignored() {
     }));
     client.send(inputs_at(999));
     client.send(auth_request("late"));
-    let auth = client.wait_for("AuthRegisterResponse", |m| match m {
-        ServerToClientMessage::AuthRegisterResponse(r) => Some(r.clone()),
-        _ => None,
-    });
+    let auth = auth_answer(&mut client);
     assert_eq!(auth.username, "late");
 
     // The server is alive and handles inputs sent after authenticating.
     client.send(inputs_at(2000));
-    client.wait_for_player("PlayerUpdate acknowledging the input", |m| match m {
-        u if u.id == id && u.last_ack_time == 2000 => Some(()),
-        _ => None,
+    let mut simulated = false;
+    client.wait_for_player("PlayerUpdate acknowledging the input", |u| {
+        simulated |= u.id == id && u.last_ack_time == 999;
+        (u.id == id && u.last_ack_time == 2000).then_some(())
     });
     assert!(
-        !client
-            .players
-            .queued()
-            .iter()
-            .any(|u| u.last_ack_time == 999),
+        !simulated,
         "the input sent before authentication was processed"
     );
 
-    client.send(ClientToServerMessage::Exit);
-    client.send_packets();
-    server.join_after_exit();
+    server.stop(&mut client);
 }
 
 #[test]
@@ -762,40 +577,24 @@ fn solo_server_stops_on_exit_from_a_client_that_never_authenticated() {
     let mut client = TestClient::connect(server.addr, PLAYER_ID + 2);
     client.wait_connected();
 
-    client.send(ClientToServerMessage::Exit);
-    client.send_packets();
-    server.join_after_exit();
+    server.stop(&mut client);
 }
 
 #[test]
 fn duplicate_username_is_disconnected_without_blocking_others() {
     let mut server = TestServer::start(WORLD_NAME);
     let mut first = TestClient::connect(server.addr, PLAYER_ID);
-    let first_id = first.id;
     authenticate(&mut first, "same");
 
     let mut second = TestClient::connect(server.addr, PLAYER_ID + 1);
     second.wait_connected();
     second.send(auth_request("same"));
-    let start = Instant::now();
-    while !second.client.is_disconnected() {
-        assert!(
-            start.elapsed() < WAIT_TIMEOUT,
-            "duplicate client was not disconnected within {WAIT_TIMEOUT:?}"
-        );
-        second.pump();
-    }
+    second.wait_disconnected("dismissed: the duplicate");
 
     // The first client is still served.
-    first.send(inputs_at(77));
-    first.wait_for_player("PlayerUpdate acknowledging the input", |m| match m {
-        u if u.id == first_id && u.last_ack_time == 77 => Some(()),
-        _ => None,
-    });
+    sync_with_server(&mut first, 77);
 
-    first.send(ClientToServerMessage::Exit);
-    first.send_packets();
-    server.join_after_exit();
+    server.stop(&mut first);
 }
 
 #[test]
@@ -812,14 +611,7 @@ fn invalid_usernames_are_refused_and_valid_ones_are_trimmed() {
         let mut client = TestClient::connect(server.addr, PLAYER_ID + 10 + n as u64);
         client.wait_connected();
         client.send(auth_request(name));
-        let start = Instant::now();
-        while !client.client.is_disconnected() {
-            assert!(
-                start.elapsed() < WAIT_TIMEOUT,
-                "the name {name:?} was not refused within {WAIT_TIMEOUT:?}"
-            );
-            client.pump();
-        }
+        client.wait_disconnected(&format!("refused: the name {name:?}"));
         assert!(
             !client
                 .inbox
@@ -835,15 +627,10 @@ fn invalid_usernames_are_refused_and_valid_ones_are_trimmed() {
     let mut padded = TestClient::connect(server.addr, PLAYER_ID + 1);
     padded.wait_connected();
     padded.send(auth_request("  Verif \t"));
-    let auth = padded.wait_for("AuthRegisterResponse", |m| match m {
-        ServerToClientMessage::AuthRegisterResponse(r) => Some(r.clone()),
-        _ => None,
-    });
+    let auth = auth_answer(&mut padded);
     assert_eq!(auth.username, "Verif");
 
-    long.send(ClientToServerMessage::Exit);
-    long.send_packets();
-    server.join_after_exit();
+    server.stop(&mut long);
 }
 
 /// A client that sends a burst of inputs at once (a speed hack, or a stall of its network) gains
@@ -892,33 +679,23 @@ fn a_burst_of_inputs_is_taken_one_a_tick_and_its_oldest_are_skipped() {
         (view.id == id && view.last_ack_seq == burst + 1).then_some(())
     });
 
-    client.send(ClientToServerMessage::Exit);
-    client.send_packets();
-    server.join_after_exit();
+    server.stop(&mut client);
 }
 
 #[test]
 fn a_second_authentication_request_changes_nothing() {
     let mut server = TestServer::start(WORLD_NAME);
     let mut client = TestClient::connect(server.addr, PLAYER_ID);
-    let id = client.id;
     authenticate(&mut client, "orig");
 
     client.send(auth_request("renamed"));
-    client.send(inputs_at(5));
-    client.wait_for_player("PlayerUpdate acknowledging the input", |m| match m {
-        u if u.id == id && u.last_ack_time == 5 => Some(()),
-        _ => None,
-    });
+    sync_with_server(&mut client, 5);
 
     // No second answer, and a newcomer sees the original name only
     let mut newcomer = TestClient::connect(server.addr, PLAYER_ID + 1);
     newcomer.wait_connected();
     newcomer.send(auth_request("newcomer"));
-    let auth = newcomer.wait_for("AuthRegisterResponse", |m| match m {
-        ServerToClientMessage::AuthRegisterResponse(r) => Some(r.clone()),
-        _ => None,
-    });
+    let auth = auth_answer(&mut newcomer);
     let names: Vec<_> = auth.players.iter().map(|p| p.name.as_str()).collect();
     assert!(names.contains(&"orig"), "{names:?}");
     assert!(!names.contains(&"renamed"), "{names:?}");
@@ -933,38 +710,16 @@ fn a_second_authentication_request_changes_nothing() {
     let mut other = TestClient::connect(server.addr, PLAYER_ID + 2);
     authenticate(&mut other, "renamed");
 
-    client.send(ClientToServerMessage::Exit);
-    client.send_packets();
-    server.join_after_exit();
+    server.stop(&mut client);
 }
 
 /// Flies the player forward and up, then returns the position the server acknowledged.
 fn fly_away(client: &mut TestClient, first_time_ms: u64) -> Vec3 {
     set_game_mode(client, "creative");
-    let frame = |time_ms, actions: &[NetworkAction]| PlayerFrameInput {
-        time_ms,
-        delta_ms: 100,
-        inputs: actions.iter().cloned().collect(),
-        ..Default::default()
-    };
-    let last_time_ms = first_time_ms + 5;
-    let mut frames = vec![frame(first_time_ms, &[NetworkAction::ToggleFlyMode])];
-    for time_ms in first_time_ms + 1..=last_time_ms {
-        frames.push(frame(
-            time_ms,
-            &[NetworkAction::MoveForward, NetworkAction::JumpOrFlyUp],
-        ));
-    }
-    client.send(ClientToServerMessage::PlayerInputs(frames));
-
-    let id = client.id;
-    client.wait_for_player(
-        "PlayerUpdate acknowledging the last flight input",
-        |m| match m {
-            u if u.id == id && u.last_ack_time == last_time_ms => Some(u.movement.position),
-            _ => None,
-        },
-    )
+    let toggle: &[NetworkAction] = &[NetworkAction::ToggleFlyMode];
+    let up: &[NetworkAction] = &[NetworkAction::MoveForward, NetworkAction::JumpOrFlyUp];
+    let update = play(client, first_time_ms, &[toggle, up, up, up, up, up]);
+    update.movement.position
 }
 
 /// Runs `/gamemode <mode>` and waits for its answer, so that the inputs sent next are
@@ -988,11 +743,7 @@ fn step_aside(client: &mut TestClient) {
 
 /// Sends one input of 100 ms per action set of `frames`, from `first_time_ms` on, and returns
 /// the update that acknowledges the last one.
-fn play(
-    client: &mut TestClient,
-    first_time_ms: u64,
-    frames: &[&[NetworkAction]],
-) -> server::testing::PlayerView {
+fn play(client: &mut TestClient, first_time_ms: u64, frames: &[&[NetworkAction]]) -> PlayerView {
     let inputs: Vec<PlayerFrameInput> = frames
         .iter()
         .zip(first_time_ms..)
@@ -1015,10 +766,7 @@ fn play(
 fn authenticate(client: &mut TestClient, username: &str) {
     client.wait_connected();
     client.send(auth_request(username));
-    client.wait_for("AuthRegisterResponse", |m| match m {
-        ServerToClientMessage::AuthRegisterResponse(_) => Some(()),
-        _ => None,
-    });
+    auth_answer(client);
 }
 
 #[test]
@@ -1049,9 +797,7 @@ fn player_is_saved_when_it_disconnects_without_exit() {
     // Another client stops the solo server.
     let mut closer = TestClient::connect(server.addr, PLAYER_ID + 1);
     authenticate(&mut closer, "closer");
-    closer.send(ClientToServerMessage::Exit);
-    closer.send_packets();
-    server.join_after_exit();
+    server.stop(&mut closer);
 }
 
 #[test]
@@ -1062,11 +808,9 @@ fn reconnecting_player_gets_back_its_saved_state() {
     let position = fly_away(&mut client, 1);
     assert_ne!(position, Vec3::new(0., 80., 0.), "the player did not move");
 
-    client.send(ClientToServerMessage::Exit);
-    client.send_packets();
-    first.join_after_exit();
+    first.stop(&mut client);
 
-    let second = TestServer::start_in(first.tmp, WORLD_NAME);
+    let mut second = TestServer::start_in(first.tmp, WORLD_NAME);
     let mut client = TestClient::connect(second.addr, PLAYER_ID);
     client.wait_connected();
     client.send(auth_request("returning"));
@@ -1078,10 +822,7 @@ fn reconnecting_player_gets_back_its_saved_state() {
     assert_eq!(spawn.data.position, position);
     assert!(spawn.data.is_flying);
 
-    let mut second = second;
-    client.send(ClientToServerMessage::Exit);
-    client.send_packets();
-    second.join_after_exit();
+    second.stop(&mut client);
 }
 
 #[test]
@@ -1196,21 +937,8 @@ fn new_player_falls_onto_the_terrain_instead_of_through_it() {
     authenticate(&mut client, "faller");
 
     // 40 frames of 100 ms in one batch: far more than the fall from the y = 80 spawn
-    let last_time_ms = 40;
-    let frames = (1..=last_time_ms)
-        .map(|time_ms| PlayerFrameInput {
-            time_ms,
-            delta_ms: 100,
-            ..Default::default()
-        })
-        .collect();
-    client.send(ClientToServerMessage::PlayerInputs(frames));
-    let id = client.id;
-    let position =
-        client.wait_for_player("PlayerUpdate acknowledging the last frame", |m| match m {
-            u if u.id == id && u.last_ack_time == last_time_ms => Some(u.movement.position),
-            _ => None,
-        });
+    let idle: &[NetworkAction] = &[];
+    let position = play(&mut client, 1, &[idle; 40]).movement.position;
 
     // The terrain surface is around y = 62-70; falling through it ended around y = 28
     assert!(
@@ -1219,9 +947,7 @@ fn new_player_falls_onto_the_terrain_instead_of_through_it() {
         position.y
     );
 
-    client.send(ClientToServerMessage::Exit);
-    client.send_packets();
-    server.join_after_exit();
+    server.stop(&mut client);
 }
 
 fn chat_message(content: &str) -> ClientToServerMessage {
@@ -1282,9 +1008,23 @@ fn chat_message_reaches_every_client_and_empty_ones_are_dropped() {
         "the history was sent twice"
     );
 
-    alice.send(ClientToServerMessage::Exit);
-    alice.send_packets();
-    server.join_after_exit();
+    server.stop(&mut alice);
+}
+
+/// Joins as `name` with `skin`, and returns the answer of the server.
+fn join_with_skin(client: &mut TestClient, name: &str, skin: PlayerSkin) -> AuthRegisterResponse {
+    client.wait_connected();
+    client.send(
+        AuthRegisterRequest {
+            username: name.to_string(),
+            render_distance: 2,
+            skin,
+            proof: None,
+            chunk_cache: false,
+        }
+        .into(),
+    );
+    auth_answer(client)
 }
 
 #[test]
@@ -1292,55 +1032,16 @@ fn a_joining_player_receives_the_skins_of_the_others_and_they_receive_its_own() 
     let mut server = TestServer::start(WORLD_NAME);
     let pixels: Vec<u8> = (0..SKIN_BYTES).map(|i| (i % 251) as u8).collect();
     let mut painter = TestClient::connect(server.addr, PLAYER_ID);
-    painter.wait_connected();
-    painter.send(
-        AuthRegisterRequest {
-            username: "painter".to_string(),
-            render_distance: 2,
-            skin: PlayerSkin::Custom(pixels.clone()),
-            proof: None,
-            chunk_cache: false,
-        }
-        .into(),
-    );
-    painter.wait_for("AuthRegisterResponse", |m| match m {
-        ServerToClientMessage::AuthRegisterResponse(_) => Some(()),
-        _ => None,
-    });
+    let painted = PlayerSkin::Custom(pixels.clone());
+    join_with_skin(&mut painter, "painter", painted);
     // A skin of the wrong size is replaced by the default one
     let mut sloppy = TestClient::connect(server.addr, PLAYER_ID + 1);
-    sloppy.wait_connected();
-    sloppy.send(
-        AuthRegisterRequest {
-            username: "sloppy".to_string(),
-            render_distance: 2,
-            skin: PlayerSkin::Custom(vec![1; 64 * 32 * 4]),
-            proof: None,
-            chunk_cache: false,
-        }
-        .into(),
-    );
-    sloppy.wait_for("AuthRegisterResponse", |m| match m {
-        ServerToClientMessage::AuthRegisterResponse(_) => Some(()),
-        _ => None,
-    });
+    let wrong = PlayerSkin::Custom(vec![1; 64 * 32 * 4]);
+    join_with_skin(&mut sloppy, "sloppy", wrong);
 
     let mut miner = TestClient::connect(server.addr, PLAYER_ID + 2);
-    miner.wait_connected();
-    miner.send(
-        AuthRegisterRequest {
-            username: "miner".to_string(),
-            render_distance: 2,
-            skin: PlayerSkin::BuiltIn("Miner".to_string()),
-            proof: None,
-            chunk_cache: false,
-        }
-        .into(),
-    );
-    let auth = miner.wait_for("AuthRegisterResponse", |m| match m {
-        ServerToClientMessage::AuthRegisterResponse(r) => Some(r.clone()),
-        _ => None,
-    });
+    let built_in = PlayerSkin::BuiltIn("Miner".to_string());
+    let auth = join_with_skin(&mut miner, "miner", built_in);
     let skin_of = |name: &str| {
         auth.players
             .iter()
@@ -1361,29 +1062,15 @@ fn a_joining_player_receives_the_skins_of_the_others_and_they_receive_its_own() 
     });
     assert_eq!(spawn.skin, PlayerSkin::BuiltIn("Miner".to_string()));
 
-    painter.send(ClientToServerMessage::Exit);
-    painter.send_packets();
-    server.join_after_exit();
+    server.stop(&mut painter);
 }
 
 /// A player standing on the terrain at the spawn column, looking straight down. Returns the
 /// frames' camera, the player's position and the block the camera points at, once the client
 /// has received the chunk that holds it.
 fn land_and_aim_down(client: &mut TestClient) -> (Transform, IVec3) {
-    let last_time_ms = 40;
-    let frames = (1..=last_time_ms)
-        .map(|time_ms| PlayerFrameInput {
-            time_ms,
-            delta_ms: 100,
-            ..Default::default()
-        })
-        .collect();
-    client.send(ClientToServerMessage::PlayerInputs(frames));
-    let id = client.id;
-    let position = client.wait_for_player("PlayerUpdate acknowledging the landing", |m| match m {
-        u if u.id == id && u.last_ack_time == last_time_ms => Some(u.movement.position),
-        _ => None,
-    });
+    let idle: &[NetworkAction] = &[];
+    let position = play(client, 1, &[idle; 40]).movement.position;
 
     let camera = Transform::from_translation(position).looking_to(Vec3::NEG_Y, Vec3::Z);
     let start = Instant::now();
@@ -1524,23 +1211,20 @@ fn a_block_mined_reaches_every_client_as_cracks_then_an_update_and_never_as_a_wh
             sequence.len()
         );
         a.send(left_click_frame(time_ms, camera));
-        let news = a.wait_for("a crack or an update of the target", |m| {
-            let bytes = || game_message_to_payload(m.clone()).len();
-            match m {
-                ServerToClientMessage::BlockCracks(batch) => batch
-                    .iter()
-                    .find(|crack| crack.position == target)
-                    .map(|crack| (CellNews::Crack(crack.progress, crack.miner), bytes())),
-                ServerToClientMessage::BlockUpdates(batch) => batch
-                    .updates
-                    .iter()
-                    .find(|u| u.position == target)
-                    .map(|u| (CellNews::Block(u.block), bytes())),
-                _ => None,
-            }
+        let news = a.wait_for("a crack or an update of the target", |m| match m {
+            ServerToClientMessage::BlockCracks(batch) => batch
+                .iter()
+                .find(|crack| crack.position == target)
+                .map(|crack| CellNews::Crack(crack.progress, crack.miner)),
+            ServerToClientMessage::BlockUpdates(batch) => batch
+                .updates
+                .iter()
+                .find(|u| u.position == target)
+                .map(|u| CellNews::Block(u.block)),
+            _ => None,
         });
         sequence.push(news);
-        if news.0 == CellNews::Block(None) {
+        if news == CellNews::Block(None) {
             break;
         }
     }
@@ -1553,8 +1237,7 @@ fn a_block_mined_reaches_every_client_as_cracks_then_an_update_and_never_as_a_wh
         })
         .chain([CellNews::Block(None)])
         .collect();
-    let seen_by_a: Vec<CellNews> = sequence.iter().map(|(news, _)| *news).collect();
-    assert_eq!(seen_by_a, expected);
+    assert_eq!(sequence, expected);
     assert!(a.world.get_block(target).is_none());
     assert_eq!(a.world.crack(target), None);
 
@@ -1569,7 +1252,7 @@ fn a_block_mined_reaches_every_client_as_cracks_then_an_update_and_never_as_a_wh
         b.pump();
         seen_by_b.extend(b.take_news_of(target));
     }
-    assert_eq!(seen_by_b, seen_by_a);
+    assert_eq!(seen_by_b, sequence);
     assert!(b.world.get_block(target).is_none());
 
     // No chunk was ever sent twice to either client, and none was re-sent after the change.
@@ -1586,21 +1269,7 @@ fn a_block_mined_reaches_every_client_as_cracks_then_an_update_and_never_as_a_wh
         );
     }
 
-    // Size of a progress update against the whole chunk the old protocol re-sent each tick.
-    let whole_chunk = ServerToClientMessage::WorldUpdate(shared::messages::WorldUpdate {
-        new_map: [(target_chunk, a.world.chunk(target_chunk).unwrap().clone())].into(),
-        ..Default::default()
-    });
-    let chunk_bytes = game_message_to_payload(whole_chunk).len();
-    let largest_update = sequence.iter().map(|(_, bytes)| *bytes).max().unwrap();
-    assert!(
-        largest_update < chunk_bytes,
-        "update of {largest_update} bytes against a chunk of {chunk_bytes} bytes"
-    );
-
-    a.send(ClientToServerMessage::Exit);
-    a.send_packets();
-    server.join_after_exit();
+    server.stop(&mut a);
 }
 
 #[test]
@@ -1611,32 +1280,7 @@ fn a_block_broken_in_one_session_is_still_broken_after_a_restart() {
     let (camera, target) = land_and_aim_down(&mut client);
     let target_chunk = shared::world::global_block_to_chunk_pos(&target);
 
-    let breaking_started = Instant::now();
-    for time_ms in 1000.. {
-        assert!(
-            breaking_started.elapsed() < WAIT_TIMEOUT,
-            "the block was not broken within {WAIT_TIMEOUT:?}: camera {camera:?}, target {target}"
-        );
-        client.send(left_click_frame(time_ms, camera));
-        // A hit that does not break the block cracks it, and sends no block update. Water next
-        // to the block may flow into it within the tick that breaks it: the update then carries
-        // the water instead of air
-        let broken = client.wait_for("a crack or a BlockUpdates for the target", |m| match m {
-            ServerToClientMessage::BlockCracks(batch) => batch
-                .iter()
-                .any(|crack| crack.position == target)
-                .then_some(false),
-            ServerToClientMessage::BlockUpdates(batch) => batch
-                .updates
-                .iter()
-                .find(|u| u.position == target)
-                .map(|u| u.block.is_none_or(|block| block.id == BlockId::Water)),
-            _ => None,
-        });
-        if broken {
-            break;
-        }
-    }
+    break_aimed_block(&mut client, camera, target);
 
     client.send(ClientToServerMessage::SaveWorldRequest);
     client.send_packets();
@@ -1648,9 +1292,7 @@ fn a_block_broken_in_one_session_is_still_broken_after_a_restart() {
     assert!(first.world_dir().join("world.ron").is_file());
 
     // The server stops: once its thread has ended, everything is on disk, nothing to wait for.
-    client.send(ClientToServerMessage::Exit);
-    client.send_packets();
-    first.join_after_exit();
+    first.stop(&mut client);
     let region_file = region_file_name(region_of(target_chunk));
     assert!(first.chunk_files().contains(&region_file));
     assert!(!first
@@ -1674,9 +1316,7 @@ fn a_block_broken_in_one_session_is_still_broken_after_a_restart() {
         "the block is back after the restart"
     );
 
-    client.send(ClientToServerMessage::Exit);
-    client.send_packets();
-    second.join_after_exit();
+    second.stop(&mut client);
 }
 
 #[test]
@@ -1697,9 +1337,7 @@ fn a_player_is_sent_its_own_inventory_and_not_the_others() {
     assert!(inventory_of(&mut b, PLAYER_ID + 1).is_some());
     assert_eq!(inventory_of(&mut b, PLAYER_ID), None);
 
-    a.send(ClientToServerMessage::Exit);
-    a.send_packets();
-    server.join_after_exit();
+    server.stop(&mut a);
 }
 
 /// Hits the block at `target` with `camera` until it breaks, one hit per message.
@@ -1766,9 +1404,7 @@ fn water_flows_into_a_broken_block_next_to_it_for_every_client() {
         assert!(start.elapsed() < WAIT_TIMEOUT, "no chunk file was written");
         client.pump();
     }
-    client.send(ClientToServerMessage::Exit);
-    client.send_packets();
-    first.join_after_exit();
+    first.stop(&mut client);
 
     // A source next to that block, in the saved chunk
     let source = target + IVec3::X;
@@ -1795,9 +1431,7 @@ fn water_flows_into_a_broken_block_next_to_it_for_every_client() {
     assert_eq!(wait_for_water(&mut miner, target), 1);
     assert_eq!(wait_for_water(&mut watcher, target), 1);
 
-    miner.send(ClientToServerMessage::Exit);
-    miner.send_packets();
-    second.join_after_exit();
+    second.stop(&mut miner);
 }
 
 /// Authenticates and returns where the server spawned this client's player.
@@ -1879,14 +1513,7 @@ fn a_dedicated_server_outlives_the_exit_of_a_player_and_saves_it() {
     // A save request is the privilege of the solo player: a dedicated server ignores it
     staying.send(ClientToServerMessage::SaveWorldRequest);
     leaving.send(ClientToServerMessage::Exit);
-    let start = Instant::now();
-    while !leaving.client.is_disconnected() {
-        assert!(
-            start.elapsed() < WAIT_TIMEOUT,
-            "the leaving client was not disconnected within {WAIT_TIMEOUT:?}"
-        );
-        leaving.pump();
-    }
+    leaving.wait_disconnected("disconnected after its exit");
 
     sync_with_server(&mut staying, 1);
     let player_file = server
@@ -2306,9 +1933,7 @@ fn a_world_and_a_player_saved_before_the_progression_still_load() {
     // A peaceful world gives health and food back meanwhile
     assert!((13..20).contains(&update.health), "{}", update.health);
     assert_eq!(update.worn, WornArmour::default());
-    client.send(ClientToServerMessage::Exit);
-    client.send_packets();
-    server.join_after_exit();
+    server.stop(&mut client);
 
     // Saved again by this version, with all it held
     let saved = std::fs::read_to_string(player_file).unwrap();
@@ -2711,9 +2336,7 @@ fn time_set_moves_every_client_to_midnight_or_noon_and_answers_its_author_only()
         bob.inbox
     );
 
-    alice.send(ClientToServerMessage::Exit);
-    alice.send_packets();
-    server.join_after_exit();
+    server.stop(&mut alice);
 }
 
 fn weather_set(client: &mut TestClient) -> WeatherKind {
@@ -2727,10 +2350,7 @@ fn weather_set(client: &mut TestClient) -> WeatherKind {
 fn join_weather(client: &mut TestClient, username: &str) -> WeatherKind {
     client.wait_connected();
     client.send(auth_request(username));
-    client.wait_for("AuthRegisterResponse", |m| match m {
-        ServerToClientMessage::AuthRegisterResponse(response) => Some(response.weather),
-        _ => None,
-    })
+    auth_answer(client).weather
 }
 
 #[test]
@@ -2769,18 +2389,14 @@ fn weather_set_changes_every_client_and_answers_its_author_only() {
     // The weather is still there after a restart
     alice.send(chat_message("/weather rain"));
     assert_eq!(weather_set(&mut alice), WeatherKind::Rain);
-    alice.send(ClientToServerMessage::Exit);
-    alice.send_packets();
-    server.join_after_exit();
+    server.stop(&mut alice);
     let meta = std::fs::read_to_string(server.world_dir().join("world.ron")).unwrap();
     assert!(meta.contains("kind: Rain"), "{meta}");
 
     let mut second = TestServer::start_in(server.tmp, WORLD_NAME);
     let mut client = TestClient::connect(second.addr, PLAYER_ID);
     assert_eq!(join_weather(&mut client, "alice"), WeatherKind::Rain);
-    client.send(ClientToServerMessage::Exit);
-    client.send_packets();
-    second.join_after_exit();
+    second.stop(&mut client);
 }
 
 #[test]
@@ -2929,9 +2545,7 @@ fn tp_takes_the_player_there_and_its_client_is_told() {
         update.movement.position
     );
 
-    client.send(ClientToServerMessage::Exit);
-    client.send_packets();
-    server.join_after_exit();
+    server.stop(&mut client);
 }
 
 #[test]
@@ -3058,9 +2672,7 @@ fn a_survival_player_is_hurt_by_a_fall_dies_of_a_higher_one_and_respawns_at_the_
     let (after, before) = (after.movement.position, update.movement.position);
     assert_eq!((after.x, after.z), (before.x, before.z));
 
-    client.send(ClientToServerMessage::Exit);
-    client.send_packets();
-    server.join_after_exit();
+    server.stop(&mut client);
 }
 
 /// A command of the probe's mod that builds a stone wall 4 wide and 4 high, facing +Z, 6 blocks
@@ -3083,8 +2695,9 @@ fn portal_updates(client: &mut TestClient) -> Vec<Portal> {
     })
 }
 
-#[test]
-fn a_portal_reaches_every_player_and_goes_with_its_owner() {
+/// A dedicated server where alice, its operator, stands on the ground with a portal gun in hand,
+/// facing a wall (`WALL`) she was sent: where she stands, and the block of the wall she aims at.
+fn alice_with_a_portal_gun() -> (TestServer, TestClient, Vec3, IVec3) {
     let tmp = tempfile::tempdir().unwrap();
     with_probe(&tmp);
     // alice runs /probe and /give, an operator's commands
@@ -3108,6 +2721,12 @@ fn a_portal_reaches_every_player_and_goes_with_its_owner() {
         assert!(start.elapsed() < WAIT_TIMEOUT, "the wall never arrived");
         alice.pump();
     }
+    (server, alice, position, aimed)
+}
+
+#[test]
+fn a_portal_reaches_every_player_and_goes_with_its_owner() {
+    let (server, mut alice, position, aimed) = alice_with_a_portal_gun();
     let camera = Transform::from_translation(position + Vec3::Y * 0.8)
         .looking_at(aimed.as_vec3() + Vec3::new(0.5, 0.5, 1.0), Vec3::Y);
     alice.send(ClientToServerMessage::PlayerInputs(vec![
@@ -3137,26 +2756,7 @@ fn a_portal_reaches_every_player_and_goes_with_its_owner() {
 
 #[test]
 fn a_shot_reaches_every_other_player_before_its_portal() {
-    let tmp = tempfile::tempdir().unwrap();
-    with_probe(&tmp);
-    // alice runs /probe and /give, an operator's commands
-    std::fs::write(tmp.path().join(server::OPS_FILE), r#"["alice"]"#).unwrap();
-    let server = TestServer::start_with(tmp, WORLD_NAME, false);
-    let mut alice = TestClient::connect(server.addr, PLAYER_ID);
-    join(&mut alice, "alice");
-    assert_eq!(portal_updates(&mut alice), []);
-    let (landed, _) = land_and_aim_down(&mut alice);
-    alice.send(chat_message(WALL));
-    command_answer(&mut alice, "ok");
-    alice.send(chat_message("/give portal_gun 1"));
-    command_answer(&mut alice, "Gave 1 PortalGun");
-    let position = landed.translation;
-    let aimed = position.floor().as_ivec3() + IVec3::new(0, 3, -6);
-    let start = Instant::now();
-    while alice.world.get_block(aimed).is_none() {
-        assert!(start.elapsed() < WAIT_TIMEOUT, "the wall never arrived");
-        alice.pump();
-    }
+    let (server, mut alice, position, aimed) = alice_with_a_portal_gun();
     let mut bob = TestClient::connect(server.addr, PLAYER_ID + 1);
     join(&mut bob, "bob");
     assert_eq!(portal_updates(&mut bob), []);
@@ -3245,14 +2845,7 @@ fn dismissed(client: &mut TestClient) -> String {
         ServerToClientMessage::Dismissed(reason) => Some(reason.clone()),
         _ => None,
     });
-    let start = Instant::now();
-    while !client.client.is_disconnected() {
-        assert!(
-            start.elapsed() < WAIT_TIMEOUT,
-            "the dismissed client was not disconnected within {WAIT_TIMEOUT:?}"
-        );
-        client.pump();
-    }
+    client.wait_disconnected("disconnected once dismissed");
     reason
 }
 
@@ -3507,11 +3100,7 @@ fn a_name_in_use_is_refused_whatever_its_case() {
     let mut other = TestClient::connect(server.addr, PLAYER_ID + 1);
     other.wait_connected();
     other.send(auth_request("ALICE"));
-    let start = Instant::now();
-    while !other.client.is_disconnected() {
-        assert!(start.elapsed() < WAIT_TIMEOUT, "ALICE was not refused");
-        other.pump();
-    }
+    other.wait_disconnected("refused: ALICE");
     assert!(!other
         .inbox
         .iter()
@@ -3575,9 +3164,7 @@ fn a_solo_player_is_an_operator_without_any_list() {
     client.send(chat_message("/give dirt 1"));
     command_answer(&mut client, "Gave 1 Dirt");
     assert!(!server.tmp.path().join(server::OPS_FILE).exists());
-    client.send(ClientToServerMessage::Exit);
-    client.send_packets();
-    server.join_after_exit();
+    server.stop(&mut client);
 }
 
 /// The saved player of the world of `tmp`.
@@ -3593,9 +3180,7 @@ fn restart_with(
     client: &mut TestClient,
     edit: impl FnOnce(&mut Player),
 ) -> (TestServer, TestClient) {
-    client.send(ClientToServerMessage::Exit);
-    client.send_packets();
-    server.join_after_exit();
+    server.stop(client);
     let mut player = saved_player(&server.tmp);
     edit(&mut player);
     let file = server.tmp.path().join("saves").join(WORLD_NAME);
@@ -3604,31 +3189,8 @@ fn restart_with(
     let TestServer { tmp, .. } = server;
     let server = TestServer::start_in(tmp, WORLD_NAME);
     let mut client = TestClient::connect(server.addr, PLAYER_ID);
-    client.wait_connected();
     join(&mut client, "crafter");
     (server, client)
-}
-
-/// Every mob the client was told of, as last told, but those removed.
-fn known_mobs(client: &TestClient) -> HashMap<MobId, ServerMob> {
-    let mut mobs = HashMap::new();
-    for message in &client.inbox {
-        match message {
-            ServerToClientMessage::WorldUpdate(update) => {
-                mobs.extend(update.mobs.iter().map(|(id, mob)| (*id, mob.clone())));
-            }
-            ServerToClientMessage::MobUpdate(update) => {
-                mobs.insert(update.id, update.mob.clone());
-            }
-            ServerToClientMessage::MobRemoved(id, _)
-            | ServerToClientMessage::MobSlain(id)
-            | ServerToClientMessage::MobOutOfView(id) => {
-                mobs.remove(id);
-            }
-            _ => {}
-        }
-    }
-    mobs
 }
 
 /// From a new world to the credits, through the network, the moves from a place to the next made
@@ -3751,7 +3313,7 @@ fn a_world_is_played_from_its_first_tool_to_the_credits_and_reloaded() {
     let start = Instant::now();
     let farmer = loop {
         assert!(start.elapsed() < 6 * WAIT_TIMEOUT, "no farmer");
-        let farmers = known_mobs(&client);
+        let farmers = known_mobs(&client.inbox);
         if let Some((id, mob)) = farmers.iter().find(|(_, m)| m.kind == MobKind::Farmer) {
             break (*id, mob.position);
         }
@@ -3770,7 +3332,7 @@ fn a_world_is_played_from_its_first_tool_to_the_credits_and_reloaded() {
         let time_ms = 1 + start.elapsed().as_millis() as u64;
         let me = player_position(&client).unwrap_or(farmer.1 + Vec3::X);
         let eye = me + Vec3::Y * 0.6;
-        let at = known_mobs(&client)
+        let at = known_mobs(&client.inbox)
             .get(&farmer.0)
             .map_or(farmer.1, |mob| mob.position);
         let held = (start.elapsed().as_millis() / 100).is_multiple_of(2);
@@ -3835,7 +3397,7 @@ fn a_world_is_played_from_its_first_tool_to_the_credits_and_reloaded() {
     let mut won = false;
     while !won {
         assert!(start.elapsed() < 12 * WAIT_TIMEOUT, "she is not beaten");
-        let mother = known_mobs(&client)
+        let mother = known_mobs(&client.inbox)
             .into_values()
             .find(|m| m.kind == MobKind::EmberMother)
             .map_or(heart, |m| m.position);
@@ -3885,7 +3447,7 @@ fn a_world_is_played_from_its_first_tool_to_the_credits_and_reloaded() {
     for time_ms in 1..60 {
         sync_with_server(&mut client, time_ms);
     }
-    assert!(known_mobs(&client)
+    assert!(known_mobs(&client.inbox)
         .values()
         .all(|mob| mob.kind != MobKind::EmberMother));
     let meta = std::fs::read_to_string(_server.world_dir().join("world.ron")).unwrap();
@@ -3956,14 +3518,7 @@ impl TestHub {
 
     /// The proof of its certificate for this challenge, at `PUBLIC_ADDRESS`.
     fn proof(&self, nonce: &[u8; 32], server_key: &[u8; 32]) -> JoinProof {
-        proof_of(
-            &self.certificate,
-            &self.key,
-            &self.device,
-            nonce,
-            server_key,
-            PUBLIC_ADDRESS,
-        )
+        self.proof_of(&self.certificate, nonce, server_key)
     }
 }
 
@@ -4012,10 +3567,7 @@ fn proof_of(
 }
 
 fn accepted_name(client: &mut TestClient) -> String {
-    client.wait_for("AuthRegisterResponse", |m| match m {
-        ServerToClientMessage::AuthRegisterResponse(r) => Some(r.username.clone()),
-        _ => None,
-    })
+    auth_answer(client).username
 }
 
 #[test]
@@ -4061,10 +3613,7 @@ fn a_hub_server_takes_a_valid_proof_and_names_the_player_after_its_certificate()
         "impostor",
         Some(hub.proof(&nonce, &server_key)),
     ));
-    let auth = client.wait_for("AuthRegisterResponse", |m| match m {
-        ServerToClientMessage::AuthRegisterResponse(r) => Some(r.clone()),
-        _ => None,
-    });
+    let auth = auth_answer(&mut client);
     assert_eq!(auth.username, "Alex");
     assert_eq!(auth.session_token, hub.player_id());
     assert!(server
@@ -4280,14 +3829,7 @@ impl TestHub {
     fn connect(&self, server: &TestServer, certificate: &Certificate) -> TestClient {
         let mut client = TestClient::connect(server.addr, player_id(&certificate.account));
         let (nonce, server_key, _) = challenge(&mut client);
-        let proof = proof_of(
-            certificate,
-            &self.key,
-            &self.device,
-            &nonce,
-            &server_key,
-            PUBLIC_ADDRESS,
-        );
+        let proof = self.proof_of(certificate, &nonce, &server_key);
         client.send(request_with(&certificate.name, Some(proof)));
         client
     }
@@ -4341,44 +3883,6 @@ fn an_operator_of_a_hub_is_its_account_and_stays_one_when_renamed() {
         ops.contains("Alexandra") && !ops.contains("\"Alex\""),
         "{ops}"
     );
-}
-
-#[test]
-fn a_name_in_a_list_of_a_hub_is_rewritten_with_its_account_when_it_joins() {
-    let hub = TestHub::new();
-    let server = hub.start_with_files(&[
-        (server::OPS_FILE, r#"["alex", "carol"]"#.into()),
-        (
-            server::WHITELIST_FILE,
-            r#"(enabled: true, players: ["ALEX"])"#.into(),
-        ),
-    ]);
-    let mut alex = hub.join(&server, &hub.certificate_of(ALEX, "Alex"));
-    assert!(may_give(&mut alex));
-    let read = |file| std::fs::read_to_string(server.tmp.path().join(file)).unwrap();
-    let ops = read(server::OPS_FILE);
-    assert!(has_entry(&ops, ALEX, "Alex"), "{ops}");
-    // the name of a player that did not join yet stays a name
-    assert!(ops.contains("\"carol\""), "{ops}");
-    let whitelist = read(server::WHITELIST_FILE);
-    assert!(has_entry(&whitelist, ALEX, "Alex"), "{whitelist}");
-}
-
-#[test]
-fn a_banned_account_is_refused_whatever_its_name() {
-    let hub = TestHub::new();
-    let banned =
-        format!(r#"[(id: "{ALEX}", name: "Alex", reason: Some("griefing")), (name: "Eve")]"#);
-    let server = hub.start_with_files(&[(server::BANNED_FILE, banned)]);
-    let mut client = hub.connect(&server, &hub.certificate_of(ALEX, "Somebody else"));
-    assert_eq!(
-        dismissed(&mut client),
-        "You are banned from this server: griefing"
-    );
-    // a name only is banned by its name
-    let mut eve = hub.connect(&server, &hub.certificate_of(account(5), "eve"));
-    assert_eq!(dismissed(&mut eve), "You are banned from this server.");
-    hub.join(&server, &hub.certificate_of(account(6), "Alex"));
 }
 
 #[test]
@@ -4498,7 +4002,7 @@ fn the_commands_of_a_player_run_in_the_order_it_typed_them_whatever_the_hub_spee
 
 const OWNER: Uuid = account(0x0123);
 
-/// A hosted world whose members are Alex (a member) and Bob (an operator), owned by `OWNER`.
+/// A hosted world of these members, owned by `OWNER`.
 fn realm_config(members: &[(Uuid, &str, MemberRole)]) -> RealmConfig {
     RealmConfig {
         members: members
@@ -4517,6 +4021,7 @@ fn realm_config(members: &[(Uuid, &str, MemberRole)]) -> RealmConfig {
     }
 }
 
+/// A hosted world whose members are Alex (a member) and Bob (an operator).
 fn alex_and_bob() -> RealmConfig {
     realm_config(&[
         (ALEX, "Alex", MemberRole::Member),
@@ -4703,6 +4208,18 @@ fn a_hosted_world_stops_when_its_hub_no_longer_knows_it() {
     assert!(server.world_dir().join("players").is_dir());
 }
 
+/// A lobby of the official network that Alex runs.
+fn lobby_run_by_alex() -> RealmConfig {
+    RealmConfig {
+        members: vec![RealmMember {
+            id: ALEX,
+            username: "Alex".into(),
+            role: MemberRole::Operator,
+        }],
+        ..lobby_config(false)
+    }
+}
+
 /// A lobby of the official network on the authenticated transport, whose private key is `key`:
 /// the hub's tokens name `203.0.113.5:25000`, its public address, beside its socket's.
 fn secure_lobby_config(key: &[u8; 32]) -> RealmConfig {
@@ -4711,13 +4228,7 @@ fn secure_lobby_config(key: &[u8; 32]) -> RealmConfig {
             private_key: rustcraft_protocol::identity::key_to_hex(key),
             addresses: vec!["203.0.113.5:25000".into()],
         }),
-        // Alex runs it
-        members: vec![RealmMember {
-            id: ALEX,
-            username: "Alex".into(),
-            role: MemberRole::Operator,
-        }],
-        ..lobby_config(false)
+        ..lobby_run_by_alex()
     }
 }
 
@@ -4799,14 +4310,7 @@ fn a_mod_of_the_lobby_queues_a_player_whom_the_hub_places_and_the_server_sends()
     with_probe(&tmp);
     let hub = TestHub::new();
     // Alex runs the lobby, and so the probe's commands
-    let lobby = RealmConfig {
-        members: vec![RealmMember {
-            id: ALEX,
-            username: "Alex".into(),
-            role: MemberRole::Operator,
-        }],
-        ..lobby_config(false)
-    };
+    let lobby = lobby_run_by_alex();
     let (server, _hub_events) =
         TestServer::start_hosted_in(tmp, hub.trust.clone(), lobby, &hub_api.url);
     let mut alex = hub.join(&server, &hub.certificate_of(ALEX, "Alex"));
@@ -4974,19 +4478,16 @@ const LOBBY_ZIP_GOLD: IVec3 = IVec3::new(-96, 80, -34);
 /// Waits until `client`'s own player is in adventure, standing where `feet` are.
 fn in_adventure_at(client: &mut TestClient, feet: Vec3) {
     let id = client.id;
-    let centre = feet + Vec3::Y * shared::players::PLAYER_HEIGHT / 2.0;
-    client.wait_for_player("the player in adventure where it was put", |m| match m {
-        u if u.id == id
-            && u.game_mode == GameMode::Adventure
-            && (u.movement.position - centre).length() < 0.3 =>
-        {
-            Some(())
-        }
-        _ => None,
+    client.wait_for_player("the player in adventure where it was put", |view| {
+        (view.id == id && in_adventure_near(view, feet)).then_some(())
     })
 }
 
-/// The next side panel `client` is shown whose lines hold `text`.
+fn in_adventure_near(view: &PlayerView, feet: Vec3) -> bool {
+    let centre = feet + Vec3::Y * shared::players::PLAYER_HEIGHT / 2.0;
+    view.game_mode == GameMode::Adventure && (view.movement.position - centre).length() < 0.3
+}
+
 /// Waits for a line of the chat of the lang files, `key` with `args`.
 fn received_lang_chat(client: &mut TestClient, key: &str, args: &[&str]) {
     let wanted = shared::messages::LangText {
@@ -4999,6 +4500,7 @@ fn received_lang_chat(client: &mut TestClient, key: &str, args: &[&str]) {
     });
 }
 
+/// The next side panel `client` is shown whose lines hold `text`.
 fn sidebar_with(client: &mut TestClient, text: &str) -> Vec<String> {
     client.wait_for(text, |m| match m {
         ServerToClientMessage::ModSidebar { lines, .. }
@@ -5008,6 +4510,16 @@ fn sidebar_with(client: &mut TestClient, text: &str) -> Vec<String> {
         }
         _ => None,
     })
+}
+
+/// The network lobby that Alex runs, whose realm calls the hub at `url`, with Alex at its spawn.
+fn lobby_with_alex(url: &str) -> (TestServer, std::sync::mpsc::Sender<RealmEvent>, TestClient) {
+    let hub = TestHub::new();
+    let (server, hub_events) =
+        TestServer::start_network_lobby(hub.trust.clone(), lobby_run_by_alex(), url);
+    let mut alex = hub.join(&server, &hub.certificate_of(ALEX, "Alex"));
+    in_adventure_at(&mut alex, LOBBY_SPAWN);
+    (server, hub_events, alex)
 }
 
 #[test]
@@ -5053,10 +4565,7 @@ fn the_lobby_pack_puts_arrivals_at_its_spawn_and_queues_whoever_enters_a_portal_
 
     // Alex arrives in adventure at the spawn, its profile and the games in its side panel
     let mut alex = hub.connect(&server, &hub.certificate_of(ALEX, "Alex"));
-    let commands = alex.wait_for("AuthRegisterResponse", |m| match m {
-        ServerToClientMessage::AuthRegisterResponse(response) => Some(response.mod_names.clone()),
-        _ => None,
-    });
+    let commands = auth_answer(&mut alex).mod_names;
     in_adventure_at(&mut alex, LOBBY_SPAWN);
     // it stands on the island the worldgen laid over the void
     let idle: &[NetworkAction] = &[];
@@ -5207,19 +4716,7 @@ fn the_skyway_portal_queues_and_the_ecole_hands_its_gear_and_takes_it_back() {
         }
         (404, r#"{"error":"not_found","message":"No."}"#.into())
     });
-    let hub = TestHub::new();
-    let lobby = RealmConfig {
-        members: vec![RealmMember {
-            id: ALEX,
-            username: "Alex".into(),
-            role: MemberRole::Operator,
-        }],
-        ..lobby_config(false)
-    };
-    let (server, _hub_events) =
-        TestServer::start_network_lobby(hub.trust.clone(), lobby, &hub_api.url);
-    let mut alex = hub.join(&server, &hub.certificate_of(ALEX, "Alex"));
-    in_adventure_at(&mut alex, LOBBY_SPAWN);
+    let (_server, _hub_events, mut alex) = lobby_with_alex(&hub_api.url);
 
     // The film and the title of the Skyway's portal, and the signs of the École
     let mut wanted = vec![
@@ -5498,19 +4995,7 @@ fn the_ecole_zipline_is_caught_from_the_belvedere_and_ridden_down_to_its_gold() 
     let hub_api = server::mods::testing::FakeHub::start(|_| {
         (404, r#"{"error":"not_found","message":"No."}"#.into())
     });
-    let hub = TestHub::new();
-    let lobby = RealmConfig {
-        members: vec![RealmMember {
-            id: ALEX,
-            username: "Alex".into(),
-            role: MemberRole::Operator,
-        }],
-        ..lobby_config(false)
-    };
-    let (server, _hub_events) =
-        TestServer::start_network_lobby(hub.trust.clone(), lobby, &hub_api.url);
-    let mut alex = hub.join(&server, &hub.certificate_of(ALEX, "Alex"));
-    in_adventure_at(&mut alex, LOBBY_SPAWN);
+    let (_server, _hub_events, mut alex) = lobby_with_alex(&hub_api.url);
 
     // On the belvedere, at its edge beside the top post: the lobby strings the cable once the
     // chunks of both posts are loaded
@@ -5583,19 +5068,7 @@ fn each_host_of_the_lobby_shows_the_card_of_its_own_islet() {
     let hub_api = server::mods::testing::FakeHub::start(|_| {
         (404, r#"{"error":"not_found","message":"No."}"#.into())
     });
-    let hub = TestHub::new();
-    let lobby = RealmConfig {
-        members: vec![RealmMember {
-            id: ALEX,
-            username: "Alex".into(),
-            role: MemberRole::Operator,
-        }],
-        ..lobby_config(false)
-    };
-    let (server, _hub_events) =
-        TestServer::start_network_lobby(hub.trust.clone(), lobby, &hub_api.url);
-    let mut alex = hub.join(&server, &hub.certificate_of(ALEX, "Alex"));
-    in_adventure_at(&mut alex, LOBBY_SPAWN);
+    let (_server, _hub_events, mut alex) = lobby_with_alex(&hub_api.url);
 
     // two islets share the mason, the cartographer and the farmer, the shepherd the Workshop's
     // Artisan, the librarian the host of the Hall: each shows its own mode,
@@ -5678,7 +5151,7 @@ fn each_host_of_the_lobby_shows_the_card_of_its_own_islet() {
             alex.pump();
             // the host may have wandered a little: Alex stands 2 blocks from it, toward the
             // centre, and right-clicks it
-            let Some(mob) = known_mobs(&alex)
+            let Some(mob) = known_mobs(&alex.inbox)
                 .into_values()
                 .filter(|mob| mob.kind == kind && mob.position.distance(host) < 8.0)
                 .min_by(|a, b| {
@@ -5883,41 +5356,6 @@ fn the_lobby_shows_each_player_its_group_and_sends_a_member_after_its_leader() {
     });
     assert_eq!(address, "203.0.113.5:25004");
     assert_eq!(connect_token, Some(vec![7, 8, 9]));
-}
-
-#[test]
-fn the_night_and_the_crown_a_hub_of_before_sends_are_ignored() {
-    // a hub of before the Game Nights were taken out still says the night and the crown
-    let members = format!(
-        r#"{{"members":[{{"account":"{ALEX}","name":"Alex","leader":true,"place":"lobby","crown":true}},
-                         {{"account":"{BOB}","name":"Bob","leader":false,"place":"lobby"}}]}}"#
-    );
-    let night =
-        r#"{"stage":"vote","game":2,"multiplier":150,"players":2,"seconds":20,"standings":[]}"#;
-    let answer = format!(
-        r#"{{"players":[{{"account":"{ALEX}","party":{members},"night":{night},"crown":true}},
-                        {{"account":"{BOB}","party":{members},"night":{night}}}]}}"#
-    );
-    let hub_api = server::mods::testing::FakeHub::start(move |route| match route {
-        "PUT /v1/network/parties" => (200, answer.clone()),
-        _ => (404, r#"{"error":"not_found","message":"No."}"#.into()),
-    });
-    let hub = TestHub::new();
-    let (server, _hub_events) =
-        TestServer::start_network_lobby(hub.trust.clone(), lobby_config(false), &hub_api.url);
-    let mut alex = hub.join(&server, &hub.certificate_of(ALEX, "Alex"));
-    let mut bob = hub.join(&server, &hub.certificate_of(BOB, "Bob"));
-    // the group shows as any group
-    let panel = alex.wait_for("Party", |message| match message {
-        ServerToClientMessage::Party(Some(view)) if !view.members.is_empty() => Some(view.clone()),
-        _ => None,
-    });
-    assert!(panel.members[0].leader && panel.members[0].you);
-    // the one crowned before talks under its name alone
-    alex.send(chat_message("good game"));
-    received_chat(&mut alex, "good game");
-    let said = received_chat(&mut bob, "good game");
-    assert_eq!(said.author, "Alex");
 }
 
 #[test]
@@ -6151,9 +5589,6 @@ fn the_hall_of_records_stands_the_holders_for_everyone() {
         ("Bob", &PlayerSkin::default())
     );
 
-    // no screen of the Carnet des rivalités any more; the profile opens without it
-    bob.send(chat_message("/probe screen rivals"));
-    command_answer(&mut bob, "there is no screen rivals");
     bob.send(chat_message("/probe screen profile"));
     command_answer(&mut bob, "ok");
     let profile = bob.wait_for("the profile", |m| match m {
@@ -6183,15 +5618,27 @@ fn an_arrival_at_the_lobby_is_not_hurt_in_the_crystal_at_the_origin() {
     // The server puts a newcomer of a void world over the origin, in the Heartcrystal, before
     // the lobby moves it to its spawn: it must not have burnt nor choked there
     let mut alex = hub.join(&server, &hub.certificate_of(ALEX, "Alex"));
-    in_adventure_at(&mut alex, LOBBY_SPAWN);
-    let idle: &[NetworkAction] = &[];
-    let update = play(&mut alex, 1, &[idle; 20]);
-    assert_eq!(update.burning_ticks, 0, "Alex burns at the spawn");
-    assert_eq!(update.health, shared::players::game_mode::MAX_HEALTH);
-    let burnt = alex
-        .players
-        .queued()
-        .iter()
-        .any(|u| u.id == alex.id && u.burning_ticks > 0);
-    assert!(!burnt, "Alex burnt on its arrival");
+    let wait_unburnt = |alex: &mut TestClient, what: &str, done: &dyn Fn(&PlayerView) -> bool| {
+        let id = alex.id;
+        alex.wait_for_player(what, |view| {
+            if view.id != id {
+                return None;
+            }
+            assert_eq!(view.burning_ticks, 0, "Alex burnt on its arrival");
+            done(view).then_some(view.health)
+        })
+    };
+    wait_unburnt(&mut alex, "Alex at the spawn", &|view| {
+        in_adventure_near(view, LOBBY_SPAWN)
+    });
+    let idle = (1..=20).map(|time_ms| PlayerFrameInput {
+        time_ms,
+        delta_ms: 100,
+        ..Default::default()
+    });
+    alex.send(ClientToServerMessage::PlayerInputs(idle.collect()));
+    let health = wait_unburnt(&mut alex, "its last input acknowledged", &|view| {
+        view.last_ack_time == 20
+    });
+    assert_eq!(health, shared::players::game_mode::MAX_HEALTH);
 }

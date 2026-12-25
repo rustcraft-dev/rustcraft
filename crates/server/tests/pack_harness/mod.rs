@@ -2,6 +2,7 @@
 //! content of the game, and a pack beside it, a real server on it, and a client that talks to
 //! it.
 
+use std::collections::HashMap;
 use std::net::{IpAddr, Ipv4Addr, UdpSocket};
 use std::path::{Path, PathBuf};
 use std::thread;
@@ -20,7 +21,7 @@ use shared::messages::{
 };
 use shared::players::game_mode::GameMode;
 use shared::players::Player;
-use shared::world::{raycast, BlockId, ChunkMap, RaycastResponse};
+use shared::world::{raycast, BlockId, ChunkMap, MobId, RaycastResponse, ServerMob};
 use shared::{
     game_message_to_payload, get_shared_renet_config, payload_to_game_message,
     ChannelResolvableExt, ContentSource, GameFolderPaths, GameServerConfig, ModSource,
@@ -125,6 +126,7 @@ pub fn game_folder(source: &Path, pack: &str) -> (tempfile::TempDir, GameFolderP
 }
 
 pub struct TestClient {
+    pub id: u64,
     pub client: RenetClient,
     pub transport: NetcodeClientTransport,
     pub inbox: Vec<ServerToClientMessage>,
@@ -133,6 +135,8 @@ pub struct TestClient {
     pub last_pump: Instant,
     /// The chunks the server sent, kept up to date by its updates.
     pub world: ChunkMap,
+    /// Every chunk received, in order, one entry per time it was sent.
+    pub chunk_arrivals: Vec<IVec3>,
     /// The time of the last input sent.
     pub time_ms: u64,
 }
@@ -158,31 +162,8 @@ impl TestClient {
         username: &str,
         client_id: u64,
     ) -> (Self, Content) {
-        let authentication = ClientAuthentication::Unsecure {
-            server_addr,
-            client_id,
-            user_data: None,
-            protocol_id: PROTOCOL_HASH,
-        };
-        let socket = UdpSocket::bind("127.0.0.1:0").unwrap();
-        let now = SystemTime::now()
-            .duration_since(SystemTime::UNIX_EPOCH)
-            .unwrap();
-        let mut client = Self {
-            client: RenetClient::new(get_shared_renet_config()),
-            transport: NetcodeClientTransport::new(now, authentication, socket).unwrap(),
-            inbox: Vec::new(),
-            players: server::testing::PlayerViews::new(client_id),
-            mob_batches: Default::default(),
-            last_pump: Instant::now(),
-            world: ChunkMap::default(),
-            time_ms: 0,
-        };
-        let start = Instant::now();
-        while !client.client.is_connected() {
-            assert!(start.elapsed() < WAIT_TIMEOUT, "the client did not connect");
-            client.pump();
-        }
+        let mut client = Self::connect(server_addr, client_id);
+        client.wait_connected();
         client.send(ClientToServerMessage::AuthRegisterRequest(
             AuthRegisterRequest {
                 username: username.to_string(),
@@ -197,6 +178,56 @@ impl TestClient {
         (client, content)
     }
 
+    pub fn connect(server_addr: std::net::SocketAddr, client_id: u64) -> Self {
+        let authentication = ClientAuthentication::Unsecure {
+            server_addr,
+            client_id,
+            user_data: None,
+            protocol_id: PROTOCOL_HASH,
+        };
+        Self::connect_with(authentication, client_id)
+    }
+
+    pub fn connect_with(authentication: ClientAuthentication, client_id: u64) -> Self {
+        let socket = UdpSocket::bind("127.0.0.1:0").unwrap();
+        let now = SystemTime::now()
+            .duration_since(SystemTime::UNIX_EPOCH)
+            .unwrap();
+        Self {
+            id: client_id,
+            client: RenetClient::new(get_shared_renet_config()),
+            transport: NetcodeClientTransport::new(now, authentication, socket).unwrap(),
+            inbox: Vec::new(),
+            players: server::testing::PlayerViews::new(client_id),
+            mob_batches: Default::default(),
+            last_pump: Instant::now(),
+            world: ChunkMap::default(),
+            chunk_arrivals: Vec::new(),
+            time_ms: 0,
+        }
+    }
+
+    /// Pumps until the netcode handshake is done.
+    pub fn wait_connected(&mut self) {
+        let start = Instant::now();
+        while !self.client.is_connected() {
+            assert!(start.elapsed() < WAIT_TIMEOUT, "the client did not connect");
+            self.pump();
+        }
+    }
+
+    /// Pumps until the server disconnected the client: past `WAIT_TIMEOUT`, `what` never
+    /// happened.
+    pub fn wait_disconnected(&mut self, what: &str) {
+        let start = Instant::now();
+        while !self.client.is_disconnected() {
+            assert!(start.elapsed() < WAIT_TIMEOUT, "never {what}");
+            self.pump();
+        }
+    }
+
+    /// Advances renet once and moves every received message into the inbox. Does nothing more
+    /// than sleep once the server has disconnected the client.
     pub fn pump(&mut self) {
         let dt = self.last_pump.elapsed();
         self.last_pump = Instant::now();
@@ -220,6 +251,12 @@ impl TestClient {
             ServerToClientMessage::WorldUpdate(update) => {
                 for (pos, chunk) in &update.new_map {
                     self.world.insert_chunk(*pos, chunk.clone());
+                    self.chunk_arrivals.push(*pos);
+                }
+            }
+            ServerToClientMessage::ChunkUnloads(chunks) => {
+                for pos in chunks {
+                    self.world.remove_chunk(*pos);
                 }
             }
             ServerToClientMessage::BlockUpdates(updates) => {
@@ -230,6 +267,12 @@ impl TestClient {
                             self.world.remove_block(update.position);
                         }
                     }
+                }
+            }
+            ServerToClientMessage::BlockCracks(cracks) => {
+                for crack in cracks {
+                    self.world
+                        .set_crack(crack.position, crack.progress, crack.miner);
                 }
             }
             _ => {}
@@ -424,6 +467,28 @@ impl TestClient {
     }
 }
 
+/// The mobs that the messages of `inbox` tell of, as last told, but those removed.
+pub fn known_mobs(inbox: &[ServerToClientMessage]) -> HashMap<MobId, ServerMob> {
+    let mut mobs = HashMap::new();
+    for message in inbox {
+        match message {
+            ServerToClientMessage::WorldUpdate(update) => {
+                mobs.extend(update.mobs.iter().map(|(id, mob)| (*id, mob.clone())));
+            }
+            ServerToClientMessage::MobUpdate(update) => {
+                mobs.insert(update.id, update.mob.clone());
+            }
+            ServerToClientMessage::MobRemoved(id, _)
+            | ServerToClientMessage::MobSlain(id)
+            | ServerToClientMessage::MobOutOfView(id) => {
+                mobs.remove(id);
+            }
+            _ => {}
+        }
+    }
+    mobs
+}
+
 /// A solo server of the world `world`, which reads its content files and runs no mod.
 pub fn solo_config(world: &str) -> GameServerConfig {
     GameServerConfig {
@@ -540,7 +605,7 @@ pub fn named(name: &str) -> BlockId {
 }
 
 /// Puts the player of the tests at `at` for its next join, flying in creative with nothing in
-/// its inventory: its file in the world says so. The game has no command that moves a player.
+/// its inventory: its file in the world says so.
 pub fn put_player(paths: &GameFolderPaths, at: Vec3) {
     let mut player = Player::new(CLIENT_ID, "delver".into(), at, Transform::default());
     player.game_mode = GameMode::Creative;
