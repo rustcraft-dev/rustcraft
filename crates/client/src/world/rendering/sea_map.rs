@@ -16,13 +16,12 @@
 //!   `SURFACE_OFFSET`, high byte then low byte. All four are 0 for a column not known.
 //!
 //! `chunk.wesl` reads it (`sea_column`) to colour the water by its depth, to light what lies
-//! under it, to ride the sea sheet on the swell and to hide the top faces under it; the code reads
-//! it through `SeaColumns`. A chunk column is scanned again when one of
-//! its chunks comes or goes or one of its blocks changes, on the task pool, and the distances to
-//! the shore of the chunk columns around it are worked out again once it is on the map.
+//! under it, to ride the sea sheet on the swell and to hide the top faces under it. A chunk
+//! column is scanned again when one of its chunks comes or goes or one of its blocks changes, on
+//! the task pool, and the distances to the shore of the chunk columns around it are worked out
+//! again once it is on the map.
 
 use bevy::asset::RenderAssetUsages;
-use bevy::ecs::system::SystemParam;
 use bevy::platform::collections::{HashMap, HashSet};
 use bevy::prelude::*;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
@@ -30,7 +29,8 @@ use bevy::tasks::{block_on, futures_lite::future};
 use shared::world::cartography::seen_through;
 use shared::world::liquid::{surface_height, SOURCE_LEVEL};
 use shared::world::{
-    BlockData, BlockId, Chunk, ChunkMap, Seam, MAX_VERTICAL_RENDER_DISTANCE, SEA_LEVEL,
+    world_position_to_chunk_position, BlockData, BlockId, Chunk, ChunkMap, Seam,
+    MAX_VERTICAL_RENDER_DISTANCE, SEA_LEVEL,
 };
 use shared::CHUNK_SIZE;
 
@@ -62,12 +62,13 @@ const SCANS_IN_FLIGHT: usize = 64;
 /// The chunk columns whose distances to the shore are worked out again in a frame at most.
 const SHORES_PER_FRAME: usize = 24;
 
-/// What the sea map holds of a column (`SeaColumns::at`).
+/// What the sea map holds of a column (`sea_column_at`).
+#[cfg(test)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SeaColumn {
     /// The height of the top of its water, or of its ground on land.
     pub surface: i32,
-    /// The blocks of water over its floor, 0 on land (`is_water`).
+    /// The blocks of water over its floor, 0 on land.
     pub depth: u32,
     /// How far it lies from the nearest column of land, in blocks: 0 on land, `SHORE_REACH` at
     /// most.
@@ -76,26 +77,6 @@ pub struct SeaColumn {
     /// of the water) at `SEA_LEVEL` under nothing but decorations. Not a lake higher up, water
     /// under a roof or flowing away. The sea sheet is drawn over it (`world/sea`).
     pub open: bool,
-}
-
-impl SeaColumn {
-    /// Whether the column is water at its top.
-    #[allow(
-        dead_code,
-        reason = "for the foam and the sound of the sea (lots L3, L4)"
-    )]
-    pub fn is_water(&self) -> bool {
-        self.depth > 0
-    }
-
-    /// The height of its floor: the top of the first block under its water.
-    #[allow(
-        dead_code,
-        reason = "for the foam and the sound of the sea (lots L3, L4)"
-    )]
-    pub fn floor(&self) -> i32 {
-        self.surface - self.depth as i32
-    }
 }
 
 /// A column as a scan of its blocks found it: the height of its surface and the depth of its
@@ -125,6 +106,7 @@ fn texel(scanned: Option<Scanned>) -> [u8; 4] {
 }
 
 /// The column of `texel`, if known.
+#[cfg(test)]
 fn column_of(texel: [u8; 4]) -> Option<SeaColumn> {
     let height = u16::from_be_bytes([texel[2], texel[3]]);
     (height != 0).then(|| SeaColumn {
@@ -159,37 +141,11 @@ fn texel_start(map: &Image, x: i32, z: i32) -> usize {
 
 /// What the sea map `map` holds of the column `(x, z)` of the maps (the place of the world as
 /// the chart lays it, the same on flat land), `None` while it is not known.
-#[allow(
-    dead_code,
-    reason = "for the foam and the sound of the sea (lots L3, L4)"
-)]
+#[cfg(test)]
 pub fn sea_column_at(map: &Image, x: i32, z: i32) -> Option<SeaColumn> {
     let start = texel_start(map, x, z);
     let texel = map.data.as_ref()?.get(start..start + 4)?;
     column_of(texel.try_into().ok()?)
-}
-
-/// What the sea map holds of the columns around the player, for the systems that read it (the
-/// foam on the shore, the sound of the surf): see `SeaColumn`.
-#[derive(SystemParam)]
-#[allow(
-    dead_code,
-    reason = "for the foam and the sound of the sea (lots L3, L4)"
-)]
-pub struct SeaColumns<'w> {
-    materials: Res<'w, MaterialResource>,
-    images: Res<'w, Assets<Image>>,
-}
-
-#[allow(
-    dead_code,
-    reason = "for the foam and the sound of the sea (lots L3, L4)"
-)]
-impl SeaColumns<'_> {
-    /// The column `(x, z)` of the maps, `None` while it is not known.
-    pub fn at(&self, x: i32, z: i32) -> Option<SeaColumn> {
-        sea_column_at(self.images.get(&self.materials.sea_map)?, x, z)
-    }
 }
 
 /// What a scan meets in a cell: water (or a plant of the water), what it looks through (air,
@@ -578,14 +534,11 @@ pub fn update_sea_map_system(
         sea.dirty
             .extend(world_map.blocks.chunk_positions().map(|chunk| chunk.xz()));
     }
-    let eye_chunk = |camera: &GlobalTransform| {
-        let eye = camera.translation().floor().as_ivec3();
-        eye.y.div_euclid(CHUNK_SIZE)
-    };
-    let eye = cameras.iter().next().map(eye_chunk);
+    let camera = cameras.iter().next();
+    let eye = camera.map(|camera| world_position_to_chunk_position(camera.translation()));
     for load in chunk_loads.read() {
         let (ChunkLoadEvent::Loaded(chunk) | ChunkLoadEvent::Unloaded { chunk, .. }) = *load;
-        sea.chunk_moved(&world_map.blocks, chunk, eye);
+        sea.chunk_moved(&world_map.blocks, chunk, eye.map(|eye| eye.y));
     }
     for change in block_changes.read() {
         let column = change.position.xz().div_euclid(IVec2::splat(CHUNK_SIZE));
@@ -619,10 +572,7 @@ pub fn update_sea_map_system(
         if image.width() == CLIMATE_MAP_SIZE {
             let size = image.width() as i32;
             // the nearest to the camera first
-            let centre = cameras.iter().next().map_or(IVec2::ZERO, |camera| {
-                let at = camera.translation().floor().as_ivec3();
-                at.xz().div_euclid(IVec2::splat(CHUNK_SIZE))
-            });
+            let centre = eye.map_or(IVec2::ZERO, |eye| eye.xz());
             for (place, texels) in lay_scans(sea, image, done, centre) {
                 writes.sea_map = materials.sea_map.id();
                 writes.sea_columns.push(column_rows(place, &texels, size));
@@ -631,16 +581,10 @@ pub fn update_sea_map_system(
     }
 
     // New scans, the nearest first
-    let Some(camera) = cameras.iter().next() else {
+    let Some(eye) = eye else {
         return;
     };
-    let centre = camera
-        .translation()
-        .floor()
-        .as_ivec3()
-        .xz()
-        .div_euclid(IVec2::splat(CHUNK_SIZE));
-    let eye_chunk = eye_chunk(camera);
+    let centre = eye.xz();
     let free = SCANS_IN_FLIGHT.saturating_sub(sea.tasks.len());
     if free == 0 || sea.dirty.is_empty() {
         return;
@@ -659,10 +603,10 @@ pub fn update_sea_map_system(
         let chunks = column_chunks(
             &world_map.blocks,
             column,
-            eye_chunk + VERTICAL_REACH,
-            eye_chunk - VERTICAL_REACH,
+            eye.y + VERTICAL_REACH,
+            eye.y - VERTICAL_REACH,
         );
-        let read = Read::new(eye_chunk, &chunks);
+        let read = Read::new(eye.y, &chunks);
         // (a scan of it under way is dropped, which cancels it)
         let task = frame_work::spawn(async move { scan_chunk_column(&chunks) });
         sea.tasks.insert(column, (way_of(column), read, task));
@@ -824,11 +768,11 @@ mod tests {
         let map = sea(|x| 58 - 3 * x);
         let shallow = scanned(&map, 1, 4).unwrap();
         let deep = scanned(&map, 12, 4).unwrap();
-        assert!(shallow.is_water() && deep.is_water());
+        assert!(shallow.depth > 0 && deep.depth > 0);
         assert_eq!(shallow.surface, deep.surface, "one sea, one surface");
         assert!(deep.depth > shallow.depth, "{shallow:?}, {deep:?}");
         // the floor is the top of the stone
-        assert_eq!(deep.floor(), 58 - 3 * 12);
+        assert_eq!(deep.surface - deep.depth as i32, 58 - 3 * 12);
     }
 
     #[test]
@@ -863,7 +807,7 @@ mod tests {
         let column = scanned(&map, 6, 6).unwrap();
         assert!(column.depth > u32::from(super::super::lighting::MAX_LIGHT));
         // the cave lies under the floor, out of the water the sky lights through
-        assert!(column.floor() > 19);
+        assert!(column.surface - column.depth as i32 > 19);
         let chunks: Vec<IVec3> = (0..5).map(|y| IVec3::new(0, y, 0)).collect();
         let volume = LightVolume::of_chunks(&map, &chunks, &mut TerrainPrior::new(None));
         assert_eq!(volume.light(IVec3::new(6, 17, 6)).sky, 0);
@@ -882,13 +826,10 @@ mod tests {
         }
         map.set_block(IVec3::new(1, 69, 1), block(BlockId::Water));
         let land = scanned(&map, 0, 5).unwrap();
-        assert!(!land.is_water());
+        assert_eq!(land.depth, 0);
         assert_eq!(land.surface, 70);
         let pool = scanned(&map, 1, 1).unwrap();
-        assert!(
-            pool.is_water() && pool.surface == 70 && pool.depth == 1,
-            "{pool:?}"
-        );
+        assert_eq!((pool.surface, pool.depth), (70, 1));
         // nothing loaded, nothing known
         assert_eq!(scanned(&ChunkMap::default(), 0, 0), None);
     }
@@ -1050,7 +991,7 @@ mod tests {
             assert!(!scanned(&map, x, z).unwrap().open, "{x} {z}");
         }
         // the water under the glass is still water, coloured by its depth
-        assert!(scanned(&map, 5, 5).unwrap().is_water());
+        assert!(scanned(&map, 5, 5).unwrap().depth > 0);
         // nor is a lake whose top lies under the height of the sea
         let mut lake = sea(|_| 40);
         for x in 0..CHUNK_SIZE {
@@ -1059,7 +1000,7 @@ mod tests {
             }
         }
         let lake = scanned(&lake, 8, 8).unwrap();
-        assert!(lake.is_water() && !lake.open, "{lake:?}");
+        assert!(lake.depth > 0 && !lake.open, "{lake:?}");
     }
 
     #[test]
@@ -1118,7 +1059,7 @@ mod tests {
                 texels[(local.x * CHUNK_SIZE + local.y) as usize]
             })
         };
-        let land = |x: i32, z: i32| column_of(scanned(x, z)).is_some_and(|c| !c.is_water());
+        let land = |x: i32, z: i32| column_of(scanned(x, z)).is_some_and(|c| c.depth == 0);
         let blocks = -3 * CHUNK_SIZE..(side as i32 - 1) * CHUNK_SIZE;
         for x in blocks.clone() {
             for z in blocks.clone() {

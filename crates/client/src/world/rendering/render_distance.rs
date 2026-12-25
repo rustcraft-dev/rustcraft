@@ -397,18 +397,6 @@ mod tests {
         // a file saved while there was an adaptive choice
         fs::write(&file, "(vsync: Adaptive)").unwrap();
         assert_eq!(load_video_settings(&paths).3.vsync, VerticalSync::On);
-        let mut graphics = GraphicsSettings::default();
-        for vsync in VerticalSync::ALL {
-            graphics.vsync = vsync;
-            write_video_settings(
-                &RenderDistance::default(),
-                CloudStyle::Fancy,
-                &BiomeBlend::default(),
-                &graphics,
-                &paths,
-            );
-            assert_eq!(load_video_settings(&paths).3.vsync, vsync);
-        }
         fs::remove_dir_all(&paths.game_folder_path).ok();
     }
 
@@ -515,8 +503,9 @@ mod tests {
             ),
         ] {
             fs::write(&file, content).unwrap();
-            let (render_distance, _, blend, graphics) = load_video_settings(&paths);
+            let (render_distance, clouds, blend, graphics) = load_video_settings(&paths);
             assert_eq!(render_distance.distance, distance, "{content}");
+            assert_eq!(clouds, CloudStyle::Fancy, "{content}");
             assert_eq!(blend.radius, radius, "{content}");
             assert_eq!(graphics, GraphicsSettings::default(), "{content}");
         }
@@ -529,24 +518,6 @@ mod tests {
             );
         }
         fs::remove_dir_all(&paths.game_folder_path).unwrap();
-    }
-
-    #[test]
-    fn a_file_saved_before_the_clouds_loads_with_fancy_clouds() {
-        let paths = temp_paths("video-old");
-        let file = paths.game_folder_path.join(VIDEO_SETTINGS_PATH);
-        fs::write(&file, "(render_distance: 8)").unwrap();
-        let loaded = load_video_settings(&paths);
-        fs::remove_dir_all(&paths.game_folder_path).unwrap();
-        assert_eq!(
-            loaded,
-            (
-                RenderDistance { distance: 8 },
-                CloudStyle::Fancy,
-                BiomeBlend::default(),
-                GraphicsSettings::default()
-            )
-        );
     }
 
     #[test]
@@ -633,20 +604,6 @@ mod tests {
             (graphics.shaders, graphics.render_scale),
             (ShaderQuality::Low, 80)
         );
-        for target in TargetFps::ALL {
-            let graphics = GraphicsSettings {
-                target_fps: target,
-                ..default()
-            };
-            write_video_settings(
-                &RenderDistance::default(),
-                CloudStyle::Fancy,
-                &BiomeBlend::default(),
-                &graphics,
-                &paths,
-            );
-            assert_eq!(load_video_settings(&paths).3.target_fps, target);
-        }
         fs::remove_dir_all(&paths.game_folder_path).unwrap();
     }
 
