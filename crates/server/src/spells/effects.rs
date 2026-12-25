@@ -359,7 +359,7 @@ fn go_home(map: &mut ServerWorldMap, caster: PlayerId, rng: &mut impl Rng) {
     let Some(player) = map.players.get_mut(&caster) else {
         return;
     };
-    crate::mob::pearl::teleport(player, home);
+    player.teleport(home, player.gravity);
     map.spells.impact(Impact::Shadow, left, 1.0, rng);
     map.spells.impact(Impact::Shadow, home, 1.0, rng);
 }

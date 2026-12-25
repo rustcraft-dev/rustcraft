@@ -22,6 +22,7 @@ use shared::{
 };
 
 use super::arrow::pull_on;
+use super::rewind::mob_half;
 use crate::edges::{beside, box_near};
 use crate::init::RealtimeTick;
 use crate::world::{data::ServerWorldMap, rules::rules_of};
@@ -76,11 +77,6 @@ pub fn pearl_system(
     }
 }
 
-/// Whether `player` may still be taken where its pearl lands: alive and in this world.
-fn may_land(player: Option<&Player>) -> bool {
-    player.is_some_and(|player| !player.is_dead())
-}
-
 /// One step of `pearl`. Returns whether it flies on.
 fn step(pearl: &mut ServerMob, map: &mut ServerWorldMap, delta: f32, damage: u32) -> bool {
     let Some(mut flight) = pearl.pearl else {
@@ -90,7 +86,7 @@ fn step(pearl: &mut ServerMob, map: &mut ServerWorldMap, delta: f32, damage: u32
         || !pearl.position.is_finite()
         || !pearl.velocity.is_finite()
         || !is_terrain_loaded(pearl.position, &map.chunks)
-        || !may_land(map.players.get(&flight.thrower))
+        || (map.players.get(&flight.thrower)).is_none_or(Player::is_dead)
     {
         return false;
     }
@@ -109,12 +105,7 @@ fn step(pearl: &mut ServerMob, map: &mut ServerWorldMap, delta: f32, damage: u32
             map.mobs
                 .values()
                 .filter(|mob| !mob.kind.is_projectile() && !mob.is_school())
-                .map(|mob| {
-                    Aabb3d::new(
-                        mob.position,
-                        Vec3::new(mob.width, mob.height, mob.depth) / 2.0,
-                    )
-                }),
+                .map(|mob| Aabb3d::new(mob.position, mob_half(mob))),
         )
         .map(|body| box_near(map.chunks.globes(), pearl.position, body))
         .collect();
@@ -136,26 +127,14 @@ fn step(pearl: &mut ServerMob, map: &mut ServerWorldMap, delta: f32, damage: u32
 /// (`pearl::landing_spot`), keeps where it looks, loses its fall, and is hurt by `damage`. No room
 /// there, nothing happens.
 fn land(map: &mut ServerWorldMap, thrower: PlayerId, at: Vec3, hit: PearlHit, damage: u32) {
-    let Some(player) = map.players.get(&thrower).filter(|p| !p.is_dead()) else {
+    let Some(player) = map.players.get_mut(&thrower).filter(|p| !p.is_dead()) else {
         return;
     };
     let Some(centre) = landing_spot(&map.chunks, at, hit, player.half_size()) else {
         return;
     };
-    let Some(player) = map.players.get_mut(&thrower) else {
-        return;
-    };
-    teleport(player, centre);
+    player.teleport(centre, player.gravity);
     player.hurt(damage, DamageSource::Fall);
-}
-
-/// Moves `player` so that its box is centred on `centre`, still and with no fall, as `/tp` does
-/// (`Player::teleport`), in its gravity: the server's acknowledgement carries it, and the client
-/// resumes its prediction from there. The rest of its movement state, the wait before the next
-/// pearl among it, stays.
-pub fn teleport(player: &mut Player, centre: Vec3) {
-    let gravity = player.gravity;
-    player.teleport(centre, gravity);
 }
 
 #[cfg(test)]

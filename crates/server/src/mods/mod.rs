@@ -2222,7 +2222,7 @@ name = { en = "Extra" }"#,
         };
         let start = from.floor().as_ivec3();
         let (found, _) = find_path(start, goal.floor().as_ivec3(), walker, 64, |_| Cell::Solid);
-        assert_eq!(found, None, "walled in");
+        assert!(found.cells.is_empty() && !found.reaches, "walled in");
     }
 
     #[test]

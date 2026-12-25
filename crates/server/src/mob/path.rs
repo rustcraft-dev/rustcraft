@@ -36,7 +36,7 @@ pub enum Cell {
     Open,
     /// A block to stand on, and not to walk through.
     Solid,
-    /// A block too tall to stand on or to jump over: a fence.
+    /// A block too tall to stand on or to jump over: a fence, a low wall, a shut gate.
     Tall,
     /// Water, lava or fire: a walker keeps out.
     Hazard,
@@ -58,15 +58,7 @@ pub fn cell_at(chunks: &ChunkMap, pos: IVec3) -> Cell {
         id if id.door().is_some() => Cell::Door {
             open: is_open_door(id),
         },
-        BlockId::Fence => Cell::Tall,
-        // A low wall and a shut gate stand as a fence does
-        id if matches!(
-            id.palette().map(|palette| palette.form),
-            Some(Form::LowWall | Form::FenceGate { open: false })
-        ) =>
-        {
-            Cell::Tall
-        }
+        id if id.is_tall() => Cell::Tall,
         BlockId::Fire | BlockId::Lava => Cell::Hazard,
         id if id.get_visibility() == BlockTransparency::Liquid => Cell::Hazard,
         id if matches!(id.get_hitbox(), BlockHitbox::None) => Cell::Open,
@@ -76,11 +68,7 @@ pub fn cell_at(chunks: &ChunkMap, pos: IVec3) -> Cell {
 
 /// Whether `id` is a half of an open door, of any wood.
 fn is_open_door(id: BlockId) -> bool {
-    matches!(id, BlockId::OpenDoor | BlockId::OpenDoorTop)
-        || matches!(
-            id.palette().map(|palette| palette.form),
-            Some(Form::Door { open: true, .. })
-        )
+    matches!(id.form(), Some(Form::Door { open: true, .. }))
 }
 
 /// Whether `id` is a half of a shut door, of any wood.
@@ -266,7 +254,7 @@ impl<F: FnMut(IVec3) -> Cell> Grid<F> {
 
 /// The way of `walker` from the cell of its feet `start` to the cell of feet `goal`, through
 /// the cells `cell` tells, expanding at most `max_nodes` nodes within `MAX_RANGE` of `start`.
-/// Returns the way found, if any but standing still, and how many nodes it expanded. When the
+/// Returns the way found, empty when it stands still, and how many nodes it expanded. When the
 /// goal is out of reach it is the way to the cell nearest to it the search met, if nearer than
 /// the start.
 pub fn find_path(
@@ -275,7 +263,7 @@ pub fn find_path(
     walker: Walker,
     max_nodes: usize,
     cell: impl FnMut(IVec3) -> Cell,
-) -> (Option<Found>, usize) {
+) -> (Found, usize) {
     let mut grid = Grid {
         cell,
         walker,
@@ -331,15 +319,6 @@ pub fn find_path(
         Some(i) => (i, true),
         None => (best.1, false),
     };
-    if last == 0 {
-        return (
-            reached.map(|_| Found {
-                cells: Vec::new(),
-                reaches: true,
-            }),
-            expanded,
-        );
-    }
     let mut cells = Vec::new();
     let mut i = last;
     while i != 0 {
@@ -347,7 +326,7 @@ pub fn find_path(
         i = nodes[i].2;
     }
     cells.reverse();
-    (Some(Found { cells, reaches }), expanded)
+    (Found { cells, reaches }, expanded)
 }
 
 #[cfg(test)]
@@ -408,7 +387,6 @@ mod tests {
     fn the_way_across_open_ground_is_straight() {
         let blocks = [];
         let (found, _) = find_path(feet(0, 0), feet(6, 0), GNAWER, MAX_NODES, grid(&blocks));
-        let found = found.unwrap();
         assert!(found.reaches);
         assert_eq!(found.cells, (1..=6).map(|x| feet(x, 0)).collect::<Vec<_>>());
     }
@@ -417,7 +395,6 @@ mod tests {
     fn a_walker_goes_round_a_wall() {
         let blocks = wall(4, &[]);
         let (found, _) = find_path(feet(0, 0), feet(6, 0), GNAWER, MAX_NODES, grid(&blocks));
-        let found = found.unwrap();
         assert!(found.reaches);
         assert!(is_walk(feet(0, 0), &found.cells));
         assert!(found.cells.iter().all(|cell| cell.y == 1));
@@ -440,7 +417,6 @@ mod tests {
             MAX_NODES,
             grid(&step),
         );
-        let found = found.unwrap();
         assert!(found.reaches);
         assert!(found.cells.contains(&IVec3::new(3, 2, 0)));
 
@@ -459,7 +435,7 @@ mod tests {
             MAX_NODES,
             grid(&cliff),
         );
-        assert!(!found.is_some_and(|found| found.reaches));
+        assert!(!found.reaches);
     }
 
     #[test]
@@ -478,14 +454,13 @@ mod tests {
         let shallow = pit(3);
         let goal = IVec3::new(6, -2, 0);
         let (found, _) = find_path(feet(0, 0), goal, GNAWER, MAX_NODES, grid(&shallow));
-        let found = found.unwrap();
         assert!(found.reaches);
         assert_eq!(*found.cells.last().unwrap(), goal);
 
         let deep = pit(5);
         let goal = IVec3::new(6, -4, 0);
         let (found, _) = find_path(feet(0, 0), goal, GNAWER, MAX_NODES, grid(&deep));
-        assert!(!found.is_some_and(|found| found.reaches));
+        assert!(!found.reaches);
     }
 
     #[test]
@@ -496,23 +471,21 @@ mod tests {
         blocks.push((door[0], Cell::Door { open: false }));
         blocks.push((door[1], Cell::Door { open: false }));
         let (found, _) = find_path(feet(0, 0), feet(6, 0), STUMPLING, MAX_NODES, grid(&blocks));
-        let found = found.unwrap();
         assert!(found.reaches);
         assert!(found.cells.contains(&feet(3, 0)));
 
         let (found, _) = find_path(feet(0, 0), feet(6, 0), GNAWER, MAX_NODES, grid(&blocks));
-        assert!(!found.is_some_and(|found| found.reaches));
+        assert!(!found.reaches);
     }
 
     #[test]
     fn a_tall_walker_does_not_go_under_a_low_ceiling() {
         // A gap one block high in the wall
-        let mut blocks = wall(19, &[feet(3, 0)]);
-        blocks.retain(|(pos, _)| *pos != feet(3, 0));
+        let blocks = wall(19, &[feet(3, 0)]);
         let (found, _) = find_path(feet(0, 0), feet(6, 0), GNAWER, MAX_NODES, grid(&blocks));
-        assert!(found.unwrap().cells.contains(&feet(3, 0)));
+        assert!(found.cells.contains(&feet(3, 0)));
         let (found, _) = find_path(feet(0, 0), feet(6, 0), STUMPLING, MAX_NODES, grid(&blocks));
-        assert!(!found.is_some_and(|found| found.reaches));
+        assert!(!found.reaches);
     }
 
     #[test]
@@ -521,7 +494,6 @@ mod tests {
         let blocks = wall(19, &[]);
         let (found, expanded) = find_path(feet(0, 0), feet(6, 0), GNAWER, 40, grid(&blocks));
         assert!(expanded <= 40);
-        let found = found.unwrap();
         assert!(!found.reaches);
         assert_eq!(*found.cells.last().unwrap(), feet(2, 0));
     }
@@ -534,7 +506,6 @@ mod tests {
             .map(|z| (IVec3::new(3, 0, z), Cell::Hazard))
             .collect();
         let (found, _) = find_path(feet(0, 0), feet(6, 0), GNAWER, MAX_NODES, grid(&blocks));
-        let found = found.unwrap();
         assert!(found.reaches);
         let crossed: HashSet<_> = found.cells.iter().filter(|cell| cell.x == 3).collect();
         assert_eq!(crossed, HashSet::from([&feet(3, 5)]));

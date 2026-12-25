@@ -77,7 +77,7 @@ pub fn launch(
         }),
         ..ServerMob::new(MobKind::Fireball, at)
     };
-    match fast_forward(&mut mob, map) {
+    match fast_forward(&mut mob, owner, map) {
         Step::Flying => super::add_mob(&mut map.mobs, &mut map.changed_mobs, mob),
         Step::Burst => {
             let id = super::create_new_mob_id();
@@ -95,14 +95,11 @@ pub fn launch(
     }
 }
 
-/// Flies `fireball`, just launched, ahead by its owner's one-way delay
+/// Flies `fireball`, just launched by `owner`, ahead by its owner's one-way delay
 /// (`ShooterView::lead_secs`), in substeps of a real-time tick at most, each meeting the players
 /// as its owner saw them then (`WorldHistory::seen_box`) and the blocks as they are, as
 /// `arrow::fast_forward`. What the flight came to.
-fn fast_forward(fireball: &mut ServerMob, map: &ServerWorldMap) -> Step {
-    let Some(owner) = fireball.fireball.map(|flight| flight.owner) else {
-        return Step::Lost;
-    };
+fn fast_forward(fireball: &mut ServerMob, owner: PlayerId, map: &ServerWorldMap) -> Step {
     let view = map.history.view_of(owner);
     if view.lead_secs <= 0.0 {
         return Step::Flying;

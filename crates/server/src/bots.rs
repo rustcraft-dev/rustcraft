@@ -1000,8 +1000,8 @@ pub(crate) fn input_of(
                             path::cell_at(chunks, at)
                         });
                     *nodes_left = nodes_left.saturating_sub(spent);
-                    bot.status.no_path = !found.as_ref().is_some_and(|found| found.reaches);
-                    bot.path = found.map(|found| found.cells).unwrap_or_default();
+                    bot.status.no_path = !found.reaches;
+                    bot.path = found.cells;
                     bot.path_to = Some(goal_cell);
                     bot.repath_in = REPATH_TICKS;
                 } else {

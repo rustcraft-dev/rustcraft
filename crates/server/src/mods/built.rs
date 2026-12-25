@@ -213,8 +213,8 @@ mod tests {
     use super::*;
     use crate::mods::testing::fixture;
 
-    /// A copy of the probe pack's `mod/Cargo.toml` and `gameplay/` crate in a folder named
-    /// `pack`, enough for `check_built` to expect a `gameplay.wasm` there.
+    /// Stubs of a pack's `mod/Cargo.toml` and `gameplay/` crate in a folder named `pack`, enough
+    /// for `check_built` to expect a `gameplay.wasm` there.
     fn pack_with_sources(pack: &str) -> (tempfile::TempDir, PathBuf) {
         let tmp = tempfile::tempdir().unwrap();
         let dir = tmp.path().join(pack);

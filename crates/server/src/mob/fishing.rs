@@ -11,7 +11,7 @@ use bevy::prelude::*;
 use rand::Rng;
 use shared::{
     messages::{NetworkAction, PlayerFrameInput, PlayerId},
-    players::{movement::is_terrain_loaded, Player},
+    players::{blocks::held_item, movement::is_terrain_loaded, Player},
     world::{
         fishing::{
             bite_wait, catch, Bobber, BITE_DIP, BITE_TICKS, CAST_SPEED, CATCH_WEAR, LINE_LENGTH,
@@ -76,12 +76,7 @@ pub fn use_rod(
         return;
     }
     let slot = input.hotbar_slot;
-    let holds = player
-        .inventory
-        .inner
-        .get(&slot)
-        .is_some_and(|stack| stack.item_id == ItemId::FishingRod);
-    if !holds {
+    if held_item(player, input) != Some(ItemId::FishingRod) {
         return;
     }
     if let Some(id) = lines.floats.remove(&player.id) {
@@ -200,9 +195,6 @@ pub fn fishing_system(mut world_map: ResMut<ServerWorldMap>, tick: Res<ServerTim
         if !held || !is_terrain_loaded(float.position, &map.chunks) {
             map.mobs.remove(&id);
             map.changed_mobs.remove(&id);
-            if map.fishing.floats.get(&bobber.angler) == Some(&id) {
-                map.fishing.floats.remove(&bobber.angler);
-            }
             continue;
         }
         bobber.night = is_night(map.chunks.globes().local_tick(day, float.position));
@@ -295,7 +287,6 @@ fn step(
 mod tests {
     use super::*;
     use rand::{rngs::StdRng, SeedableRng};
-    use shared::world::BlockData;
 
     /// A pond of water, its top cells at y = 0, over chunks around the origin.
     fn pond() -> ChunkMap {
@@ -359,10 +350,6 @@ mod tests {
             IVec3::new(-16, -4, -16),
             IVec3::new(31, 0, 31),
             BlockId::Stone,
-        );
-        world.set_block(
-            IVec3::new(8, 1, 8),
-            BlockData::new(BlockId::Stone, shared::world::BlockDirection::Front),
         );
         let mut rng = StdRng::seed_from_u64(2);
         let (mut float, mut bobber) = float_at(Vec3::new(2.0, 3.0, 2.0));

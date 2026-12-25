@@ -225,11 +225,8 @@ mod tests {
     use bevy::ecs::system::RunSystemOnce;
     use bevy::math::IVec3;
     use bevy::prelude::{Transform, World};
-    use bevy::time::{Fixed, Time};
     use shared::players::Player;
     use shared::world::BlockId;
-    use shared::TICKS_PER_SECOND;
-    use std::time::Duration;
 
     /// A pool of 12 x 12 and 6 deep, its surface in the cells at y = 0, in a stone ground whose
     /// top is at `bank`.
@@ -272,9 +269,6 @@ mod tests {
     fn run(map: ServerWorldMap, ticks: u64, mut seen: impl FnMut(u64, &ServerMob)) {
         let mut world = World::new();
         world.insert_resource(map);
-        let mut time = Time::<Fixed>::default();
-        time.advance_by(Duration::from_secs_f64(1.0 / TICKS_PER_SECOND as f64));
-        world.insert_resource(time);
         for tick in 0..ticks {
             world.run_system_once(mob_behavior_system).unwrap();
             seen(tick, &world.resource::<ServerWorldMap>().mobs[&0]);

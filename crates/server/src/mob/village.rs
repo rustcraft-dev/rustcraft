@@ -120,8 +120,8 @@ pub fn birth(
     None
 }
 
-/// The free bed nearest to `home`, and the workstations about it with their places: none when
-/// every bed of the village has a villager living by it, or a chunk of it is not loaded.
+/// The free bed nearest to `home`, and the workstations about it with their places, in the
+/// loaded chunks: none when every bed of the village has a villager living by it.
 fn free_bed(
     chunks: &ChunkMap,
     home: IVec3,

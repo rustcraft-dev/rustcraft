@@ -121,7 +121,7 @@ regeneration heals every 50; slowness sets `Player::slowness`, part of the `Move
 (15 % per level), and weakness takes 2 points per level from a blow (`StatusEffects::weakened`).
 They are saved with the player, sent in `PlayerUpdateEvent::effects` and shown at the top left of
 the HUD (`ui/hud/effects.rs`). The Drowner's grip slows, the Bramble's thorns poison, the Gnawer's
-bite weakens (`hostile::inflicted_effect`), an ember burns. A bucket of milk, from a cow with a
+bite weakens (`MobKind::inflicted_effect`), an ember burns. A bucket of milk, from a cow with a
 bucket, takes them all away (`blocks::drink_milk`).
 
 The potions add six: healing is instant (`EffectKind::is_instant`: `Player::take_effect` heals 4

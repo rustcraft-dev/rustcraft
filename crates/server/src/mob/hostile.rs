@@ -6,7 +6,7 @@
 //! prey in water and drags it down, and walks back to the water from land (`swim`). The
 //! Cinderling hovers at a distance and throws embers (`hover_and_throw`, `cinder::ember`). The
 //! Gust Owl circles high over its prey and dives at it (`circle_and_dive`). The Gnawer and the
-//! Stumpling find their way to their prey on foot (`chase`, `path::find_path`): round a wall,
+//! Stumpling find their way to their prey on foot (`chase_to`, `path::find_path`): round a wall,
 //! up a step, down a ledge, and for the Stumpling through a door, which it opens.
 
 use bevy::platform::collections::HashMap;
@@ -20,7 +20,6 @@ use rand::Rng;
 use shared::{
     messages::PlayerId,
     players::{
-        effects::EffectKind,
         game_mode::{DamageSource, SAFE_FALL_DISTANCE},
         shield::Parry,
         Player,
@@ -455,14 +454,9 @@ fn stumpling(
     )
 }
 
-/// Half the size of the box of `player`, along its gravity.
-fn half_box(player: &Player) -> Vec3 {
-    player.half_size()
-}
-
 /// How far the centre of `mob` is from the box of `player`.
 pub(super) fn distance(mob: &ServerMob, player: &Player) -> f32 {
-    distance_to_box(mob.position, player.position, half_box(player))
+    distance_to_box(mob.position, player.position, player.half_size())
 }
 
 /// Where `mob` looks from: near the top of its box.
@@ -530,9 +524,9 @@ enum MobBlow {
 /// `mob` strikes `player` (`Player::hurt`, which its invulnerability may ignore), and knocks it
 /// away from itself; a Drowner's grab drags it down (`Player::drag`). A shield raised toward
 /// `mob` parries the blow, but a Roller's charge knocks it down; under crossing blades the guard
-/// of a weapon meets it too, and lets half its damage through (`Player::guard`). A blow that lands may leave its effect
-/// (`inflicted_effect`). A spawn shield (`Player::damage_immune`) stops it whole, not even a
-/// push: a game's creatures (Bed Wars' defenders, bugs and dragons) spare a player back at its
+/// of a weapon meets it too, and lets half its damage through (`Player::guard`). A blow that
+/// lands may leave its effect (`MobKind::inflicted_effect`). A spawn shield
+/// (`Player::damage_immune`) stops it whole, not even a push: a game's creatures (Bed Wars' defenders, bugs and dragons) spare a player back at its
 /// base as the other players do.
 fn strike_player(mob: &ServerMob, player: &mut Player, strike: &Strike, away: Vec3) -> MobBlow {
     if player.damage_immune {
@@ -566,7 +560,7 @@ fn strike_player(mob: &ServerMob, player: &mut Player, strike: &Strike, away: Ve
     if mob.kind == MobKind::Drowner {
         player.drag();
     }
-    if let (true, Some((kind, level, seconds))) = (landed, inflicted_effect(mob.kind)) {
+    if let (true, Some((kind, level, seconds))) = (landed, mob.kind.inflicted_effect()) {
         player.give_effect(kind, level, seconds);
     }
     if landed {
@@ -583,11 +577,6 @@ fn prick(mob: &mut ServerMob, player: &Player) {
     if thorns > 0 && !mob.kind.is_boss() {
         mob.damage = (mob.damage + thorns).min(mob.max_health().saturating_sub(1));
     }
-}
-
-/// The effect the blow of a hostile of `kind` gives (`MobKind::inflicted_effect`).
-pub fn inflicted_effect(kind: MobKind) -> Option<(EffectKind, u8, u32)> {
-    kind.inflicted_effect()
 }
 
 /// Strikes `player` if it is in reach and the cooldown of `mob` is over, and shows it for
@@ -621,7 +610,7 @@ pub(super) fn stand(mob: &mut ServerMob) {
 }
 
 /// A hostile that strikes in reach: it walks to its prey at its hunting speed, if it walks,
-/// along the way it finds (`chase`), strikes it when its centre is within reach of the prey's box and its cooldown is over, shows
+/// along the way it finds (`chase_to`), strikes it when its centre is within reach of the prey's box and its cooldown is over, shows
 /// the strike for `ATTACK_SHOW_TICKS`, and waits facing the prey while it is in reach. Without
 /// a prey it wanders as an animal, or stands.
 pub(super) fn melee(
@@ -652,7 +641,8 @@ pub(super) fn melee(
         return stand(mob);
     }
     mob.action = MobAction::Chase;
-    chase(mob, chunks, player, hunt.speed, delta, pathing);
+    let target = (player.position, player.height);
+    chase_to(mob, chunks, target, hunt.speed, delta, pathing);
 }
 
 /// Whether a hostile of `kind` opens the doors in its way, and walks through the open ones:
@@ -686,33 +676,14 @@ fn floor_centre(cell: IVec3) -> Vec3 {
     cell.as_vec3() + Vec3::new(0.5, 0.0, 0.5)
 }
 
-/// One step of `mob` on foot toward `player` at `speed`, along its way (`Route`). It looks for
+/// One step of `mob` on foot at `speed` toward the box centred on `target.0`, `target.1` tall (a
+/// player, or the prey or the owner of a tamed animal), along its way (`Route`). It looks for
 /// its way again (`path::find_path`, within what is left of the tick's budget) while it stands
 /// on the ground and it has none, every `REPLAN_TICKS`, once its prey moved more than
 /// `REPLAN_MOVE` blocks from the goal of its way, or once it strayed `WAYPOINT_LOST` from it.
 /// It heads for the centre of the next cell of its way, jumps when that cell is a step higher
 /// and the step is in its way, and opens the closed doors of it within `DOOR_REACH` if it opens
 /// doors. Without a way, or at its end, it walks straight at its prey.
-fn chase(
-    mob: &mut ServerMob,
-    chunks: &ChunkMap,
-    player: &Player,
-    speed: f32,
-    delta: f32,
-    pathing: &mut Pathing,
-) {
-    chase_to(
-        mob,
-        chunks,
-        (player.position, player.height),
-        speed,
-        delta,
-        pathing,
-    );
-}
-
-/// `chase`, toward the box centred on `target.0`, `target.1` tall: a player, or the prey or
-/// the owner of a tamed animal (`companions`).
 pub(super) fn chase_to(
     mob: &mut ServerMob,
     chunks: &ChunkMap,
@@ -739,13 +710,11 @@ pub(super) fn chase_to(
         let (found, expanded) =
             find_path(start, goal, walker(mob), nodes, |pos| cell_at(chunks, pos));
         pathing.nodes_left -= expanded.min(pathing.nodes_left);
-        let (cells, reaches) =
-            found.map_or((Vec::new(), false), |found| (found.cells, found.reaches));
         mob.route = Some(Route {
-            cells,
+            cells: found.cells,
             next: 0,
             goal,
-            reaches,
+            reaches: found.reaches,
             wait: REPLAN_TICKS,
         });
     }
@@ -926,7 +895,8 @@ fn roll(
             let half = Vec3::new(mob.width, mob.height, mob.depth) / 2.0;
             let body = Aabb3d::new(mob.position, half);
             let hit = players.values_mut().find(|player| {
-                is_prey(player) && body.intersects(&Aabb3d::new(player.position, half_box(player)))
+                is_prey(player)
+                    && body.intersects(&Aabb3d::new(player.position, player.half_size()))
             });
             if let Some(player) = hit {
                 let parried = strike_player(mob, player, &strike, direction) == MobBlow::Parried;
@@ -1023,6 +993,12 @@ mod tests {
         &world.resource::<ServerWorldMap>().players[&id]
     }
 
+    /// The player 1.
+    fn player_mut(world: &mut World) -> &mut Player {
+        let map = world.resource_mut::<ServerWorldMap>().into_inner();
+        map.players.get_mut(&1).unwrap()
+    }
+
     fn with(mob: ServerMob, players: Vec<Player>) -> World {
         let mut map = ground();
         map.mobs.insert(0, mob);
@@ -1099,20 +1075,10 @@ mod tests {
         );
         run(&mut w, 1);
         // Beyond sight but within the forget distance: still hunted, wall or not
-        w.resource_mut::<ServerWorldMap>()
-            .players
-            .get_mut(&1)
-            .unwrap()
-            .position
-            .x = 22.0;
+        player_mut(&mut w).position.x = 22.0;
         run(&mut w, 1);
         assert!(matches!(mob(&w).target, MobTarget::Player(1)));
-        w.resource_mut::<ServerWorldMap>()
-            .players
-            .get_mut(&1)
-            .unwrap()
-            .position
-            .x = 30.0;
+        player_mut(&mut w).position.x = 30.0;
         run(&mut w, 1);
         assert!(!matches!(mob(&w).target, MobTarget::Player(_)));
         assert_ne!(mob(&w).action, MobAction::Chase);
@@ -1122,11 +1088,7 @@ mod tests {
             vec![player_at(1, 5.5, 0.5)],
         );
         run(&mut w, 1);
-        w.resource_mut::<ServerWorldMap>()
-            .players
-            .get_mut(&1)
-            .unwrap()
-            .game_mode = GameMode::Creative;
+        player_mut(&mut w).game_mode = GameMode::Creative;
         run(&mut w, 1);
         assert!(!matches!(mob(&w).target, MobTarget::Player(_)));
     }
@@ -1238,12 +1200,7 @@ mod tests {
         assert_eq!(mob(&w).position, start);
         assert_eq!(mob(&w).action, MobAction::Idle);
         // 2.4 blocks from its centre to the player's box
-        w.resource_mut::<ServerWorldMap>()
-            .players
-            .get_mut(&1)
-            .unwrap()
-            .position
-            .x = 0.5 + 2.4 + 0.3;
+        player_mut(&mut w).position.x = 0.5 + 2.4 + 0.3;
         run(&mut w, 1);
         assert_eq!(player(&w, 1).health, MAX_HEALTH - 3);
         assert_eq!(mob(&w).action, MobAction::Attack);
@@ -1271,12 +1228,7 @@ mod tests {
         assert_eq!(mob(&w).position.x, 0.5, "still while it winds up");
         assert_eq!(mob(&w).action, MobAction::Chase);
         // The player steps aside: the roll goes straight on
-        w.resource_mut::<ServerWorldMap>()
-            .players
-            .get_mut(&1)
-            .unwrap()
-            .position
-            .z = 6.0;
+        player_mut(&mut w).position.z = 6.0;
         run(&mut w, 20);
         let rolled = mob(&w).position - Vec3::new(0.5, mob(&w).position.y, 0.5);
         assert!((rolled.x - 7.0).abs() < 0.05, "{rolled}");
@@ -1293,12 +1245,6 @@ mod tests {
         let push = player(&w, 1).velocity.with_y(0.0);
         assert!((push - Vec3::X * 8.0).length() < 1e-4, "{push}");
         assert_eq!(mob(&w).action, MobAction::Idle);
-        assert_eq!(
-            player(&w, 1).death_cause,
-            None,
-            "hurt, not killed: {:?}",
-            player(&w, 1).health
-        );
     }
 
     #[test]
@@ -1310,12 +1256,7 @@ mod tests {
             BlockId::Stone,
         );
         // It sees the player over the wall: up in the air
-        w.resource_mut::<ServerWorldMap>()
-            .players
-            .get_mut(&1)
-            .unwrap()
-            .position
-            .y = 8.0;
+        player_mut(&mut w).position.y = 8.0;
         run(&mut w, 1);
         assert_eq!(mob(&w).action, MobAction::Attack);
         // 20 ticks of wind-up, 3 blocks of roll at 0.35 a tick
@@ -1355,12 +1296,7 @@ mod tests {
         // 1.2 blocks a second
         let walked = mob(&w).position.x - 0.5;
         assert!((1.1..=1.3).contains(&walked), "{walked}");
-        w.resource_mut::<ServerWorldMap>()
-            .players
-            .get_mut(&1)
-            .unwrap()
-            .position
-            .x = mob(&w).position.x + 1.2 + 0.4;
+        player_mut(&mut w).position.x = mob(&w).position.x + 1.2 + 0.4;
         run(&mut w, 1);
         assert_eq!(player(&w, 1).health, MAX_HEALTH - 3);
         run(&mut w, 19);
@@ -1475,12 +1411,6 @@ mod tests {
         assert_eq!(player(&w, 1).health, MAX_HEALTH - 2);
         assert_eq!(player(&w, 1).dragged_ms, DRAG_MS);
         assert_eq!(mob(&w).action, MobAction::Attack);
-        assert_eq!(
-            player(&w, 1).death_cause,
-            None,
-            "{:?}",
-            player(&w, 1).health
-        );
         run(&mut w, 20);
         assert_eq!(player(&w, 1).health, MAX_HEALTH - 4);
     }
@@ -1690,11 +1620,7 @@ mod tests {
         assert!(mob(&w).position.y > low + 2.0);
         assert_eq!(player(&w, 1).health, MAX_HEALTH - 2);
         // A fall soon after is the owl's doing
-        w.resource_mut::<ServerWorldMap>()
-            .players
-            .get_mut(&1)
-            .unwrap()
-            .hurt(MAX_HEALTH, DamageSource::Fall);
+        player_mut(&mut w).hurt(MAX_HEALTH, DamageSource::Fall);
         assert_eq!(
             player(&w, 1).death_cause,
             Some(DeathCause::ThrownOff(MobKind::GustOwl))

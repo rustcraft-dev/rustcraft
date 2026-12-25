@@ -438,6 +438,9 @@ mod tests {
                 assert!((mob.position.y - mob.height / 2.0 - 1.0).abs() < 1e-5);
             }
             kinds.insert(kind);
+            // a pack is cut to the room left
+            let pack = spawn_at(&chunks, &players, feet, BlockId::Stone, false, 1, &mut rng);
+            assert_eq!(pack.len(), 1);
         }
         assert_eq!(kinds.len(), 3);
     }
@@ -547,24 +550,6 @@ mod tests {
     }
 
     #[test]
-    fn a_pack_is_cut_to_the_room_left() {
-        let chunks = flat(BlockId::Stone, true);
-        let players = HashMap::from([(1, player_at(1, Vec3::new(0.5, 2.0, 0.5)))]);
-        for _ in 0..20 {
-            let pack = spawn_at(
-                &chunks,
-                &players,
-                IVec3::new(30, 1, 0),
-                BlockId::Stone,
-                false,
-                1,
-                &mut rng(),
-            );
-            assert_eq!(pack.len(), 1);
-        }
-    }
-
-    #[test]
     fn the_floor_is_found_scanning_down_a_bounded_number_of_cells() {
         let chunks = flat(BlockId::Stone, false);
         assert_eq!(
@@ -574,11 +559,7 @@ mod tests {
         assert_eq!(find_floor(&chunks, IVec3::new(5, 1 + FLOOR_SCAN, 5)), None);
     }
 
-    fn hostile(kind: MobKind, position: Vec3) -> ServerMob {
-        ServerMob::new(kind, position)
-    }
-
-    /// The ids of the mobs of `map`, of each kind.
+    /// How many mobs of `kind` are in `map`.
     fn count(map: &ServerWorldMap, kind: MobKind) -> usize {
         map.mobs.values().filter(|mob| mob.kind == kind).count()
     }
@@ -606,12 +587,18 @@ mod tests {
     fn hostiles_far_from_every_player_despawn_and_animals_stay() {
         let mut map = ServerWorldMap::default();
         map.players.insert(1, player_at(1, Vec3::ZERO));
-        map.mobs
-            .insert(1, hostile(MobKind::Gnawer, Vec3::new(96.0, 0.0, 0.0)));
-        map.mobs
-            .insert(2, hostile(MobKind::Gnawer, Vec3::new(97.0, 0.0, 0.0)));
-        map.mobs
-            .insert(3, hostile(MobKind::Sheep, Vec3::new(500.0, 0.0, 0.0)));
+        map.mobs.insert(
+            1,
+            ServerMob::new(MobKind::Gnawer, Vec3::new(96.0, 0.0, 0.0)),
+        );
+        map.mobs.insert(
+            2,
+            ServerMob::new(MobKind::Gnawer, Vec3::new(97.0, 0.0, 0.0)),
+        );
+        map.mobs.insert(
+            3,
+            ServerMob::new(MobKind::Sheep, Vec3::new(500.0, 0.0, 0.0)),
+        );
         // Not on an attempt tick: nothing yet
         let map = run(map, SPAWN_INTERVAL_TICKS + 1);
         assert_eq!(map.mobs.len(), 3);
@@ -631,11 +618,11 @@ mod tests {
         map.players
             .insert(1, player_at(1, Vec3::new(0.5, 2.0, 0.5)));
         map.mobs
-            .insert(1, hostile(MobKind::Roller, Vec3::new(3.0, 2.0, 0.0)));
+            .insert(1, ServerMob::new(MobKind::Roller, Vec3::new(3.0, 2.0, 0.0)));
         map.mobs
-            .insert(2, hostile(MobKind::Pig, Vec3::new(3.0, 2.0, 0.0)));
+            .insert(2, ServerMob::new(MobKind::Pig, Vec3::new(3.0, 2.0, 0.0)));
         map.mobs
-            .insert(3, hostile(MobKind::Ember, Vec3::new(3.0, 2.0, 0.0)));
+            .insert(3, ServerMob::new(MobKind::Ember, Vec3::new(3.0, 2.0, 0.0)));
         let mut map = run(map, 7);
         assert_eq!(map.mobs.keys().copied().collect::<Vec<_>>(), [2]);
         for i in 1..=50 {
@@ -656,7 +643,7 @@ mod tests {
         for i in 0..PLAYER_CAP {
             map.mobs.insert(
                 1000 + i as u128,
-                hostile(MobKind::Ember, Vec3::new(30.0, 2.0, 0.0)),
+                ServerMob::new(MobKind::Ember, Vec3::new(30.0, 2.0, 0.0)),
             );
         }
         let map = run_seeded(
@@ -724,7 +711,7 @@ mod tests {
         for i in 0..WORLD_CAP - 3 {
             map.mobs.insert(
                 i as u128,
-                hostile(MobKind::Gnawer, Vec3::new(66.0 + i as f32 * 0.25, 2.0, 0.5)),
+                ServerMob::new(MobKind::Gnawer, Vec3::new(66.0 + i as f32 * 0.25, 2.0, 0.5)),
             );
         }
         for (id, x, z) in [
@@ -767,10 +754,12 @@ mod tests {
         };
         map.players
             .insert(1, player_at(1, Vec3::new(0.5, 1.9, 0.5)));
+        map.mobs.insert(
+            1,
+            ServerMob::new(MobKind::Stumpling, Vec3::new(3.0, 2.0, 0.0)),
+        );
         map.mobs
-            .insert(1, hostile(MobKind::Stumpling, Vec3::new(3.0, 2.0, 0.0)));
-        map.mobs
-            .insert(2, hostile(MobKind::Gnawer, Vec3::new(3.0, 2.0, 0.0)));
+            .insert(2, ServerMob::new(MobKind::Gnawer, Vec3::new(3.0, 2.0, 0.0)));
         // At night it stays as it is
         let map = run(map, MIDNIGHT_IN_DAY + 1);
         assert_eq!(map.mobs[&1].action, MobAction::Idle);
