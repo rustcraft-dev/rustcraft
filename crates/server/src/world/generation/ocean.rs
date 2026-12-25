@@ -15,13 +15,13 @@ use std::sync::Arc;
 use bevy::prelude::*;
 use shared::world::{
     school::School, structure_loot, tags, BlockData, BlockDirection, BlockId, Chunk, Container,
-    ItemId, ItemStack, ItemType, MobKind, Seabed, ServerMob, Sheets, TerrainNoises, CHEST_SLOTS,
-    SEA_LEVEL,
+    MobKind, Seabed, ServerMob, Sheets, TerrainNoises, SEA_LEVEL,
 };
 use shared::CHUNK_SIZE;
 
 use super::super::caves::Noise3;
 use super::structure::{fill_container, rotate, StructureBlocks};
+use super::wonders::add_map;
 use super::{patch_roll, random_of, ChunkColumns, Column, PositionRandom};
 
 const SALT_REEFS: u64 = 0x4200;
@@ -110,7 +110,7 @@ pub struct Wreck {
 }
 
 fn is_ocean(column: &Column) -> bool {
-    column.def().tags.iter().any(|tag| tag == tags::OCEAN)
+    column.def().has_tag(tags::OCEAN)
 }
 
 impl Seas {
@@ -446,12 +446,7 @@ fn wreck_column(
         return None;
     }
     let shape = terrain.column_shape(column.x, column.y);
-    let ocean = terrain
-        .biomes()
-        .get(shape.biome)
-        .tags
-        .iter()
-        .any(|tag| tag == tags::OCEAN);
+    let ocean = terrain.biomes().get(shape.biome).has_tag(tags::OCEAN);
     let reachable = matches!(shape.seabed, None | Some(Seabed::Shelf | Seabed::Slope));
     (ocean && reachable && WRECK_DEPTH.contains(&(SEA_LEVEL - shape.height))).then_some(column)
 }
@@ -533,18 +528,7 @@ fn layout(seed: u32, terrain: &TerrainNoises, region: IVec2) -> Option<Wreck> {
     blocks.push((treasure, block(BlockId::Chest)));
 
     let mut loot = fill_container(seed, chest, structure_loot::SHIPWRECK);
-    let start = random.below(SALT_WRECK + 6, CHEST_SLOTS as u64) as usize;
-    let slots = CHEST_SLOTS as usize;
-    if let Some(slot) = (0..slots)
-        .map(|k| (start + k) % slots)
-        .find(|&slot| loot.slots[slot].is_none())
-    {
-        loot.slots[slot] = Some(ItemStack {
-            item_id: ItemId::TreasureMap,
-            item_type: ItemType::Treasure { at: treasure },
-            nb: 1,
-        });
-    }
+    add_map(&mut loot, treasure, &random, SALT_WRECK + 6);
     let containers = vec![
         (chest, loot),
         (
@@ -605,6 +589,7 @@ impl Wreck {
 mod tests {
     use super::super::WorldGenerator;
     use super::*;
+    use shared::world::{ItemId, ItemType};
 
     fn wrecks(generator: &WorldGenerator) -> Vec<Arc<Wreck>> {
         (-4..4)
@@ -718,12 +703,7 @@ mod tests {
             .flat_map(|x| (0..64).map(move |z| IVec2::new(x, z) * 64 - 2048))
             .find(|at| {
                 let shape = terrain.column_shape(at.x, at.y);
-                let ocean = terrain
-                    .biomes()
-                    .get(shape.biome)
-                    .tags
-                    .iter()
-                    .any(|tag| tag == tags::OCEAN);
+                let ocean = terrain.biomes().get(shape.biome).has_tag(tags::OCEAN);
                 ocean && SEA_LEVEL - shape.height > 2 * SCHOOL_DEPTH
             })
             .expect("no deep sea within 2048 blocks");

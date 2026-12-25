@@ -225,24 +225,22 @@ fn off_a_cave(world: &World, kind: DungeonKind, at: IVec2, draw: i32) -> Option<
     Some(found)
 }
 
-/// The land a great structure of `kind` is built on, and how far its columns may differ in
-/// height.
+/// The height of the land at `column`, if a great structure of `kind` can be built on it.
 fn suits(world: &World, kind: DungeonKind, column: IVec2) -> Option<i32> {
     let shape = world.terrain.column_shape(column.x, column.y);
     let def = world.terrain.biomes().get(shape.biome);
-    let tagged = |tag: &str| def.tags.iter().any(|t| t == tag);
     let fits = match kind {
         DungeonKind::Temple => {
             matches!(
                 def.ground.surface,
                 shared::world::BlockId::Sand | shared::world::BlockId::RedSand
-            ) && tagged(tags::DRY)
-                && !tagged(tags::OCEAN)
-                && !tagged(tags::RIVER)
+            ) && def.has_tag(tags::DRY)
+                && !def.has_tag(tags::OCEAN)
+                && !def.has_tag(tags::RIVER)
                 && village::dry(shape.height)
         }
-        DungeonKind::Fortress => tagged(tags::MOUNTAIN) && shape.height >= MOUNTAIN_FROM - 4,
-        DungeonKind::SunkenCity => tagged(tags::OCEAN) && !def.ground.frozen,
+        DungeonKind::Fortress => def.has_tag(tags::MOUNTAIN) && shape.height >= MOUNTAIN_FROM - 4,
+        DungeonKind::SunkenCity => def.has_tag(tags::OCEAN) && !def.ground.frozen,
         _ => false,
     };
     fits.then_some(shape.height)

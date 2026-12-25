@@ -1,8 +1,8 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
-use shared::world::{BiomeSet, Biomes, WorldGenSettings};
+use shared::world::Biomes;
 
-use super::super::WorldGenerator;
+use super::super::{flat_classic, WorldGenerator};
 use super::*;
 
 /// The flat world of the Atlas of seed 42.
@@ -44,12 +44,7 @@ fn every_wonder_is_somewhere_in_the_atlas_and_none_in_the_classic_seas() {
             kind.name()
         );
     }
-    let settings = WorldGenSettings {
-        biomes: BiomeSet::Classic,
-        round: false,
-        ..Default::default()
-    };
-    let classic = WorldGenerator::with(42, &settings, Biomes::classic());
+    let classic = WorldGenerator::with(42, &flat_classic(), Biomes::classic());
     for kind in WonderKind::ALL {
         assert!(
             sites(&classic, kind, 4).is_empty(),
@@ -131,6 +126,31 @@ fn a_ship_graveyard_heaps_wrecks_with_maps_to_buried_treasure() {
             Some(BlockId::Chest),
             "{treasure}"
         );
+    }
+}
+
+/// The bug caught: a wreck of a graveyard, or its wreckage, over the chest of another, whose map
+/// is lost with it.
+#[test]
+fn nothing_of_a_ship_graveyard_lies_over_its_chests() {
+    let generator = atlas();
+    for (cell, _) in sites(&generator, WonderKind::ShipGraveyard, 12) {
+        let yard = generator
+            .wonders()
+            .graveyard(generator.terrain(), cell)
+            .unwrap();
+        // the last of the blocks laid out on a cell stays there
+        let blocks: HashMap<IVec3, Option<BlockData>> = yard.blocks.all().collect();
+        let chunks: HashSet<IVec3> = blocks
+            .keys()
+            .map(|at| at.div_euclid(IVec3::splat(CHUNK_SIZE)))
+            .collect();
+        for chunk_pos in chunks {
+            for (local, _) in yard.blocks.chunk_containers(chunk_pos) {
+                let at = chunk_pos * CHUNK_SIZE + local;
+                assert_eq!(blocks[&at].map(|b| b.id), Some(BlockId::Chest), "{at}");
+            }
+        }
     }
 }
 

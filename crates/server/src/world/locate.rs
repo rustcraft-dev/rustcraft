@@ -635,11 +635,7 @@ mod tests {
 
     #[test]
     fn the_nearest_column_of_a_biome_is_found() {
-        let settings = shared::world::WorldGenSettings {
-            biomes: shared::world::BiomeSet::Classic,
-            round: false,
-            ..Default::default()
-        };
+        let settings = crate::world::generation::flat_classic();
         let terrain = TerrainNoises::with(42, &settings, shared::world::Biomes::classic());
         // the desert pinned by `terrain_is_pinned_for_a_fixed_seed`
         let from = IVec2::new(0, 0);

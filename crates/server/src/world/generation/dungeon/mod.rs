@@ -16,7 +16,8 @@ use std::collections::HashSet;
 use bevy::prelude::*;
 use shared::world::depths::Underground;
 use shared::world::{
-    BlockData, BlockDirection, BlockId, Chunk, Container, MobKind, TerrainNoises, SEA_LEVEL,
+    structure_loot, BlockData, BlockDirection, BlockId, Chunk, Container, MobKind, TerrainNoises,
+    SEA_LEVEL,
 };
 
 use super::structure::{fill_container, rotate, rotate_direction, StructureBlocks};
@@ -163,11 +164,6 @@ impl DungeonPlan {
     }
 }
 
-/// The dungeon of `kind` laid out at `site`.
-pub fn plan_at(world: &World, kind: DungeonKind, site: Site) -> DungeonPlan {
-    layout(world, kind, site)
-}
-
 /// Air is kept this high above the floor of a ruin, and its foundations go down this far.
 const RUIN_CLEAR: i32 = 8;
 const RUIN_FOUNDATION: i32 = 6;
@@ -180,7 +176,8 @@ const SALT_GROUND: u64 = 0x3002;
 /// The salt of the draws of the arrows of an ejector.
 const SALT_ARROWS: u64 = 0x3003;
 
-fn layout(world: &World, kind: DungeonKind, site: Site) -> DungeonPlan {
+/// The dungeon of `kind` laid out at `site`.
+pub fn plan_at(world: &World, kind: DungeonKind, site: Site) -> DungeonPlan {
     let blueprint = Blueprint::of(kind);
     let seed = world.seed;
     let column_of =
@@ -296,7 +293,7 @@ fn layout(world: &World, kind: DungeonKind, site: Site) -> DungeonPlan {
                 continue;
             }
             Cell::Vault => {
-                containers.push((pos, fill_container(seed, pos, loot::vault(kind))));
+                containers.push((pos, fill_container(seed, pos, structure_loot::GREAT_VAULT)));
                 blocks.push((pos, block(BlockId::Chest)));
                 continue;
             }

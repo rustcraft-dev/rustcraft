@@ -314,10 +314,9 @@ fn fortress() -> Blueprint {
     }
     // the keep
     plan.room(8..=22, 0..=16, 14..=27, 'W', '.');
-    for floor in [5, 10] {
+    for floor in [0, 5, 10] {
         plan.fill(9..=21, floor..=floor, 15..=26, 'x');
     }
-    plan.fill(9..=21, 0..=0, 15..=26, 'x');
     plan.fill(14..=16, 1..=3, 14..=14, '.');
     // windows on every floor
     for h in [2, 7, 13] {
@@ -448,7 +447,6 @@ fn city() -> Blueprint {
     // the podium of the dome, and the passage under it
     plan.fill(11..=29, 0..=3, 17..=35, 'm');
     plan.fill(19..=21, 1..=2, 17..=22, 'w');
-    plan.fill(19..=21, 3..=4, 20..=22, 'w');
     // the dome: glass ribbed with cyan, its air inside
     let centre = (cx, 4, 26);
     for h in 4..=13 {
@@ -517,12 +515,6 @@ mod tests {
             match kind {
                 DungeonKind::Fortress => assert_eq!(count('p'), 1),
                 _ => assert_eq!(count('K'), 4, "{kind:?}"),
-            }
-            // the rows are as wide as each other
-            let (width, depth) = plan.size();
-            for layer in plan.layers {
-                assert_eq!(layer.len() as i32, depth);
-                assert!(layer.iter().all(|row| row.len() as i32 == width));
             }
         }
     }

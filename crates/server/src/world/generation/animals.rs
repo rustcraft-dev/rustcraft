@@ -8,7 +8,8 @@ use std::f32::consts::TAU;
 use bevy::prelude::*;
 use shared::{world::*, CHUNK_SIZE};
 
-use super::{column_decorations, random_of, ChunkColumns, Column, Decoration, PositionRandom};
+use super::{column_decorations, random_of, ChunkColumns, Column, PositionRandom};
+use crate::mob::wildlife::pick_herd;
 
 /// The decisions of one column of chunks, by its position.
 type ChunkColumnRandom = PositionRandom<2>;
@@ -24,7 +25,7 @@ const SALT_ANIMAL: u64 = 0x310;
 const HERD_SPREAD: i32 = 3;
 
 /// Whether an animal may appear standing on `column`: dry land where plants root, or snow in
-/// a frozen biome, where no tree, bush, cactus or spike grows, nor the trunk of a giant tree.
+/// a frozen biome, where nothing taller than a plant grows.
 fn may_stand_on(column: &Column, seed: u32) -> bool {
     let ground = column.surface.roots_plants()
         || column.def().ground.frozen && column.surface == BlockId::Snow;
@@ -34,18 +35,7 @@ fn may_stand_on(column: &Column, seed: u32) -> bool {
         && !column.village
         && !column_decorations(column, &random_of(seed, column))
             .iter()
-            .any(|d| {
-                matches!(
-                    d,
-                    Decoration::Tree
-                        | Decoration::BigTree
-                        | Decoration::JungleTree
-                        | Decoration::Bush
-                        | Decoration::Cactus
-                        | Decoration::IceSpike
-                        | Decoration::Shape { .. }
-                )
-            })
+            .any(|d| d.height() > 1)
 }
 
 /// The animals born with the chunk at `chunk_pos`, whose columns are `columns`.
@@ -65,15 +55,9 @@ pub(super) fn chunk_animals(seed: u32, chunk_pos: IVec3, columns: &ChunkColumns)
         return Vec::new();
     }
     let roll = random.unit(SALT_HERD_ROLL);
-    let mut chance = 0.0;
-    // the herds of the biome, each after the previous one on the same roll
-    let herds = &centre_column.def().herds;
-    let Some(&Herd {
+    let Some(Herd {
         kind, fewest, most, ..
-    }) = herds.iter().find(|herd| {
-        chance += herd.chance;
-        roll < chance
-    })
+    }) = pick_herd(&centre_column.def().herds, roll)
     else {
         return Vec::new();
     };
@@ -110,12 +94,11 @@ pub(super) fn chunk_animals(seed: u32, chunk_pos: IVec3, columns: &ChunkColumns)
 
 #[cfg(test)]
 mod tests {
-    use super::super::{GiantTrunk, WorldGenerator};
+    use super::super::tests::jungle_column;
+    use super::super::{Decoration, GiantTrunk, WorldGenerator};
     use super::*;
     use std::collections::HashMap;
 
-    /// The animals of the columns of chunks around the origin, `radius` of them on each side,
-    /// generated from `seed`.
     /// The animals of the chunks within `radius` columns of chunks of `centre`.
     fn animals_around(seed: u32, centre: IVec2, radius: i32) -> Vec<ServerMob> {
         let generator = WorldGenerator::flat(seed);
@@ -193,24 +176,12 @@ mod tests {
     }
 
     #[test]
-    fn no_herd_lives_in_the_jungle() {
-        assert!(Biomes::classic().get(vanilla::JUNGLE).herds.is_empty());
-    }
-
-    #[test]
     fn no_animal_appears_under_a_jungle_tree_or_on_a_bush() {
         let seed = 5;
-        let shape = ColumnShape {
-            height: 70,
-            biome: vanilla::JUNGLE,
-            depth_in_biome: 1.0,
-            seabed: None,
-            hollow: None,
-        };
         let mut found = Vec::new();
         for x in 0..100 {
             for z in 0..100 {
-                let column = Column::new(seed, x, z, shape, &Biomes::classic(), 0, 0.0, None, None);
+                let column = jungle_column(seed, x, z, 1.0);
                 let decorations = column_decorations(&column, &random_of(seed, &column));
                 for wanted in [Decoration::JungleTree, Decoration::Bush] {
                     if decorations.contains(&wanted) {
@@ -224,30 +195,46 @@ mod tests {
     }
 
     #[test]
+    fn no_animal_appears_in_an_acacia_or_a_willow() {
+        let seed = 5;
+        let on = |biome, height, x, z| {
+            let shape = ColumnShape {
+                height,
+                biome,
+                depth_in_biome: 1.0,
+                seabed: None,
+                hollow: None,
+            };
+            Column::new(seed, x, z, shape, &Biomes::classic(), 0, 0.0, None, None)
+        };
+        let lands = [
+            (vanilla::SAVANNA, 70, Decoration::Acacia),
+            (vanilla::PLAINS, SEA_LEVEL + 2, Decoration::Willow),
+        ];
+        for (biome, height, tree) in lands {
+            let mut found = 0;
+            for (x, z) in (0..200).flat_map(|x| (0..200).map(move |z| (x, z))) {
+                let column = on(biome, height, x, z);
+                if column_decorations(&column, &random_of(seed, &column)).contains(&tree) {
+                    assert!(!may_stand_on(&column, seed), "({x}, {z}): {tree:?}");
+                    found += 1;
+                }
+            }
+            assert!(found > 0, "{tree:?}");
+        }
+    }
+
+    #[test]
     fn no_animal_appears_on_a_giants_trunk() {
         let seed = 5;
-        let shape = ColumnShape {
-            height: 70,
-            biome: vanilla::JUNGLE,
-            depth_in_biome: 1.0,
-            seabed: None,
-            hollow: None,
-        };
         for x in 0..20 {
             for z in 0..20 {
-                let open = Column::new(seed, x, z, shape, &Biomes::classic(), 0, 0.0, None, None);
+                let open = jungle_column(seed, x, z, 1.0);
                 for part in [GiantTrunk::Root, GiantTrunk::Beside] {
-                    let trunk = Column::new(
-                        seed,
-                        x,
-                        z,
-                        shape,
-                        &Biomes::classic(),
-                        0,
-                        0.0,
-                        Some(part),
-                        None,
-                    );
+                    let trunk = Column {
+                        giant: Some(part),
+                        ..jungle_column(seed, x, z, 1.0)
+                    };
                     if may_stand_on(&open, seed) {
                         assert!(!may_stand_on(&trunk, seed), "({x}, {z}): {part:?}");
                     }

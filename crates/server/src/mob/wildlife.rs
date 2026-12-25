@@ -78,10 +78,9 @@ fn ground(chunks: &ChunkMap, x: i32, top: i32, z: i32) -> Option<IVec3> {
     None
 }
 
-/// The herd of `herds` a roll picks, each after the previous one on the same roll, as at the
-/// generation.
-fn pick_herd(herds: &[Herd], rng: &mut impl Rng) -> Option<Herd> {
-    let roll: f32 = rng.gen();
+/// The herd of `herds` that `roll`, between 0 and 1, picks, each after the previous one on the same
+/// roll.
+pub fn pick_herd(herds: &[Herd], roll: f32) -> Option<Herd> {
     let mut chance = 0.0;
     herds.iter().copied().find(|herd| {
         chance += herd.chance;
@@ -160,7 +159,7 @@ fn herd_back(
     ) {
         return Vec::new();
     }
-    let Some(herd) = pick_herd(&generator.wild_herds_at(x, z), rng) else {
+    let Some(herd) = pick_herd(&generator.wild_herds_at(x, z), rng.gen()) else {
         return Vec::new();
     };
     let near = around

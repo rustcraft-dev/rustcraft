@@ -75,6 +75,8 @@ pub struct Region<'a> {
 type Ceilings = [(i32, i32); (CHUNK_SIZE * CHUNK_SIZE) as usize];
 
 impl<'a> Region<'a> {
+    /// The caves around `chunk`, in a world whose lowest surface is `lowest`
+    /// (`TerrainNoises::lowest_surface`).
     pub fn new(
         caves: &'a Caves,
         underground: Underground,
@@ -82,6 +84,7 @@ impl<'a> Region<'a> {
         ceiling: &'a CeilingOf<'a>,
         chunk: IVec3,
         mask: Arc<CaveMask>,
+        lowest: i32,
     ) -> Self {
         kept.keep(chunk, mask.clone());
         let mut region = Self {
@@ -90,21 +93,12 @@ impl<'a> Region<'a> {
             kept,
             ceiling,
             first: chunk - REACH,
-            near_surface: near_surface(shared::world::LOWEST_SURFACE),
+            near_surface: near_surface(lowest),
             masks: [const { None }; (SPAN.x * SPAN.y * SPAN.z) as usize],
             columns: [const { None }; (SPAN.x * SPAN.z) as usize],
         };
         region.masks[Self::index(REACH)] = Some(mask);
         region
-    }
-
-    /// The region of a world whose lowest surface is `lowest`
-    /// (`TerrainNoises::lowest_surface`).
-    pub fn under(self, lowest: i32) -> Self {
-        Self {
-            near_surface: near_surface(lowest),
-            ..self
-        }
     }
 
     fn index(chunk: IVec3) -> usize {

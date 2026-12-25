@@ -58,11 +58,6 @@ impl Hull {
         }
     }
 
-    /// The castle over the stern.
-    fn castle_from(&self) -> i32 {
-        self.half_length - 4
-    }
-
     /// The cell `(x, y, z)` of the hull from its keel: planks (`true`) or water inside it
     /// (`false`), or `None` outside it.
     fn cell(&self, x: i32, y: i32, z: i32) -> Option<bool> {
@@ -73,7 +68,7 @@ impl Hull {
         let edge = !self.outline(ax + 1, z) || !self.outline(ax, z + 1) || !self.outline(ax, z - 1);
         let h = self.height;
         let stern = z >= self.half_length - 3;
-        let castle = self.castle && z >= self.castle_from();
+        let castle = self.castle && z >= self.half_length - 4;
         match y {
             0 => Some(true),
             _ if y < h => Some(edge),
@@ -176,16 +171,13 @@ impl Wreck {
     ) -> bool {
         let l = hull.half_length;
         let ends = [IVec2::ZERO, IVec2::new(0, l), IVec2::new(0, -l)];
-        let Some(keel) = ends
+        let keel = ends
             .into_iter()
             .map(|end| {
                 let column = at + rotate(end, self.turns);
                 terrain.column_shape(column.x, column.y).height
             })
-            .min()
-        else {
-            return false;
-        };
+            .fold(i32::MAX, i32::min);
         if SEA_LEVEL - keel < WRECK_ROOM {
             return false;
         }

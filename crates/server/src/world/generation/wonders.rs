@@ -166,7 +166,7 @@ pub struct Wonders {
 fn sea_column(terrain: &TerrainNoises, at: IVec2) -> (ColumnShape, bool) {
     let shape = terrain.column_shape(at.x, at.y);
     let def = terrain.biomes().get(shape.biome);
-    let ocean = def.tags.iter().any(|tag| tag == tags::OCEAN) && !def.ground.frozen;
+    let ocean = def.has_tag(tags::OCEAN) && !def.ground.frozen;
     (shape, ocean)
 }
 
@@ -214,9 +214,6 @@ impl Wonders {
     /// one: the middle of a town, of a graveyard, of a blue hole's floor, of a sargasso sea at
     /// the surface, or the place on the shelf a barrier reef runs past.
     pub fn site(&self, terrain: &TerrainNoises, kind: WonderKind, cell: IVec2) -> Option<IVec3> {
-        if !terrain.has_sea_relief() {
-            return None;
-        }
         let column = |(x, z): (f64, f64)| IVec2::new(x as i32, z as i32);
         match kind {
             WonderKind::DrownedTown => self.town(terrain, cell).map(|town| town.middle),
@@ -433,14 +430,12 @@ impl Wonders {
         }
         if let Some(sea) = sargasso.filter(|_| depth > SARGASSO_SHOAL_DEPTH) {
             let random = super::random_of(self.seed, column);
-            {
-                if self.mat(sea, column.x, column.z) {
-                    set(SEA_LEVEL + 1, named_block("sargassum", BlockId::Seagrass));
-                    // fronds hanging under it
-                    let hanging = random.below(SALT_MATS, 4);
-                    for dy in 0..hanging {
-                        set(SEA_LEVEL - dy, BlockId::Kelp);
-                    }
+            if self.mat(sea, column.x, column.z) {
+                set(SEA_LEVEL + 1, named_block("sargassum", BlockId::Seagrass));
+                // fronds hanging under it
+                let hanging = random.below(SALT_MATS, 4);
+                for dy in 0..hanging {
+                    set(SEA_LEVEL - dy, BlockId::Kelp);
                 }
             }
         }
@@ -544,6 +539,8 @@ impl Placed {
 #[derive(Default)]
 struct Layout {
     blocks: Vec<(IVec3, Option<BlockData>)>,
+    /// The blocks of the chests, placed after the others: nothing laid out later lies over them.
+    chests: Vec<(IVec3, Option<BlockData>)>,
     containers: Vec<(IVec3, Container)>,
 }
 
@@ -559,11 +556,13 @@ impl Layout {
 
     /// A chest at `at`, facing `facing`, holding `container`.
     fn chest(&mut self, at: IVec3, facing: BlockDirection, container: Container) {
-        self.set_facing(at, BlockId::Chest, facing);
+        self.chests
+            .push((at, Some(BlockData::new(BlockId::Chest, facing))));
         self.containers.push((at, container));
     }
 
-    fn placed(self, middle: IVec3) -> Placed {
+    fn placed(mut self, middle: IVec3) -> Placed {
+        self.blocks.append(&mut self.chests);
         let mut low = middle.xz();
         let mut high = middle.xz();
         for (at, _) in &self.blocks {
@@ -580,7 +579,12 @@ impl Layout {
 }
 
 /// A treasure map to `treasure` in a free slot of `container`, drawn by `random`.
-fn add_map(container: &mut Container, treasure: IVec3, random: &PositionRandom<3>, salt: u64) {
+pub(super) fn add_map(
+    container: &mut Container,
+    treasure: IVec3,
+    random: &PositionRandom<3>,
+    salt: u64,
+) {
     let slots = CHEST_SLOTS as usize;
     let start = random.below(salt, CHEST_SLOTS as u64) as usize;
     if let Some(slot) = (0..slots)

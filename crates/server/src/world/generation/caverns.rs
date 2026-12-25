@@ -122,7 +122,8 @@ const SALT_POOL: u64 = 0x4104;
 const SALT_CELL: u64 = 0x4110;
 const SALT_HANG: u64 = 0x4111;
 const SALT_STAND: u64 = 0x4113;
-const SALT_TURN: u64 = 0x4115;
+const SALT_LONE_CRYSTAL: u64 = 0x4115;
+const SALT_TURN: u64 = 0x4116;
 const SALT_CREATURE: u64 = 0x4120;
 
 /// How long what hangs in a single column may be, and what stands, in blocks.
@@ -690,7 +691,7 @@ impl Caverns {
                 .then(|| turned(self.crystal(ground).cluster, &random)),
             Some(CaveBiome::Basalt) => spiked(region, &b.basalt, 0.05),
             // crystals here and there, whose light shows the hall
-            Some(CaveBiome::Limestone) if up == 1 && random.below(SALT_STAND + 2, 70) == 0 => {
+            Some(CaveBiome::Limestone) if up == 1 && random.below(SALT_LONE_CRYSTAL, 70) == 0 => {
                 Some(turned(b.azure.cluster, &random))
             }
             Some(CaveBiome::Limestone) => spiked(region, &b.limestone, 0.16),
@@ -708,8 +709,8 @@ impl Caverns {
         chunk_pos: IVec3,
         mask: Arc<CaveMask>,
     ) -> Region<'a> {
-        let kept = &self.masks;
-        Region::new(caves, underground, kept, ceiling, chunk_pos, mask).under(self.lowest_surface)
+        let (kept, lowest) = (&self.masks, self.lowest_surface);
+        Region::new(caves, underground, kept, ceiling, chunk_pos, mask, lowest)
     }
 
     /// The creatures born with the chunk at `chunk_pos`: a Mossback or two on the floor of the
@@ -863,6 +864,20 @@ mod tests {
             );
             assert_eq!(CaveBiome::from_name(biome.name()), Some(biome));
         }
+    }
+
+    #[test]
+    fn the_lone_crystals_of_the_limestone_halls_are_turned_every_way() {
+        let azure = CaveBlocks::of_the_content().azure.cluster;
+        let mut ways = HashMap::new();
+        for x in 0..4000 {
+            let random = cell_random(7, IVec3::new(x, 20, 0));
+            if random.below(SALT_LONE_CRYSTAL, 70) == 0 {
+                let way = turned(azure, &random).direction;
+                *ways.entry(format!("{way:?}")).or_insert(0) += 1;
+            }
+        }
+        assert_eq!(ways.len(), BlockDirection::ALL.len(), "{ways:?}");
     }
 
     /// Every cell of the chunks `range` along x and z of the layers `layers`.

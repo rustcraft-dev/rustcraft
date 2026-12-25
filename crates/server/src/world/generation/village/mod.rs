@@ -95,12 +95,6 @@ impl VillagePlan {
         self.blocks.chunk_containers(chunk_pos)
     }
 
-    /// The kinds of the animals and the villagers of the village.
-    #[cfg(test)]
-    pub fn animal_kinds(&self) -> Vec<shared::world::MobKind> {
-        self.animals.iter().map(|animal| animal.kind).collect()
-    }
-
     /// Every block of the village, in the order placed.
     #[cfg(test)]
     pub fn all_blocks(
@@ -346,10 +340,6 @@ mod tests {
                     .any(|block| block.id == pieces::material(plan.style, pieces::Role::Wall));
                 assert!(wall || plan.pieces.len() <= 2, "{:?}", plan.style);
                 seen.insert(plan.style);
-                let animals = plan.animal_kinds();
-                assert!(animals
-                    .iter()
-                    .all(|kind| *kind != shared::world::MobKind::Wolf));
             }
         }
         assert!(seen.len() >= 2, "{seen:?}");

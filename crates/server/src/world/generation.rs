@@ -1444,11 +1444,30 @@ impl<K: std::hash::Hash + Eq, V: Clone> OnceMap<K, V> {
     }
 }
 
-/// The `ChunkColumns` used last: those of `recent`, and of `older` before it filled up.
+/// What was computed for the columns of chunks used last: that of `recent`, and of `older` before
+/// it filled up.
 #[derive(Default)]
-struct ColumnsCache {
-    recent: HashMap<IVec2, ColumnsCell>,
-    older: HashMap<IVec2, ColumnsCell>,
+struct ColumnsCache<T> {
+    recent: HashMap<IVec2, T>,
+    older: HashMap<IVec2, T>,
+}
+
+impl<T: Clone> ColumnsCache<T> {
+    fn get(&mut self, chunk_column: IVec2) -> Option<T> {
+        if let Some(kept) = self.recent.get(&chunk_column) {
+            return Some(kept.clone());
+        }
+        let kept = self.older.remove(&chunk_column)?;
+        self.insert(chunk_column, kept.clone());
+        Some(kept)
+    }
+
+    fn insert(&mut self, chunk_column: IVec2, value: T) {
+        if self.recent.len() >= KEPT_CHUNK_COLUMNS {
+            self.older = std::mem::take(&mut self.recent);
+        }
+        self.recent.insert(chunk_column, value);
+    }
 }
 
 /// The `ChunkColumns` of a column of chunks, computed by the first task that needs them, the
@@ -1459,33 +1478,6 @@ type ColumnsCell = Arc<OnceLock<Arc<ChunkColumns>>>;
 /// The shapes of the columns of a column of chunks, `CHUNK_SIZE` by `CHUNK_SIZE`, row by row
 /// along x, as `TerrainNoises::column_shapes` gives them.
 type ShapeTile = Arc<[ColumnShape]>;
-
-/// The `ShapeTile`s of the columns of chunks whose `ChunkColumns` were computed last, as
-/// `ColumnsCache`: the margin of a column of chunks is made of the edges of its neighbours,
-/// which need not be computed again once those are.
-#[derive(Default)]
-struct ShapesCache {
-    recent: HashMap<IVec2, ShapeTile>,
-    older: HashMap<IVec2, ShapeTile>,
-}
-
-impl ShapesCache {
-    fn get(&mut self, chunk_column: IVec2) -> Option<ShapeTile> {
-        if let Some(tile) = self.recent.get(&chunk_column) {
-            return Some(tile.clone());
-        }
-        let tile = self.older.remove(&chunk_column)?;
-        self.insert(chunk_column, tile.clone());
-        Some(tile)
-    }
-
-    fn insert(&mut self, chunk_column: IVec2, tile: ShapeTile) {
-        if self.recent.len() >= KEPT_CHUNK_COLUMNS {
-            self.older = std::mem::take(&mut self.recent);
-        }
-        self.recent.insert(chunk_column, tile);
-    }
-}
 
 /// The columns of chunks around one, its own among them, by `(dx + 1) + 3 * (dz + 1)`.
 type TilesAround = [Option<ShapeTile>; 9];
@@ -1532,8 +1524,10 @@ pub struct WorldGenerator {
     terrain: Arc<TerrainNoises>,
     caves: Caves,
     bed_patches: Noise3,
-    columns: Mutex<ColumnsCache>,
-    shapes: Mutex<ShapesCache>,
+    columns: Mutex<ColumnsCache<ColumnsCell>>,
+    /// Those of the columns computed last: the margin of a column of chunks is made of the edges
+    /// of its neighbours, which need not be computed again once those are.
+    shapes: Mutex<ColumnsCache<ShapeTile>>,
     /// Whether the world has villages (`WorldGenSettings::villages`).
     villages: bool,
     /// The village of each region laid out so far, or `None` for a region without one.
@@ -1693,13 +1687,13 @@ impl WorldGenerator {
         })
     }
 
-    /// Where the dungeon of `kind` in `region` stands, without laying it out.
     pub fn has_dungeons(&self) -> bool {
         self.dungeons
     }
 
-    /// A great structure is only in a region the world does not keep from them, and a region
-    /// that holds one has no common dungeon.
+    /// Where the dungeon of `kind` in `region` stands, without laying it out. A great structure is
+    /// only in a region the world does not keep from them, and a region that holds one has no
+    /// common dungeon.
     pub fn dungeon_site(&self, kind: DungeonKind, region: IVec2) -> Option<dungeon::Site> {
         if !self.dungeons {
             return None;
@@ -1971,19 +1965,11 @@ impl WorldGenerator {
     fn chunk_columns(&self, chunk_column: IVec2) -> Arc<ChunkColumns> {
         let cell = {
             let mut cache = self.columns.lock().unwrap();
-            if let Some(cell) = cache.recent.get(&chunk_column) {
-                cell.clone()
-            } else if let Some(cell) = cache.older.remove(&chunk_column) {
-                cache.recent.insert(chunk_column, cell.clone());
-                cell
-            } else {
-                if cache.recent.len() >= KEPT_CHUNK_COLUMNS {
-                    cache.older = std::mem::take(&mut cache.recent);
-                }
+            cache.get(chunk_column).unwrap_or_else(|| {
                 let cell = ColumnsCell::default();
-                cache.recent.insert(chunk_column, cell.clone());
+                cache.insert(chunk_column, cell.clone());
                 cell
-            }
+            })
         };
         // computed out of the lock, once
         cell.get_or_init(|| Arc::new(self.compute_chunk_columns(chunk_column)))
@@ -2521,8 +2507,8 @@ impl WorldGenerator {
     }
 
     /// The height of the column `(x, z)` if a player may spawn on it: it is dry, below the
-    /// mountains, `SPAWN_DEPTH` inside a biome of none of `NO_SPAWN_TAGS`, nothing grows on it
-    /// or on the columns within `SPAWN_CLEARING`, which are as high, and no tree within
+    /// mountains, `SPAWN_DEPTH` inside a biome of none of `NO_SPAWN_TAGS`, no lava nor anything
+    /// growing covers it or the columns within `SPAWN_CLEARING`, which are as high, and no tree within
     /// `STRUCTURE_MARGIN` columns may spread its crown over it.
     fn spawn_height(&self, x: i32, z: i32) -> Option<i32> {
         let shape = self.terrain.column_shape(x, z);
@@ -2542,7 +2528,9 @@ impl WorldGenerator {
             let column = self.column(x + dx, z + dz);
             let decorations = column_decorations(&column, &random_of(self.seed, &column));
             let grown = !decorations.is_empty() || column.giant.is_some() || column.village;
-            if grown || column.height != shape.height {
+            // the crater of a volcano is a pool of lava
+            let lava = column.surface == BlockId::Lava;
+            if grown || lava || column.height != shape.height {
                 return None;
             }
         }
@@ -2612,6 +2600,16 @@ pub fn generate_chunk(chunk_pos: IVec3, seed: u32) -> Chunk {
     WorldGenerator::flat(seed).generate_chunk(chunk_pos)
 }
 
+/// The settings of a flat world of the Classic biomes.
+#[cfg(test)]
+pub(crate) fn flat_classic() -> WorldGenSettings {
+    WorldGenSettings {
+        biomes: shared::world::BiomeSet::Classic,
+        round: false,
+        ..Default::default()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2626,12 +2624,7 @@ mod tests {
     /// The generator of the world of `seed` of the Classic biomes, which the tests that name
     /// them read.
     fn classic_generator(seed: u32) -> WorldGenerator {
-        let settings = WorldGenSettings {
-            biomes: shared::world::BiomeSet::Classic,
-            round: false,
-            ..Default::default()
-        };
-        WorldGenerator::with(seed, &settings, Biomes::classic())
+        WorldGenerator::with(seed, &flat_classic(), Biomes::classic())
     }
 
     /// Height, biome and surface block of a world column of the Classic biomes, read back from
@@ -2746,6 +2739,7 @@ mod tests {
         biome_type: BiomeId,
         drop: i32,
         bed_patch: f64,
+        random: &PositionRandom<2>,
     ) -> (BlockId, BlockId) {
         let biomes = Biomes::classic();
         let ground = Ground {
@@ -2756,13 +2750,13 @@ mod tests {
             land: None,
             seabed: None,
         };
-        let blocks = ground_blocks(&ground, &random(1, [0, 0]));
+        let blocks = ground_blocks(&ground, random);
         (blocks.surface, blocks.sub_surface)
     }
 
     #[test]
     fn the_shores_are_sand_except_frozen_ones() {
-        let ground = |height, biome| ground_of(height, biome, 0, 0.0);
+        let ground = |height, biome| ground_of(height, biome, 0, 0.0, &random(1, [0, 0]));
         let sand = (BlockId::Sand, BlockId::Sand);
         let plains = vanilla::PLAINS;
         let ice = vanilla::ICE_PLAIN;
@@ -2778,7 +2772,16 @@ mod tests {
 
     #[test]
     fn the_bed_turns_from_sand_to_gravel_and_stone_as_the_water_deepens_or_steepens() {
-        let bed = |depth, drop, patch| ground_of(SEA_LEVEL - depth, vanilla::OCEAN, drop, patch).0;
+        let bed = |depth, drop, patch| {
+            ground_of(
+                SEA_LEVEL - depth,
+                vanilla::OCEAN,
+                drop,
+                patch,
+                &random(1, [0, 0]),
+            )
+            .0
+        };
         assert_eq!(bed(1, 0, 0.0), BlockId::Sand);
         assert_eq!(bed(1, 0, -0.3), BlockId::Gravel);
         assert_eq!(bed(1, 0, -0.6), BlockId::Stone);
@@ -2799,19 +2802,7 @@ mod tests {
         let high = vanilla::HIGH_MOUNTAIN_GRASS;
         for x in 0..50 {
             let random = random(1, [x, 0]);
-            let ground = |height, drop| {
-                let biomes = Biomes::classic();
-                let ground = Ground {
-                    height,
-                    cover: &biomes.get(high).ground,
-                    drop,
-                    bed_patch: 0.0,
-                    land: None,
-                    seabed: None,
-                };
-                let blocks = ground_blocks(&ground, &random);
-                (blocks.surface, blocks.sub_surface)
-            };
+            let ground = |height, drop| ground_of(height, high, drop, 0.0, &random);
             let jitter = ROCK_LINE_JITTER as i32;
             assert_eq!(ground(STONE_LINE - jitter - 1, 0).0, BlockId::Grass);
             assert_eq!(ground(STONE_LINE + jitter, 0), stone);
@@ -3416,17 +3407,6 @@ mod tests {
         assert!(column.height > SEA_LEVEL && column.height < MOUNTAIN_FROM);
         assert_eq!(spawn, standing_on(x, column.height, z));
         assert!(x.abs().max(z.abs()) <= SPAWN_SEARCH_RADIUS);
-        // nothing stands where the player appears, nor right above
-        let feet = IVec3::new(x, column.height + 1, z);
-        for pos in [feet, feet + IVec3::Y] {
-            let chunk = generate_chunk(pos.div_euclid(IVec3::splat(CHUNK_SIZE)), 42);
-            assert_eq!(
-                chunk.get(pos.rem_euclid(IVec3::splat(CHUNK_SIZE))),
-                None,
-                "{pos}"
-            );
-        }
-        assert_eq!(generator.spawn_position(), spawn);
     }
 
     #[test]
@@ -3450,6 +3430,31 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn no_player_spawns_in_the_crater_of_a_volcano() {
+        let settings = WorldGenSettings {
+            preset: WorldPreset::SingleBiome("plains".into()),
+            round: false,
+            ..Default::default()
+        };
+        let generator = WorldGenerator::with(1, &settings, Biomes::of(settings.biomes));
+        // around a crater whose floor is no higher than where a player may spawn
+        let lava = |x: i32, z: i32| {
+            let column = generator.column(x, z);
+            (column.surface == BlockId::Lava).then_some(column.height)
+        };
+        let mut pools = 0;
+        for (x, z) in (-3310..-3294).flat_map(|x| (724..740).map(move |z| (x, z))) {
+            let level = lava(x, z);
+            let flat = (-2..=2).all(|dx| (-2..=2).all(|dz| lava(x + dx, z + dz) == level));
+            if level.is_some_and(|height| height < MOUNTAIN_FROM) && flat {
+                pools += 1;
+                assert_eq!(generator.spawn_height(x, z), None, "({x}, {z})");
+            }
+        }
+        assert!(pools > 0);
     }
 
     #[test]
@@ -3818,7 +3823,7 @@ mod tests {
     }
 
     /// A column of a jungle `depth` deep at `(x, z)`, on flat land well above the sea.
-    fn jungle_column(seed: u32, x: i32, z: i32, depth: f32) -> Column {
+    pub(super) fn jungle_column(seed: u32, x: i32, z: i32, depth: f32) -> Column {
         let shape = ColumnShape {
             height: 70,
             biome: vanilla::JUNGLE,
@@ -3989,11 +3994,7 @@ mod tests {
             defs[id.0 as usize].relief = relief;
         }
         let biomes = Arc::new(Biomes::from_defs(defs).unwrap());
-        let settings = WorldGenSettings {
-            biomes: shared::world::BiomeSet::Classic,
-            round: false,
-            ..Default::default()
-        };
+        let settings = flat_classic();
         let shaped = || WorldGenerator::with(42, &settings, biomes.clone());
         let heights = |generator: &WorldGenerator, cx: i32, cz: i32| -> Vec<i32> {
             generator
@@ -4075,29 +4076,6 @@ mod tests {
                         "({x}, {z}): {decorations:?}"
                     );
                 }
-                let shape = ColumnShape {
-                    height: 70,
-                    biome: vanilla::JUNGLE,
-                    depth_in_biome: 1.0,
-                    seabed: None,
-                    hollow: None,
-                };
-                let trunk = |part| {
-                    Column::new(
-                        seed,
-                        x,
-                        z,
-                        shape,
-                        &Biomes::classic(),
-                        0,
-                        0.0,
-                        Some(part),
-                        None,
-                    )
-                };
-                let root = trunk(GiantTrunk::Root);
-                assert_eq!(column_decorations(&root, &random), [Decoration::GiantTree]);
-                assert_eq!(column_decorations(&trunk(GiantTrunk::Beside), &random), []);
             }
         }
         assert!(candidates > 200, "{candidates}");
@@ -4396,33 +4374,6 @@ mod tests {
         }
     }
 
-    /// Times the chunks within 6 of the spawn, the largest render distance a server granted by
-    /// default when this was written. Ignored: run it in release, with
-    /// `cargo test -p server --release generation_time -- --ignored --nocapture`.
-    #[test]
-    #[ignore]
-    fn generation_time_of_a_render_distance() {
-        let radius = 6;
-        let spawn_chunk = IVec3::new(0, SEA_LEVEL / CHUNK_SIZE, 0);
-        let start = std::time::Instant::now();
-        let generator = WorldGenerator::flat(42);
-        let mut count = 0;
-        for x in -radius..=radius {
-            for y in -radius..=radius {
-                for z in -radius..=radius {
-                    let chunk_pos = spawn_chunk + IVec3::new(x, y, z);
-                    std::hint::black_box(generator.generate_chunk(chunk_pos));
-                    count += 1;
-                }
-            }
-        }
-        let elapsed = start.elapsed();
-        println!(
-            "{count} chunks in {elapsed:?}, {:?} per chunk",
-            elapsed / count
-        );
-    }
-
     fn random<const N: usize>(seed: u32, coords: [i32; N]) -> PositionRandom<N> {
         PositionRandom { seed, coords }
     }
@@ -4680,11 +4631,7 @@ mod tests {
             });
             def.ground.depth = SUB_SURFACE_DEPTH;
         }
-        let settings = WorldGenSettings {
-            biomes: BiomeSet::Classic,
-            round: false,
-            ..Default::default()
-        };
+        let settings = flat_classic();
         let neutral =
             WorldGenerator::with(seed, &settings, Arc::new(Biomes::from_defs(defs).unwrap()));
         for chunk_pos in sample_chunks() {

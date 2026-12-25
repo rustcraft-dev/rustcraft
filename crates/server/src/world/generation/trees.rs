@@ -302,14 +302,12 @@ mod tests {
     use std::sync::Arc;
 
     use shared::world::tree::{TREE_HEIGHT, TREE_REACH};
-    use shared::world::{
-        vanilla, BiomeSet, Biomes, BlockId, Branches, Chance, Tree, WorldGenSettings, SIX_OFFSETS,
-    };
+    use shared::world::{vanilla, Biomes, BlockId, Branches, Chance, Tree, SIX_OFFSETS};
     use shared::CHUNK_SIZE;
 
     use super::super::{
-        column_blocks, column_decorations, precedence, random_of, Decoration, PositionRandom,
-        WorldGenerator,
+        column_blocks, column_decorations, flat_classic, precedence, random_of, Decoration,
+        PositionRandom, WorldGenerator,
     };
     use super::*;
 
@@ -566,13 +564,6 @@ mod tests {
     }
 
     #[test]
-    fn a_tree_of_a_shape_is_the_same_whatever_asks_for_it() {
-        for shape in shapes() {
-            assert_eq!(grown(&shape), grown(&shape), "{}", shape.key);
-        }
-    }
-
-    #[test]
     fn the_woods_of_the_tree_shapes_rank_as_logs_and_leaves() {
         for shape in &shared::content::content().trees {
             assert_eq!(
@@ -596,12 +587,11 @@ mod tests {
         let mut defs = vanilla::definitions();
         defs[vanilla::FOREST.0 as usize].flora.trees =
             vec![(Tree::Shape(Box::new(shape.clone())), Chance::flat(0.05))];
-        let settings = WorldGenSettings {
-            biomes: BiomeSet::Classic,
-            round: false,
-            ..Default::default()
-        };
-        WorldGenerator::with(seed, &settings, Arc::new(Biomes::from_defs(defs).unwrap()))
+        WorldGenerator::with(
+            seed,
+            &flat_classic(),
+            Arc::new(Biomes::from_defs(defs).unwrap()),
+        )
     }
 
     #[test]

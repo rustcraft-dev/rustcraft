@@ -461,6 +461,22 @@ mod tests {
             .collect()
     }
 
+    /// The blocks of a tree by offset from its root, each cell holding the block of highest rank,
+    /// and the height of its trunk above the root.
+    fn by_offset(blocks: &Blocks) -> (HashMap<IVec3, BlockId>, i32) {
+        let mut by_offset: HashMap<IVec3, BlockId> = HashMap::new();
+        for (pos, block, _) in blocks {
+            let cell = by_offset.entry(*pos - ROOT).or_insert(*block);
+            if precedence(*block) > precedence(*cell) {
+                *cell = *block;
+            }
+        }
+        let height = (0..)
+            .take_while(|y| by_offset.get(&IVec3::new(0, *y, 0)) == Some(&BlockId::JungleLog))
+            .count() as i32;
+        (by_offset, height)
+    }
+
     /// The offsets of the leaves of `structure` on the layer `dy` above the root.
     fn leaves(structure: &HashMap<IVec3, BlockId>, dy: i32) -> HashSet<IVec2> {
         structure
@@ -581,14 +597,8 @@ mod tests {
             };
             let mut blocks = Vec::new();
             jungle_tree_blocks(ROOT, &random, &mut blocks);
-            let tree: HashMap<IVec3, BlockId> = blocks
-                .iter()
-                .map(|(pos, block, _)| (*pos - ROOT, *block))
-                .collect();
-            let top = (0..)
-                .take_while(|y| tree.get(&IVec3::new(0, *y, 0)) == Some(&BlockId::JungleLog))
-                .count() as i32
-                - 1;
+            let (tree, height) = by_offset(&blocks);
+            let top = height - 1;
             let lowest = top - 2;
             // the outward faces of the edge leaves of the lowest layer
             let edge = leaves(&tree, lowest);
@@ -638,15 +648,9 @@ mod tests {
             };
             let mut blocks = Vec::new();
             jungle_tree_blocks(ROOT, &random, &mut blocks);
-            let tree: HashMap<IVec3, BlockId> = blocks
-                .iter()
-                .map(|(pos, block, _)| (*pos - ROOT, *block))
-                .collect();
+            let (tree, height) = by_offset(&blocks);
             assert_eq!(tree.len(), blocks.len(), "a cell is claimed twice");
-            let top = (0..)
-                .take_while(|y| tree.get(&IVec3::new(0, *y, 0)) == Some(&BlockId::JungleLog))
-                .count() as i32
-                - 1;
+            let top = height - 1;
             let pods: Vec<(IVec3, BlockDirection)> = blocks
                 .iter()
                 .filter(|(_, block, _)| *block == BlockId::Cocoa)
@@ -722,19 +726,7 @@ mod tests {
                 };
                 let mut blocks = Vec::new();
                 giant_tree_blocks(ROOT, &random, &mut blocks);
-                let mut by_offset: HashMap<IVec3, BlockId> = HashMap::new();
-                for (pos, block, _) in blocks {
-                    let cell = by_offset.entry(pos - ROOT).or_insert(block);
-                    if precedence(block) > precedence(*cell) {
-                        *cell = block;
-                    }
-                }
-                let height = (0..)
-                    .take_while(|y| {
-                        by_offset.get(&IVec3::new(0, *y, 0)) == Some(&BlockId::JungleLog)
-                    })
-                    .count() as i32;
-                giants.push((by_offset, height));
+                giants.push(by_offset(&blocks));
             }
         }
         giants
@@ -871,18 +863,8 @@ mod tests {
                 };
                 let mut blocks = Vec::new();
                 giant_tree_blocks(ROOT, &random, &mut blocks);
-                // each cell holding the block of highest rank
-                let mut giant: HashMap<IVec3, BlockId> = HashMap::new();
-                for (pos, block, _) in &blocks {
-                    let cell = giant.entry(*pos - ROOT).or_insert(*block);
-                    if precedence(*block) > precedence(*cell) {
-                        *cell = *block;
-                    }
-                }
-                let top = (0..)
-                    .take_while(|y| giant.get(&IVec3::new(0, *y, 0)) == Some(&BlockId::JungleLog))
-                    .count() as i32
-                    - 1;
+                let (giant, height) = by_offset(&blocks);
+                let top = height - 1;
                 // the faces of the widest layer of the crown toward the outside of its disk
                 let widest = CROWN[1].1;
                 trunk_faces += 8;
@@ -971,14 +953,6 @@ mod tests {
         }
     }
 
-    fn roll(seed: u32, x: i32, z: i32) -> f32 {
-        PositionRandom {
-            seed,
-            coords: [x, z],
-        }
-        .unit(SALT_TREE_ROLL)
-    }
-
     /// The columns of the square `[0, side)²` a giant roots on, among `shapes`.
     fn roots(seed: u32, side: i32, shapes: &impl Fn(i32, i32) -> ColumnShape) -> Vec<IVec2> {
         (0..side)
@@ -1008,18 +982,10 @@ mod tests {
                 };
                 giant_roots(seed, root.x, root.y, &Biomes::classic(), &shapes)
             };
-            let jungle = |height| ColumnShape {
-                height,
-                biome: vanilla::JUNGLE,
-                depth_in_biome: 1.0,
-                seabed: None,
-                hollow: None,
-            };
+            let jungle = |height| flat_at(height, 1.0)(0, 0);
             let forest = ColumnShape {
                 biome: vanilla::FOREST,
                 depth_in_biome: 0.0,
-                seabed: None,
-                hollow: None,
                 ..jungle(70)
             };
             let low = SEA_LEVEL + 2;
@@ -1045,8 +1011,6 @@ mod tests {
             );
             let shallow = ColumnShape {
                 depth_in_biome: 0.5,
-                seabed: None,
-                hollow: None,
                 ..jungle(70)
             };
             assert!(!roots_with(70, root, shallow), "{root}: at half depth");
@@ -1074,7 +1038,7 @@ mod tests {
     fn a_candidate_roots_unless_one_within_eight_columns_rolls_lower() {
         let seed = 8;
         let shapes = flat(1.0);
-        let candidate = |c: IVec2| roll(seed, c.x, c.y) < GIANT_CHANCE;
+        let candidate = |c: IVec2| tree_roll(seed, c.x, c.y) < GIANT_CHANCE;
         let (mut grown, mut beaten) = (0, 0);
         for x in 0..150 {
             for z in 0..150 {
@@ -1089,7 +1053,7 @@ mod tests {
                     .any(|other| {
                         other != column
                             && candidate(other)
-                            && roll(seed, other.x, other.y) < roll(seed, x, z)
+                            && tree_roll(seed, other.x, other.y) < tree_roll(seed, x, z)
                     });
                 assert_eq!(
                     giant_roots(seed, x, z, &Biomes::classic(), &shapes),
@@ -1121,7 +1085,7 @@ mod tests {
         for column in &read {
             let candidate = [IVec2::ZERO, IVec2::X, IVec2::Y, IVec2::ONE]
                 .iter()
-                .any(|side| roll(seed, column.x - side.x, column.y - side.y) < GIANT_CHANCE);
+                .any(|side| tree_roll(seed, column.x - side.x, column.y - side.y) < GIANT_CHANCE);
             assert!(candidate, "{column} was read");
         }
         assert!(read.len() < 300, "{} columns read", read.len());

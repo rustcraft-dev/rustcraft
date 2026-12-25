@@ -28,13 +28,12 @@ const TOWER_RADIUS: f32 = 4.5;
 const UNDER_SEA: i32 = 3;
 
 /// The town being laid out.
-struct Town<'a> {
+struct Town {
     seed: u32,
     random: PositionRandom<2>,
     middle: IVec2,
     turns: usize,
     warm: bool,
-    terrain: &'a TerrainNoises,
     heights: HashMap<IVec2, i32>,
     layout: Layout,
     /// The highest block built on each column, which the corals and the kelp grow on.
@@ -65,7 +64,6 @@ pub(super) fn lay_out(seed: u32, terrain: &TerrainNoises, middle: IVec2) -> Plac
         middle,
         turns: random.below(SALT_TOWN + 1, 4) as usize,
         warm: terrain.climate_at(middle.x, middle.y).temperature > 0.2,
-        terrain,
         heights,
         layout: Layout::default(),
         tops: HashMap::new(),
@@ -81,7 +79,7 @@ pub(super) fn lay_out(seed: u32, terrain: &TerrainNoises, middle: IVec2) -> Plac
     town.layout.placed(middle.extend(height).xzy())
 }
 
-impl Town<'_> {
+impl Town {
     /// The column of the town at `(u, v)`.
     fn at(&self, u: i32, v: i32) -> IVec2 {
         self.middle + rotate(IVec2::new(u, v), self.turns)
@@ -93,11 +91,7 @@ impl Town<'_> {
 
     /// The height of the ground at `(u, v)`.
     fn ground(&self, u: i32, v: i32) -> i32 {
-        let at = self.at(u, v);
-        self.heights
-            .get(&at)
-            .copied()
-            .unwrap_or_else(|| self.terrain.column_shape(at.x, at.y).height)
+        self.heights[&self.at(u, v)]
     }
 
     /// A number in `[0, 1)` of the cell `(u, y, v)`.

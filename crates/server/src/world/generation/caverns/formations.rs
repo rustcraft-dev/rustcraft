@@ -450,7 +450,7 @@ impl Caverns {
         for (x, z) in around(3) {
             let column = surface + IVec3::new(x, 0, z);
             let rough = cell_random(seed, column).unit(SALT_KIND + 1);
-            let top = match room {
+            match room {
                 Some(room) if whole => {
                     // broad at both ends
                     let d = away(x, z) + 0.4 * rough;
@@ -460,9 +460,7 @@ impl Caverns {
                             canvas.put(column + IVec3::Y * y, basalt);
                         }
                     }
-                    if d <= radius + 0.2 {
-                        0
-                    } else {
+                    if d > radius + 0.2 {
                         continue;
                     }
                 }
@@ -475,10 +473,9 @@ impl Caverns {
                     for y in 1..=top {
                         canvas.put(column + IVec3::Y * y, basalt);
                     }
-                    top.min(0)
                 }
-            };
-            for y in -6..=top {
+            }
+            for y in -6..=0 {
                 canvas.sink(column + IVec3::Y * y, basalt);
             }
         }

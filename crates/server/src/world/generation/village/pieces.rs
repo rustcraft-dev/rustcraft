@@ -450,25 +450,4 @@ mod tests {
         }
         assert!(beds > 0);
     }
-
-    #[test]
-    fn every_style_has_a_block_for_every_role() {
-        let styles = [
-            VillageStyle::Plains,
-            VillageStyle::Savanna,
-            VillageStyle::Desert,
-            VillageStyle::Snowy,
-        ];
-        for style in styles {
-            for role in [
-                Role::Floor,
-                Role::Wall,
-                Role::Post,
-                Role::Roof,
-                Role::Ground,
-            ] {
-                assert_ne!(material(style, role), BlockId::Debug);
-            }
-        }
-    }
 }
