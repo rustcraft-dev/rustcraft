@@ -107,7 +107,7 @@ impl SavedReplay {
     /// `turned` frames.
     pub fn of(reel: Reel, view: ReplayView, turned: usize, map: &ChunkMap) -> Self {
         Self {
-            saved_at: now(),
+            saved_at: crate::account::file::unix_now(),
             view,
             chunks: chunks_around(&reel, map),
             cracks: map.cracks().iter().collect(),
@@ -199,14 +199,6 @@ pub fn read(mut reader: impl Read) -> Result<SavedReplay, FileError> {
         return Err(FileError::NotAReplay);
     }
     Ok(replay)
-}
-
-/// The seconds since 1970.
-fn now() -> u64 {
-    // not the clock of std, which panics in a browser
-    web_time::SystemTime::now()
-        .duration_since(web_time::UNIX_EPOCH)
-        .map_or(0, |since| since.as_secs())
 }
 
 /// Saves the replay that plays in `<game folder>/replays/`, under a name of its date that no

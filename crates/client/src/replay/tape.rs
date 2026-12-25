@@ -29,7 +29,7 @@ use shared::messages::vehicle::{VehicleMotion, VehicleMotions, VehicleNews, Vehi
 use shared::messages::{
     DroppedItemState, DroppedItemsUpdate, FeatureMessage, InteractMark, ItemRemoval, LooksView,
     PlayerId, PlayerMotion, PlayerSnapshot, PlayerSpawnEvent, PlayerStateView, PortalFilm,
-    PrimedTntView, SceneryChange, SceneryLabel, ServerToClientMessage, WorldUpdate,
+    PrimedTntView, SceneryChange, SceneryLabel, ServerToClientMessage,
 };
 use shared::trains::TrainMsg;
 use shared::vehicles::VehicleId;
@@ -516,12 +516,6 @@ impl Replica {
                     self.mobs.insert(*id, (states.tick, mob.clone()));
                 }
             }
-            // the mobs of a chunk that came
-            M::WorldUpdate(update) => {
-                for (id, mob) in &update.mobs {
-                    self.mobs.insert(*id, (update.tick, mob.clone()));
-                }
-            }
             M::MobMotions(motions) => {
                 for (id, position, rotation) in motions.iter() {
                     if let Some((told, mob)) = self.mobs.get_mut(&id) {
@@ -793,8 +787,6 @@ impl Tape {
             self.tick = self.tick.max(tick);
         }
         match message {
-            // the mobs of a chunk that came, without its blocks: the map keeps those
-            M::WorldUpdate(update) => self.pending.extend(mobs_of(update)),
             // its own state, which the client predicts, is kept by `end_frame`
             M::PlayerSnapshot(snapshot) => {
                 if !snapshot.others.is_empty() {
@@ -939,21 +931,6 @@ impl Tape {
             closing,
         })
     }
-}
-
-/// The mobs of a chunk that came, as a batch of their states; none when it has none.
-pub fn mobs_of(update: &WorldUpdate) -> Option<ServerToClientMessage> {
-    (!update.mobs.is_empty()).then(|| {
-        ServerToClientMessage::MobStates(MobStates {
-            tick: update.tick,
-            mobs: (update.mobs.iter())
-                .map(|(&id, mob)| MobUpdateEvent {
-                    id,
-                    mob: mob.clone(),
-                })
-                .collect(),
-        })
-    })
 }
 
 /// The changes of `journal`, each with what its cell holds after it: the before of the next

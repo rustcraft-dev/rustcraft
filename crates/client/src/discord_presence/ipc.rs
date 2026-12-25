@@ -5,12 +5,13 @@
 //! Nothing goes to the network.
 
 use std::io::{self, Read, Write};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 
 use serde_json::{json, Value};
 
 use super::worker::{Connector, Link};
 use super::{Activity, APPLICATION_ID, DISCORD_BUTTON, SITE_BUTTON, SITE_URL, STATUS_INVITE};
+use crate::account::file::unix_now;
 
 const HANDSHAKE: u32 = 0;
 const FRAME: u32 = 1;
@@ -28,11 +29,7 @@ pub(super) struct Ipc {
 
 impl Default for Ipc {
     fn default() -> Self {
-        let since = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map(|d| d.as_secs())
-            .unwrap_or_default();
-        Self { since }
+        Self { since: unix_now() }
     }
 }
 

@@ -413,10 +413,6 @@ pub fn update_world_from_network(
                         apply_block_update(world, ev_block_changed, update);
                     }
                 }
-
-                for (id, mob) in world_update.mobs {
-                    mobs.update(id, world_update.tick, mob);
-                }
             }
             ServerToClientMessage::ChunkUnloads(chunks) => {
                 shared::perf_scope!("client.chunks.unload");

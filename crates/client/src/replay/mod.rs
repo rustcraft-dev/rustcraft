@@ -142,15 +142,7 @@ impl Replays {
                 None
             }
             Role::Map => {
-                if let M::WorldUpdate(mut update) = message {
-                    if let Some(mobs) = tape::mobs_of(&update) {
-                        playing.reel.closing.apply(&mobs);
-                    }
-                    update.mobs.clear();
-                    self.held.push(M::WorldUpdate(update));
-                } else {
-                    self.held.push(message);
-                }
+                self.held.push(message);
                 None
             }
             Role::State => {
@@ -922,6 +914,7 @@ fn reset_the_scene(world: &mut World) {
         With<crate::player::burst::Flash>,
         With<crate::mob::dying::Corpse>,
         With<crate::portal::shot::Bolt>,
+        With<crate::portal::shot::Trail>,
         With<crate::world::tnt::Flash>,
     )>>();
     let effects: Vec<Entity> = effects.iter(world).collect();
@@ -995,6 +988,19 @@ pub(crate) mod tests {
                 assert!(told.len() <= 1, "{} frames in one", told.len());
             }
         }
+    }
+
+    #[test]
+    fn a_scene_reset_takes_the_trail_of_a_portal_bolt_away() {
+        let mut world = World::new();
+        world.init_resource::<MobEntities>();
+        world.init_resource::<ClientMobs>();
+        world.init_resource::<crate::dropped_items::DroppedItemEntities>();
+        world.init_resource::<crate::scenery::Scenery>();
+        world.init_resource::<crate::player::PlayerNews>();
+        let trail = world.spawn(crate::portal::shot::Trail).id();
+        reset_the_scene(&mut world);
+        assert!(world.get_entity(trail).is_err());
     }
 
     const CHUNK: IVec3 = IVec3::new(4, 1, 0);

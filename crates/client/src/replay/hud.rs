@@ -65,9 +65,6 @@ pub struct PanelView {
     /// Each player shown: its name, its health, and whether the camera follows it.
     players: Vec<(String, u32, bool)>,
     saved: bool,
-    /// Whether the mouse is held by the free camera: the buttons say their keys, nothing presses
-    /// them.
-    held: bool,
     touch: bool,
     /// A saved replay watched from the menu: no vote, no save, a way out.
     offline: bool,
@@ -106,7 +103,6 @@ fn panel_view(
         eyes: playing.eyes,
         players: rows,
         saved: playing.saved.is_some(),
-        held: playing.eyes == Eyes::Free && !touch,
         touch,
         offline,
     })
@@ -367,7 +363,8 @@ pub fn draw_the_panel(
         commands
             .entity(entity)
             .insert((button, observe(press_a_button), ChildOf(buttons)));
-        if view.held {
+        // the mouse is held by the free camera: the buttons say their keys, nothing presses them
+        if free && !view.touch {
             commands.entity(entity).insert(Pickable::IGNORE);
         }
     }
