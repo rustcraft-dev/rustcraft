@@ -1,8 +1,7 @@
 (
     normal: [
         (ticks: 57, keys: "W R"),
-        (ticks: 1, keys: "J"),
-        (ticks: 12, keys: "J"),
+        (ticks: 13, keys: "J"),
         (ticks: 3, keys: "W R J"),
         (ticks: 49, keys: "W R"),
         (ticks: 4, keys: "W R J"),
