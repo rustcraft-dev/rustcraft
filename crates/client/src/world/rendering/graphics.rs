@@ -239,7 +239,7 @@ pub fn apply_graphics_settings_system(
 
 /// Lights what is dark while the local player is under night vision
 /// (`EffectKind::NightVision`), as `chunk.wesl` reads `ChunkLook::night_vision`; it fades in
-/// and out over a second, and flickers in its last seconds, as Minecraft's.
+/// and out over half a second, and flickers in its last seconds, as Minecraft's.
 pub fn night_vision_system(
     time: Option<Res<Time>>,
     players: Query<&shared::players::Player, With<crate::player::CurrentPlayerMarker>>,
@@ -264,13 +264,12 @@ pub fn night_vision_system(
     } else {
         *level + step * (wanted - *level).signum()
     };
-    // Only a change, in twentieths
-    let now = (now * 20.0).round() / 20.0;
-    if now == *level {
-        return;
-    }
     *level = now;
-    look.night_vision = now;
+    // Only a change, in twentieths
+    let shown = (now * 20.0).round() / 20.0;
+    if look.night_vision != shown {
+        look.night_vision = shown;
+    }
 }
 
 /// The seconds of night vision left from which it flickers.
@@ -388,6 +387,41 @@ mod tests {
             app.update();
             assert_eq!(mode(&app), vsync.present_mode());
         }
+    }
+
+    #[test]
+    fn night_vision_fades_in_and_out_however_short_the_frames() {
+        use shared::players::effects::EffectKind;
+        use shared::players::Player;
+
+        let mut app = App::new();
+        app.init_resource::<Time>()
+            .init_resource::<ChunkLook>()
+            .add_systems(Update, night_vision_system);
+        let mut player = Player::new(1, "seer".into(), Vec3::ZERO, Transform::default());
+        // well before its last seconds, which flicker
+        let ticks = 2 * NIGHT_VISION_FLICKER * shared::TICKS_PER_SECOND as u32;
+        player.effects.give(EffectKind::NightVision, 1, ticks);
+        let player = app
+            .world_mut()
+            .spawn((player, crate::player::CurrentPlayerMarker {}))
+            .id();
+        // two seconds of frames of a thousandth of one
+        let after_a_while = |app: &mut App| {
+            for _ in 0..2000 {
+                let frame = std::time::Duration::from_millis(1);
+                app.world_mut().resource_mut::<Time>().advance_by(frame);
+                app.update();
+            }
+            app.world().resource::<ChunkLook>().night_vision
+        };
+        assert_eq!(after_a_while(&mut app), 1.0);
+        app.world_mut()
+            .get_mut::<Player>(player)
+            .unwrap()
+            .effects
+            .clear();
+        assert_eq!(after_a_while(&mut app), 0.0);
     }
 
     #[test]

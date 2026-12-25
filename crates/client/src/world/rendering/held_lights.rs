@@ -132,6 +132,15 @@ fn shading_of(
     shading
 }
 
+/// Adds the fire of the big `engines` to the lights held: once no slot is free, it takes the
+/// place of the farthest of them.
+fn add_engine_lights(shading: &mut HeldLightsShading, engines: &[Vec4]) {
+    let engines = &engines[..engines.len().min(MAX_HELD_LIGHTS)];
+    let first = (shading.count as usize).min(MAX_HELD_LIGHTS - engines.len());
+    shading.sources[first..first + engines.len()].copy_from_slice(engines);
+    shading.count = shading.count.max((first + engines.len()) as u32);
+}
+
 /// Writes the held lights in the buffer of the chunk materials, and the look of the chunks
 /// whenever it changes, in the menus too.
 pub fn held_lights_plugin(app: &mut App) {
@@ -165,13 +174,10 @@ pub fn held_lights_system(
         }),
         eye,
     );
-    // the fire of the big engines takes the place of the farthest of the lights held
-    let engines = engines.as_ref().map_or(&[][..], |lights| &lights.0);
-    for (rank, light) in engines.iter().take(MAX_HELD_LIGHTS).enumerate() {
-        let slot = (shading.count as usize).min(MAX_HELD_LIGHTS - 1 - rank);
-        shading.sources[slot] = *light;
-        shading.count = shading.count.max(slot as u32 + 1);
-    }
+    add_engine_lights(
+        &mut shading,
+        engines.as_ref().map_or(&[], |lights| &lights.0),
+    );
     let dry = holds.as_ref().map_or(&[][..], |holds| &holds.0[..]);
     if written
         .as_ref()
@@ -242,6 +248,26 @@ mod tests {
             shading.sources[MAX_HELD_LIGHTS - 1].x,
             (MAX_HELD_LIGHTS - 1) as f32
         );
+    }
+
+    #[test]
+    fn every_engine_light_has_a_slot_of_its_own_and_takes_none_of_a_nearer_torch() {
+        for held in 0..=MAX_HELD_LIGHTS {
+            let players = (0..held).map(|i| (Vec3::X * i as f32, [Some(ItemId::Torch), None]));
+            let torches = shading_of(players, Vec3::ZERO);
+            for burning in 0..=MAX_HELD_LIGHTS {
+                let engines: Vec<Vec4> = (0..burning)
+                    .map(|i| Vec4::new(0., 100. + i as f32, 0., 9.))
+                    .collect();
+                let mut shading = torches;
+                add_engine_lights(&mut shading, &engines);
+                let lit = &shading.sources[..shading.count as usize];
+                assert_eq!(lit.len(), (held + burning).min(MAX_HELD_LIGHTS));
+                assert!(engines.iter().all(|light| lit.contains(light)));
+                let kept = held.min(MAX_HELD_LIGHTS - burning);
+                assert_eq!(lit[..kept], torches.sources[..kept]);
+            }
+        }
     }
 
     /// The look of the chunks changes in play (the zone's light, night vision) and in the menus
