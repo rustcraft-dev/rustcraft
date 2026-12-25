@@ -126,9 +126,6 @@ impl Docker {
     /// The memory `name` uses: its usage less the page cache it may give back, as `docker
     /// stats` shows it.
     async fn memory(&self, name: &str) -> Option<u64> {
-        if !is_project_container(name) {
-            return None;
-        }
         let stats: Value = self
             .json(&format!("/containers/{name}/stats?stream=0&one-shot=1"))
             .await
@@ -219,8 +216,7 @@ fn memory_of(stats: &Value) -> Option<u64> {
 fn volumes_of(usage: &Value) -> Vec<Volume> {
     let items = usage["Volumes"]
         .as_array()
-        .or_else(|| usage["VolumeUsage"]["Items"].as_array())
-        .or_else(|| usage["VolumesUsage"]["Items"].as_array());
+        .or_else(|| usage["VolumeUsage"]["Items"].as_array());
     items
         .into_iter()
         .flatten()

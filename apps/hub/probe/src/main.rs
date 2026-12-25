@@ -41,7 +41,12 @@ struct Cli {
     #[arg(long, env = "PROBE_DISK", default_value = "/var/lib/docker")]
     disk: PathBuf,
     /// The sites it asks every minute (repeat it; comma-separated in the environment).
-    #[arg(long = "site", env = "PROBE_SITES", value_delimiter = ',')]
+    #[arg(
+        long = "site",
+        env = "PROBE_SITES",
+        value_delimiter = ',',
+        default_values = DEFAULT_SITES
+    )]
     sites: Vec<String>,
 }
 
@@ -52,14 +57,7 @@ async fn main() -> anyhow::Result<()> {
         .init();
     let cli = Cli::parse();
     let sites = Sites::default();
-    sites.spawn(if cli.sites.is_empty() {
-        DEFAULT_SITES
-            .iter()
-            .map(|site| (*site).to_owned())
-            .collect()
-    } else {
-        cli.sites
-    });
+    sites.spawn(cli.sites);
     let probe = Arc::new(Probe::new(
         Docker::new(cli.docker_socket),
         sites,

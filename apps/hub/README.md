@@ -846,7 +846,8 @@ port (its realms take the slots, UDP 25000 to 25039, which step 9 opens), no new
 servers are at `play.rustcraft.dev`, as the hosted worlds). The server's image carries the
 network packs (`lobby`, `floor`, `course`, `arena`, `replica`, `wall`, `pass`, `descent`, `bedwars`, `skyway`, `skyblock`, `orb`, `weightless`), their mods built from `games/` by
 `tools/dev/build-mods.sh`, in `/usr/local/share/rustcraft/network/`, where `--network-pack` finds
-them. `compose.yaml` sets the budgets, `HUB_NETWORK_MAX_RUNNING` (13: a lobby and one of each of the 12 games) and
+them. `compose.yaml` sets the budgets, `HUB_NETWORK_MAX_RUNNING` (13, a cap for the machine's
+memory: a lobby and one of each of the 18 games would take the hub's default, 19) and
 `HUB_NETWORK_LOBBY_PLAYERS` (40), and gives the hub the catalogue of the games as
 `HUB_NETWORK_CONFIG`: `network.example.toml` as it is versioned, or another file of `apps/hub/` that
 `HUB_NETWORK_FILE` names in `apps/hub/.env`.
@@ -854,7 +855,7 @@ them. `compose.yaml` sets the budgets, `HUB_NETWORK_MAX_RUNNING` (13: a lobby an
 The limits of the network's realms are those of `[profiles.lobby]` and `[profiles.game]` of
 `realm-agent.toml`, 512 MB and a core each (measured: 165 MB idle, 175 MB with 16 players in a
 game, 195 MB with 40 in the lobby, a fifth of a core; the comment of `realm-agent.example.toml`
-says how). With the hosted worlds' 3 × 1.5 GB, the worlds take 7.5 GB at most, and far less in
+says how). With the hosted worlds' 3 × 1.5 GB, the worlds take 11 GB at most, and far less in
 practice; lower `HUB_NETWORK_MAX_RUNNING` or `HUB_MAX_RUNNING` if the machine runs other services
 that need more.
 
@@ -1580,7 +1581,7 @@ Migrations (`migrations/`) are applied at start. Every option has an environment
 | `--realm-base-port` | `HUB_REALM_BASE_PORT` | `25000` (the agent's `base_port`) |
 | `--realm-slots` | `HUB_REALM_SLOTS` | `20` (the agent's `slots`) |
 | `--max-running` | `HUB_MAX_RUNNING` | `3` (hosted worlds running at once) |
-| `--network-max-running` | `HUB_NETWORK_MAX_RUNNING` | `13` (realms of the official network running at once, besides) |
+| `--network-max-running` | `HUB_NETWORK_MAX_RUNNING` | `19` (realms of the official network running at once, besides) |
 | `--network-lobby-players` | `HUB_NETWORK_LOBBY_PLAYERS` | `40` (the players of a lobby: the agent's `[profiles.lobby]` `max_players`) |
 | `--network-config` | `HUB_NETWORK_CONFIG` | the first version of the network's configuration, when the database has none; `network.example.toml`, built in, when not given |
 | `--agent-socket` | `HUB_AGENT_SOCKET` | `/run/realm-agent/agent.sock` |
@@ -2120,7 +2121,7 @@ With `AUTO_TRACK=main`, it asks for an update when all of these hold, and says w
 
 - `main` changes, since the commit of the running images (`built`), something the machine runs:
   the server, `shared`, `crates/protocol`, `sdk/modapi`, `sdk/minigame-kit`,
-  `crates/habitants`, the packs
+  `crates/habitants`, the patched crates (`vendor`), the packs
   (`assets/content`, `games`), `tools/dev/build-mods.sh`, the `Dockerfile`s and
   `.dockerignore`, the workspace's manifests and lock, `.cargo/`, `rust-toolchain.toml`, `apps/hub/`
   and `tools/perf-viewer/`; not their tests, nor the Markdown, `apps/hub/probe`, `apps/hub/scripts`, the

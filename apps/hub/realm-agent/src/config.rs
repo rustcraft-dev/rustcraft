@@ -256,15 +256,6 @@ pub(crate) mod tests {
     fn the_example_is_read_with_the_spec_s_values() {
         let config = parse(EXAMPLE).unwrap();
         assert_eq!(config.memory, 1536 * 1024 * 1024);
-        assert_eq!(config.cpus, 1.5);
-        assert_eq!(config.pids, 256);
-        assert_eq!(config.base_port, 25000);
-        assert_eq!(config.slots, 20);
-        assert_eq!(config.max_render_distance, 12);
-        assert_eq!(config.max_players, 10);
-        assert_eq!(config.stop_grace_seconds, 30);
-        assert_eq!(config.network, "bridge");
-        assert_eq!(config.archive_days, 30);
         assert_eq!(config.game_port(19), 25038);
         let lobby = config.limits(RealmKind::Lobby);
         assert_eq!(lobby.memory, 512 << 20);

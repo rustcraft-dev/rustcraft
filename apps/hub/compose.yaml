@@ -66,7 +66,8 @@ services:
       # take slots on a budget of their own, besides HUB_MAX_RUNNING; a lobby takes the players
       # of the agent's [profiles.lobby] max_players. Its games are the catalogue of the
       # `network_games` config below. The key of its authenticated transport needs no secret:
-      # the hub derives it from each start's realm token.
+      # the hub derives it from each start's realm token. 13 is a cap for the machine's memory:
+      # the hub's default, 19, runs a lobby and one of each game of the catalogue.
       HUB_NETWORK_MAX_RUNNING: "13"
       HUB_NETWORK_LOBBY_PLAYERS: "40"
       HUB_NETWORK_CONFIG: /etc/rustcraft/network.toml

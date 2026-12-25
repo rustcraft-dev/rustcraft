@@ -43,7 +43,7 @@ fn invalid(what: &str) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, what.to_owned())
 }
 
-/// Reads an answer: the status line, the headers, and the body, unchunked when it is chunked.
+/// Reads an answer: the status line, the headers and the body.
 pub fn parse(bytes: &[u8], limit: usize) -> io::Result<Answer> {
     let end = bytes
         .windows(4)
@@ -57,24 +57,15 @@ pub fn parse(bytes: &[u8], limit: usize) -> io::Result<Answer> {
         .and_then(|code| code.parse().ok())
         .ok_or_else(|| invalid("no status"))?;
     let mut content_type = String::new();
-    let mut chunked = false;
     for line in lines {
         let Some((name, value)) = line.split_once(':') else {
             continue;
         };
-        let value = value.trim();
         if name.eq_ignore_ascii_case("content-type") {
-            content_type = value.to_owned();
-        } else if name.eq_ignore_ascii_case("transfer-encoding") {
-            chunked = value.eq_ignore_ascii_case("chunked");
+            content_type = value.trim().to_owned();
         }
     }
-    let rest = &bytes[end + 4..];
-    let body = if chunked {
-        unchunk(rest)?
-    } else {
-        rest.to_vec()
-    };
+    let body = bytes[end + 4..].to_vec();
     if body.len() > limit {
         return Err(invalid("the answer is too long"));
     }
@@ -85,36 +76,12 @@ pub fn parse(bytes: &[u8], limit: usize) -> io::Result<Answer> {
     })
 }
 
-/// The body of a chunked answer.
-fn unchunk(mut rest: &[u8]) -> io::Result<Vec<u8>> {
-    let mut body = Vec::new();
-    loop {
-        let line = rest
-            .windows(2)
-            .position(|window| window == b"\r\n")
-            .ok_or_else(|| invalid("a chunk without its size"))?;
-        let size = std::str::from_utf8(&rest[..line])
-            .ok()
-            .and_then(|size| usize::from_str_radix(size.split(';').next()?.trim(), 16).ok())
-            .ok_or_else(|| invalid("a chunk of no size"))?;
-        rest = &rest[line + 2..];
-        if size == 0 {
-            return Ok(body);
-        }
-        let chunk = rest
-            .get(..size)
-            .ok_or_else(|| invalid("a chunk cut short"))?;
-        body.extend_from_slice(chunk);
-        rest = rest.get(size + 2..).unwrap_or_default();
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn an_answer_is_read_plain_or_chunked() {
+    fn an_answer_is_read_and_one_too_long_or_broken_is_refused() {
         let plain = parse(
             b"HTTP/1.0 200 OK\r\nContent-Type: application/json\r\n\r\n{\"a\":1}",
             100,
@@ -123,13 +90,6 @@ mod tests {
         assert_eq!(plain.status, 200);
         assert_eq!(plain.content_type, "application/json");
         assert_eq!(plain.body, b"{\"a\":1}");
-        let chunked = parse(
-            b"HTTP/1.1 404 Not Found\r\nTransfer-Encoding: chunked\r\n\r\n3\r\nabc\r\n2\r\nde\r\n0\r\n\r\n",
-            100,
-        )
-        .unwrap();
-        assert_eq!(chunked.status, 404);
-        assert_eq!(chunked.body, b"abcde");
         assert!(parse(b"HTTP/1.0 200 OK\r\n\r\n0123456789", 5).is_err());
         assert!(parse(b"garbage", 5).is_err());
     }
