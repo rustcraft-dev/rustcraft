@@ -62,12 +62,8 @@ pub const INSTALLERS: [(&str, &str); 2] = [
     ),
     ("macos-aarch64", "rustcraft-launcher-macos-aarch64.dmg"),
 ];
-/// Where the format of saved worlds was, or will be after the move of the folders, newest first.
-const WORLD_FORMAT: [&str; 3] = [
-    "crates/shared/src/world/meta.rs",
-    "shared/src/world/meta.rs",
-    "server/src/world/format.rs",
-];
+/// Where the format of saved worlds is.
+const WORLD_FORMAT: &str = "crates/shared/src/world/meta.rs";
 const CHANGES: &str = "crates/protocol/changes";
 
 #[derive(Debug, Default)]
@@ -155,24 +151,18 @@ pub fn protocol_at(root: &Path, commit: &str) -> Result<Protocol, String> {
 
 /// The format of saved worlds at `commit`.
 pub fn world_format_at(root: &Path, commit: &str) -> Result<u64, String> {
-    for path in WORLD_FORMAT {
-        let Ok(source) = git(root, &["show", &format!("{commit}:{path}")]) else {
-            continue;
-        };
-        let found = source.lines().find_map(|line| {
-            line.trim()
-                .strip_prefix("pub const FORMAT_VERSION: u32 = ")?
-                .strip_suffix(';')?
-                .parse()
-                .ok()
-        });
-        if let Some(format) = found {
-            return Ok(format);
-        }
-    }
-    Err(format!(
-        "no FORMAT_VERSION at {commit}: say where it went in ship/stage.rs"
-    ))
+    git(root, &["show", &format!("{commit}:{WORLD_FORMAT}")])
+        .ok()
+        .and_then(|source| {
+            source.lines().find_map(|line| {
+                line.trim()
+                    .strip_prefix("pub const FORMAT_VERSION: u32 = ")?
+                    .strip_suffix(';')?
+                    .parse()
+                    .ok()
+            })
+        })
+        .ok_or_else(|| format!("no FORMAT_VERSION at {commit}: say where it went in ship/stage.rs"))
 }
 
 /// The time of `commit`, UTC.
@@ -350,7 +340,7 @@ impl Blobs {
     /// When its blob is stored compressed, a copy as it is goes to `v1/whole/` too, for a
     /// browser, which cannot decode zstd: the blob is left as it is (its address is its content,
     /// and the releases before cite it as it is stored).
-    fn file(&mut self, path: &Path, name: &str) -> Result<Blob, String> {
+    fn file(&mut self, path: &Path) -> Result<Blob, String> {
         let (sha256, size) = sha256::of_file(path)?;
         let stored = self.keep(path, &sha256, size, false)?;
         self.summary.files += 1;
@@ -375,7 +365,11 @@ impl Blobs {
             }
         }
         Ok(Blob {
-            name: name.to_string(),
+            name: path
+                .file_name()
+                .expect("a file")
+                .to_string_lossy()
+                .into_owned(),
             sha256,
             size,
             stored,
@@ -553,12 +547,7 @@ pub fn stage(root: &Path, mut options: Options) -> Result<(Release, Summary), St
                 ))
             }
         };
-        let name = path
-            .file_name()
-            .expect("a file")
-            .to_string_lossy()
-            .into_owned();
-        let archive = blobs.file(&path, &name)?;
+        let archive = blobs.file(&path)?;
         let unpacked = work.join(key);
         unpack(&path, &unpacked)?;
         let mut files = Vec::new();
@@ -592,7 +581,8 @@ pub fn stage(root: &Path, mut options: Options) -> Result<(Release, Summary), St
                 .any(|file| file.path == binary && file.executable)
             {
                 return Err(format!(
-                    "{name}: no executable {binary}, which --launch-binary names"
+                    "{}: no executable {binary}, which --launch-binary names",
+                    archive.name
                 ));
             }
         }
@@ -616,12 +606,7 @@ pub fn stage(root: &Path, mut options: Options) -> Result<(Release, Summary), St
             break;
         }
         if let Some(path) = archive(&dist, ending)? {
-            let name = path
-                .file_name()
-                .expect("a file")
-                .to_string_lossy()
-                .into_owned();
-            let archive = blobs.file(&path, &name)?;
+            let archive = blobs.file(&path)?;
             platforms.insert(
                 key.to_string(),
                 Platform {
@@ -650,7 +635,7 @@ pub fn stage(root: &Path, mut options: Options) -> Result<(Release, Summary), St
                         options.dist.display()
                     ));
                 }
-                let blob = blobs.file(&path, name)?;
+                let blob = blobs.file(&path)?;
                 files.insert(
                     key.to_string(),
                     LauncherFile {
@@ -663,7 +648,7 @@ pub fn stage(root: &Path, mut options: Options) -> Result<(Release, Summary), St
             for (key, name) in INSTALLERS {
                 let path = options.dist.join(name);
                 if path.is_file() {
-                    installers.insert(key.to_string(), blobs.file(&path, name)?);
+                    installers.insert(key.to_string(), blobs.file(&path)?);
                 } else {
                     eprintln!("ship stage: no {name}: the launcher is kept without it");
                 }

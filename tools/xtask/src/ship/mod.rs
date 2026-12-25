@@ -81,6 +81,14 @@ impl Args {
             .transpose()
     }
 
+    /// The key the signatures are checked with: the launcher's without `--public-key`.
+    fn public_key(&mut self, root: &Path) -> Result<String, String> {
+        match self.take("public-key") {
+            Some(key) => Ok(key),
+            None => sign::embedded_public_key(root),
+        }
+    }
+
     fn done(self) -> Result<(), String> {
         match self.pairs.first() {
             None => Ok(()),
@@ -111,12 +119,8 @@ pub fn run(root: &Path, args: &[String]) -> Result<(), String> {
             let known = match args.take("forge-url").filter(|url| !url.is_empty()) {
                 None => Default::default(),
                 Some(url) => {
-                    let public = match args.take("public-key") {
-                        Some(key) => key,
-                        None => sign::embedded_public_key(root)?,
-                    };
-                    let releases = args.number("known-releases")?.unwrap_or(3) as usize;
-                    channel::known_blobs(&url, &public, releases)?
+                    let public = args.public_key(root)?;
+                    channel::known_blobs(&url, &public)?
                 }
             };
             let launch = match args.take("launch-binary") {
@@ -188,10 +192,7 @@ pub fn run(root: &Path, args: &[String]) -> Result<(), String> {
                 forge_url: args.take("forge-url").filter(|url| !url.is_empty()),
                 from: args.take("from").map(PathBuf::from),
                 new: args.flag("new"),
-                public_key: match args.take("public-key") {
-                    Some(key) => key,
-                    None => sign::embedded_public_key(root)?,
-                },
+                public_key: args.public_key(root)?,
                 withdraw: args.all("withdraw"),
                 dry_run,
             };
@@ -209,10 +210,7 @@ pub fn run(root: &Path, args: &[String]) -> Result<(), String> {
             let options = channel::Options {
                 out,
                 forge_url: Some(args.required("forge-url")?),
-                public_key: match args.take("public-key") {
-                    Some(key) => key,
-                    None => sign::embedded_public_key(root)?,
-                },
+                public_key: args.public_key(root)?,
                 dry_run,
                 ..Default::default()
             };
@@ -233,20 +231,17 @@ pub fn run(root: &Path, args: &[String]) -> Result<(), String> {
         }
         "check-release" => {
             let asked = args.required("version")?;
-            let version = crate::release::Version::parse(&asked)
+            let version = crate::release::parse_version(&asked)
                 .ok_or_else(|| format!("--version: `{asked}` is not x.y or x.y.z"))?;
             let nightly = args.take("nightly").filter(|n| !n.is_empty());
             let url = args.required("forge-url")?;
-            let public = match args.take("public-key") {
-                Some(key) => key,
-                None => sign::embedded_public_key(root)?,
-            };
+            let public = args.public_key(root)?;
             args.done()?;
             if let Some(name) = &nightly {
                 manifest::check_version(name)?;
             }
-            let facts = check::facts(root, &url, &public, &version, nightly.as_deref())?;
-            let allowed = check::check(&version, &facts)?;
+            let facts = check::facts(root, &url, &public, version, nightly.as_deref())?;
+            let allowed = check::check(version, &facts)?;
             // for $GITHUB_OUTPUT
             if let Some(commit) = &allowed.commit {
                 println!("commit={commit}");
@@ -257,7 +252,7 @@ pub fn run(root: &Path, args: &[String]) -> Result<(), String> {
             }
             eprintln!(
                 "v{} may be released{}",
-                version.short(),
+                crate::release::short(version),
                 nightly.map(|n| format!(" from {n}")).unwrap_or_default()
             );
             Ok(())
@@ -284,10 +279,7 @@ pub fn run(root: &Path, args: &[String]) -> Result<(), String> {
             Ok(())
         }
         "verify" => {
-            let public = match args.take("public-key") {
-                Some(key) => key,
-                None => sign::embedded_public_key(root)?,
-            };
+            let public = args.public_key(root)?;
             args.done()?;
             let checked = verify_all(&out, &public)?;
             println!("{checked} signatures hold");

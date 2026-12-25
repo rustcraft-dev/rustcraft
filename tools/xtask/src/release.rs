@@ -4,13 +4,10 @@
 
 use crate::{
     fragments::{self, Fragment, Kind},
+    game_version::{self, Version},
     protocol,
 };
-use std::{
-    fs,
-    path::Path,
-    time::{SystemTime, UNIX_EPOCH},
-};
+use std::{cmp::Reverse, fs, path::Path};
 
 /// The pages of the versions, from the root of the repository; the older ones are in its
 /// `archive/`.
@@ -20,37 +17,23 @@ const INDEX: &str = "docs/releases/README.md";
 const CHANGELOG: &str = "CHANGELOG.md";
 /// How many versions `CHANGELOG.md` holds.
 const RECENT: usize = 5;
-/// A version of the game: `x.y.z`, written `x.y` when `z` is 0, as the tags are.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub struct Version(pub u32, pub u32, pub u32);
 
-impl Version {
-    pub fn parse(text: &str) -> Option<Self> {
-        let mut numbers = text.split('.').map(|part| {
-            (!part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit()))
-                .then(|| part.parse::<u32>().ok())
-                .flatten()
-        });
-        let version = Self(
-            numbers.next()??,
-            numbers.next()??,
-            numbers.next().unwrap_or(Some(0))?,
-        );
-        numbers.next().is_none().then_some(version)
-    }
+/// The release `text` names, `x.y` or `x.y.z` and nothing else: no `v`, no nightly.
+pub fn parse_version(text: &str) -> Option<Version> {
+    text.bytes()
+        .all(|byte| byte.is_ascii_digit() || byte == b'.')
+        .then(|| Version::parse(text))
+        .flatten()
+}
 
-    /// As the pages and the tags name it: `0.27`, `0.27.1`.
-    pub fn short(&self) -> String {
-        match self.2 {
-            0 => format!("{}.{}", self.0, self.1),
-            patch => format!("{}.{}.{patch}", self.0, self.1),
-        }
-    }
+/// A release as the pages and the tags name it: `0.27`, `0.27.1`.
+pub fn short(version: Version) -> String {
+    version.page().expect("a release, not a nightly")
+}
 
-    /// As the manifests write it: `0.27.0`.
-    pub fn full(&self) -> String {
-        format!("{}.{}.{}", self.0, self.1, self.2)
-    }
+/// What two releases are ordered by.
+fn numbers(version: Version) -> (u32, u32, u32) {
+    (version.major, version.minor, version.patch)
 }
 
 /// What `release` was asked.
@@ -87,7 +70,7 @@ impl Options {
                 text if version.is_none() => {
                     let text = text.strip_prefix('v').unwrap_or(text);
                     version = Some(
-                        Version::parse(text)
+                        parse_version(text)
                             .ok_or_else(|| format!("`{text}` is not a version (x.y or x.y.z)"))?,
                     );
                 }
@@ -111,29 +94,9 @@ fn is_date(text: &str) -> bool {
         })
 }
 
-/// Today in UTC, `YYYY-MM-DD`, from the days since 1970 (the civil calendar of Howard Hinnant).
-fn today() -> String {
-    let seconds = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |since| since.as_secs());
-    date_of_days((seconds / 86_400) as i64)
-}
-
-fn date_of_days(days: i64) -> String {
-    let z = days + 719_468;
-    let era = z.div_euclid(146_097);
-    let day_of_era = z.rem_euclid(146_097);
-    let year_of_era =
-        (day_of_era - day_of_era / 1_460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
-    let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
-    let month_index = (5 * day_of_year + 2) / 153;
-    let day = day_of_year - (153 * month_index + 2) / 5 + 1;
-    let month = if month_index < 10 {
-        month_index + 3
-    } else {
-        month_index - 9
-    };
-    let year = year_of_era + era * 400 + i64::from(month <= 2);
+/// A day written `YYYYMMDD` as `YYYY-MM-DD`.
+pub fn dashed(day: u32) -> String {
+    let (year, month, day) = (day / 10_000, day / 100 % 100, day % 100);
     format!("{year:04}-{month:02}-{day:02}")
 }
 
@@ -239,17 +202,17 @@ pub fn released(root: &Path) -> Result<Vec<(Version, String)>, String> {
         };
         for entry in entries.filter_map(|entry| entry.ok()) {
             let name = entry.file_name().to_string_lossy().into_owned();
-            let Some(version) = name.strip_suffix(".md").and_then(Version::parse) else {
+            let Some(version) = name.strip_suffix(".md").and_then(parse_version) else {
                 continue;
             };
             pages.push((version, format!("{folder}/{name}")));
         }
     }
-    pages.sort_by(|a, b| b.cmp(a));
+    pages.sort_by_key(|(version, _)| Reverse(numbers(*version)));
     if let Some(pair) = pages.windows(2).find(|pair| pair[0].0 == pair[1].0) {
         return Err(format!(
             "the version {} has two pages: {} and {}",
-            pair[0].0.short(),
+            short(pair[0].0),
             pair[0].1,
             pair[1].1
         ));
@@ -302,7 +265,7 @@ fn changelog(
             pages.len() - RECENT,
             pages
                 .last()
-                .map(|(version, _)| version.short())
+                .map(|(version, _)| short(*version))
                 .unwrap_or_default(),
         ));
     }
@@ -320,7 +283,7 @@ fn index(pages: &[(Version, String)]) -> String {
         .to_string();
     for (version, path) in pages {
         let relative = path.strip_prefix("docs/releases/").unwrap_or(path);
-        out.push_str(&format!("- [rustcraft {}]({relative})\n", version.short()));
+        out.push_str(&format!("- [rustcraft {}]({relative})\n", short(*version)));
     }
     out
 }
@@ -413,9 +376,8 @@ fn versioned_packages(root: &Path, manifest: &str) -> Result<Vec<String>, String
 
 /// Sets the version of the game, `[workspace.package]` of the root's manifest, and that of the
 /// packages that take it in `Cargo.lock` (the builds of the packages refuse a lock to update).
-/// Returns the files changed.
-fn set_version(root: &Path, version: &Version) -> Result<Vec<String>, String> {
-    let full = version.full();
+fn set_version(root: &Path, version: Version) -> Result<(), String> {
+    let full = version.to_string();
     let read =
         |path: &str| fs::read_to_string(root.join(path)).map_err(|err| format!("{path}: {err}"));
     let manifest = read("Cargo.toml")?;
@@ -427,8 +389,7 @@ fn set_version(root: &Path, version: &Version) -> Result<Vec<String>, String> {
             .ok_or_else(|| format!("Cargo.lock: no package {name}"))?;
     }
     write(root, "Cargo.toml", &updated)?;
-    write(root, "Cargo.lock", &lock)?;
-    Ok(vec!["Cargo.toml".to_string(), "Cargo.lock".to_string()])
+    write(root, "Cargo.lock", &lock)
 }
 
 /// Assembles the version `options.version` in the checkout at `root`. Returns what was done, to
@@ -446,29 +407,35 @@ pub fn release(root: &Path, options: &Options) -> Result<String, String> {
     if let Some((_, path)) = pages.iter().find(|(released, _)| *released == version) {
         return Err(format!(
             "the version {} is already released: {path}",
-            version.short()
+            short(version)
         ));
     }
-    if let Some((newest, _)) = pages.first().filter(|(newest, _)| *newest > version) {
+    if let Some((newest, _)) = pages
+        .first()
+        .filter(|(newest, _)| numbers(*newest) > numbers(version))
+    {
         return Err(format!(
             "the version {} is older than the last one released, {}",
-            version.short(),
-            newest.short()
+            short(version),
+            short(*newest)
         ));
     }
     let protocol = protocol::version(root)?.id;
-    let date = options.date.clone().unwrap_or_else(today);
+    let date = options
+        .date
+        .clone()
+        .unwrap_or_else(|| dashed(game_version::today()));
 
-    let page_path = format!("{RELEASES}/{}.md", version.short());
+    let page_path = format!("{RELEASES}/{}.md", short(version));
     let text = page(
-        &version.short(),
+        &short(version),
         &format!("Released on {date}."),
         options.summary.as_deref(),
         &fragments,
         protocol,
     );
     // the one step that can still refuse comes first: nothing is half written
-    let manifests = set_version(root, &version)?;
+    set_version(root, version)?;
     write(root, &page_path, &text)?;
     write_changelog(root)?;
     protocol::write_page(root, false)?;
@@ -481,14 +448,12 @@ pub fn release(root: &Path, options: &Options) -> Result<String, String> {
         "rustcraft {short}: {count} change(s) assembled.\n\
          \x20 wrote    {page_path}\n\
          \x20 wrote    {CHANGELOG}, {INDEX}, {protocol_page}\n\
-         \x20 version  {full} in {manifests}\n\
+         \x20 version  {version} in Cargo.toml, Cargo.lock\n\
          \x20 removed  {count} fragment(s) of {folder}/\n\
          Nothing was committed, tagged or pushed. Next: read the diff, commit it as\n\
          `release: {short}`, and tag v{short} once it is on main.",
-        short = version.short(),
-        full = version.full(),
+        short = short(version),
         count = fragments.len(),
-        manifests = manifests.join(", "),
         folder = fragments::FOLDER,
         protocol_page = protocol::PAGE,
     ))
@@ -565,7 +530,7 @@ mod tests {
 
     fn options(version: &str) -> Options {
         Options {
-            version: Version::parse(version).unwrap(),
+            version: parse_version(version).unwrap(),
             date: Some("2026-12-24".to_string()),
             summary: Some("Bed Wars grows.".to_string()),
         }
@@ -654,7 +619,7 @@ mod tests {
         let root = crate::repository();
         let manifest = fs::read_to_string(root.join("Cargo.toml")).unwrap();
         let lock = fs::read_to_string(root.join("Cargo.lock")).unwrap();
-        let version = crate::game_version::workspace_version(&manifest).unwrap();
+        let version = game_version::workspace_version(&manifest).unwrap();
         let names = versioned_packages(&root, &manifest).unwrap();
         assert!(names.iter().any(|name| name == "client"), "{names:?}");
         for name in names {
@@ -742,19 +707,12 @@ mod tests {
     }
 
     #[test]
-    fn versions_are_read_compared_and_written_as_the_tags_are() {
-        let parse = |text| Version::parse(text);
-
-        assert_eq!(parse("0.27").unwrap().full(), "0.27.0");
-        assert_eq!(parse("0.27.0").unwrap().short(), "0.27");
-        assert_eq!(parse("0.27.1").unwrap().short(), "0.27.1");
-        assert!(parse("0.9").unwrap() < parse("0.10").unwrap());
-        assert!(parse("0.27").unwrap() < parse("0.27.1").unwrap());
-        for bad in [
-            "", "1", "0.27.0.1", "0.x", "0..1", "v0.27", "0.27-rc1", "+1.2",
-        ] {
-            assert_eq!(parse(bad), None, "{bad}");
+    fn only_the_name_of_a_release_is_read_as_its_version() {
+        assert_eq!(parse_version("0.27"), parse_version("0.27.0"));
+        for bad in ["", "1", "0..1", "v0.27", "0.27-rc1", "+1.2", " 0.27"] {
+            assert_eq!(parse_version(bad), None, "{bad}");
         }
+        assert_eq!(parse_version("0.27.0-nightly.20261210"), None);
     }
 
     #[test]
@@ -780,14 +738,6 @@ mod tests {
         ] {
             assert!(Options::parse(&args(bad)).is_err(), "{bad:?}");
         }
-    }
-
-    #[test]
-    fn the_days_since_1970_give_the_date_of_the_calendar() {
-        assert_eq!(date_of_days(0), "1970-01-01");
-        assert_eq!(date_of_days(11_016), "2000-02-29");
-        assert_eq!(date_of_days(19_723), "2024-01-01");
-        assert_eq!(date_of_days(19_782), "2024-02-29");
     }
 
     #[test]

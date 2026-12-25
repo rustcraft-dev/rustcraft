@@ -92,14 +92,10 @@ fn write_commands(root: &Path) -> Result<(), String> {
 mod tests {
     use super::*;
 
-    fn root() -> std::path::PathBuf {
-        crate::repository()
-    }
-
     #[test]
     fn the_pages_of_this_checkout_are_made_and_every_option_has_a_description() {
         // what breaks when the clap attributes or the WIT take a form the readers miss
-        let cli = cli::page(&root()).unwrap();
+        let cli = cli::page(&crate::repository()).unwrap();
         for row in cli.lines().filter(|line| line.starts_with("| `-")) {
             let description = row.rsplit('|').nth(1).unwrap_or_default().trim();
             assert!(
@@ -107,7 +103,7 @@ mod tests {
                 "an option without a description: {row}"
             );
         }
-        let modapi = wit::page(&root()).unwrap();
+        let modapi = wit::page(&crate::repository()).unwrap();
         assert!(
             modapi.contains("## world gameplay"),
             "the worlds are listed"

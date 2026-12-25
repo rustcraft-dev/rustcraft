@@ -1,7 +1,7 @@
 //! The fragments of `changelog.d/`: one Markdown file per change, a header between two `---`
 //! lines and then the text players read (`changelog.d/README.md`).
 
-use std::{fmt, fs, path::Path};
+use std::{fs, path::Path};
 
 /// The folder of the fragments, from the root of the repository.
 pub const FOLDER: &str = "changelog.d";
@@ -54,12 +54,6 @@ impl Kind {
     }
 }
 
-impl fmt::Display for Kind {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(self.key())
-    }
-}
-
 /// One change, as its file tells it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Fragment {
@@ -77,12 +71,7 @@ pub struct Fragment {
 /// Whether `name` is a well-formed name of a fragment: lower case letters, digits and `-`, then
 /// `.md`.
 fn is_fragment_name(name: &str) -> bool {
-    name.strip_suffix(".md").is_some_and(|stem| {
-        !stem.is_empty()
-            && stem
-                .bytes()
-                .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
-    })
+    name.strip_suffix(".md").is_some_and(is_area)
 }
 
 fn is_area(word: &str) -> bool {
@@ -233,7 +222,7 @@ mod tests {
     #[test]
     fn every_kind_of_the_header_is_read_back_from_its_own_word() {
         for kind in Kind::ALL {
-            let source = format!("---\nkind: {kind}\narea: ui\n---\nText.\n");
+            let source = format!("---\nkind: {}\narea: ui\n---\nText.\n", kind.key());
             assert_eq!(parse("a.md", &source).unwrap().kind, kind);
         }
     }

@@ -182,27 +182,12 @@ pub fn verify(public: &str, message: &[u8], signature: &str) -> Result<bool, Str
 /// The public key the launcher embeds (`PUBLIC_KEY_HEX` of its selfupdate.rs), which every
 /// launcher installed checks the signatures with.
 pub fn embedded_public_key(root: &Path) -> Result<String, String> {
-    for source in [
-        "launcher/src/selfupdate.rs",
-        "apps/launcher/src/selfupdate.rs",
-    ] {
-        let Ok(text) = fs::read_to_string(root.join(source)) else {
-            continue;
-        };
-        let after = text
-            .split_once("PUBLIC_KEY_HEX: &str =")
-            .map(|(_, after)| after.trim_start());
-        if let Some(hex) = after
-            .and_then(|after| after.strip_prefix('"'))
-            .and_then(|after| after.get(..64))
-        {
-            if unhex(hex).is_some_and(|key| key.len() == 32) {
-                return Ok(hex.to_string());
-            }
-        }
-        return Err(format!(
-            "no PUBLIC_KEY_HEX in {source}: say where it went here"
-        ));
-    }
-    Err("the launcher's selfupdate.rs is not found: say where it went here".into())
+    let source = "apps/launcher/src/selfupdate.rs";
+    let text = fs::read_to_string(root.join(source))
+        .map_err(|_| "the launcher's selfupdate.rs is not found: say where it went here")?;
+    text.split_once("PUBLIC_KEY_HEX: &str =")
+        .and_then(|(_, after)| after.trim_start().strip_prefix('"')?.get(..64))
+        .filter(|hex| unhex(hex).is_some_and(|key| key.len() == 32))
+        .map(str::to_string)
+        .ok_or_else(|| format!("no PUBLIC_KEY_HEX in {source}: say where it went here"))
 }

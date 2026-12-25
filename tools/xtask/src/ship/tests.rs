@@ -30,6 +30,24 @@ fn throwaway_key(scratch: &Scratch) -> Key {
     Key::from_file(&path).unwrap()
 }
 
+/// The files of `tree` as the `archive`, a zip or a tarball by its name.
+fn pack(tree: &Path, archive: &Path) {
+    if archive.extension().is_some_and(|ending| ending == "zip") {
+        run(Command::new("zip")
+            .arg("-qr")
+            .arg(archive)
+            .arg(".")
+            .current_dir(tree));
+    } else {
+        run(Command::new("tar")
+            .arg("-czf")
+            .arg(archive)
+            .arg("-C")
+            .arg(tree)
+            .arg("."));
+    }
+}
+
 /// Archives of three systems that share their data and differ by their binary, and a launcher.
 fn dist(scratch: &Scratch, binary: &str) -> std::path::PathBuf {
     let dist = scratch.root().join("dist");
@@ -55,20 +73,7 @@ fn dist(scratch: &Scratch, binary: &str) -> std::path::PathBuf {
             .unwrap();
         }
         let archive = dist.join(format!("rustcraft-nightly-{ending}"));
-        if ending.ends_with(".zip") {
-            run(Command::new("zip")
-                .arg("-qr")
-                .arg(&archive)
-                .arg(".")
-                .current_dir(&tree));
-        } else {
-            run(Command::new("tar")
-                .arg("-czf")
-                .arg(&archive)
-                .arg("-C")
-                .arg(&tree)
-                .arg("."));
-        }
+        pack(&tree, &archive);
     }
     for (_, name) in stage::LAUNCHERS {
         fs::write(dist.join(name), format!("launcher {name}")).unwrap();
@@ -700,14 +705,14 @@ fn facts_from_nightly(nightly: Release) -> check::Facts {
     }
 }
 
-fn version(text: &str) -> crate::release::Version {
-    crate::release::Version::parse(text).unwrap()
+fn version(text: &str) -> crate::game_version::Version {
+    crate::release::parse_version(text).unwrap()
 }
 
 #[test]
 fn a_release_from_a_nightly_of_the_forge_is_made_from_its_commit() {
     let nightly = release("0.30.0-nightly.20261216", "nightly", "2026-12-16T03:00:00Z");
-    let allowed = check::check(&version("0.30"), &facts_from_nightly(nightly)).unwrap();
+    let allowed = check::check(version("0.30"), &facts_from_nightly(nightly)).unwrap();
     assert_eq!(allowed.commit.as_deref(), Some(COMMIT));
 }
 
@@ -715,28 +720,28 @@ fn a_release_from_a_nightly_of_the_forge_is_made_from_its_commit() {
 fn a_version_on_the_forge_already_or_a_missing_or_withdrawn_nightly_is_refused() {
     let nightly = release("0.30.0-nightly.20261216", "nightly", "2026-12-16T03:00:00Z");
     // 0.29 is listed in the stable channel
-    assert!(check::check(&version("0.29"), &facts_from_nightly(nightly.clone())).is_err());
+    assert!(check::check(version("0.29"), &facts_from_nightly(nightly.clone())).is_err());
     let mut facts = facts_from_nightly(nightly.clone());
     facts.channels[0].withdrawn.push("0.30.0".into());
     assert!(
-        check::check(&version("0.30"), &facts).is_err(),
+        check::check(version("0.30"), &facts).is_err(),
         "a withdrawn number is used"
     );
 
     let mut facts = facts_from_nightly(nightly.clone());
     facts.nightly = Some((nightly.version.clone(), None));
     assert!(
-        check::check(&version("0.30"), &facts).is_err(),
+        check::check(version("0.30"), &facts).is_err(),
         "not on the Forge"
     );
 
     let mut facts = facts_from_nightly(nightly.clone());
     facts.channels[1].releases.clear();
     facts.channels[1].withdrawn.push(nightly.version.clone());
-    assert!(check::check(&version("0.30"), &facts).is_err(), "withdrawn");
+    assert!(check::check(version("0.30"), &facts).is_err(), "withdrawn");
 
     let stable = release("0.30.0-nightly.20261216", "stable", "2026-12-16T03:00:00Z");
-    assert!(check::check(&version("0.30"), &facts_from_nightly(stable)).is_err());
+    assert!(check::check(version("0.30"), &facts_from_nightly(stable)).is_err());
 }
 
 #[test]
@@ -747,21 +752,21 @@ fn a_patch_keeps_the_protocol_of_the_stable_it_corrects() {
     corrected.protocol = protocol(1);
     let mut facts = facts_from_nightly(nightly.clone());
     facts.corrected = Some(corrected.clone());
-    assert!(check::check(&version("0.29.1"), &facts).is_ok());
+    assert!(check::check(version("0.29.1"), &facts).is_ok());
 
     nightly.protocol = protocol(2);
     let mut facts = facts_from_nightly(nightly.clone());
     facts.corrected = Some(corrected);
     assert!(
-        check::check(&version("0.29.1"), &facts).is_err(),
+        check::check(version("0.29.1"), &facts).is_err(),
         "another protocol"
     );
 
     // a new minor version may change it
-    assert!(check::check(&version("0.30"), &facts_from_nightly(nightly.clone())).is_ok());
+    assert!(check::check(version("0.30"), &facts_from_nightly(nightly.clone())).is_ok());
 
     // without the stable it corrects, nothing can be compared
-    assert!(check::check(&version("0.29.1"), &facts_from_nightly(nightly)).is_err());
+    assert!(check::check(version("0.29.1"), &facts_from_nightly(nightly)).is_err());
 }
 
 #[test]
@@ -857,20 +862,7 @@ fn older_dist(scratch: &Scratch, binary: &str) -> std::path::PathBuf {
             fs::set_permissions(tree.join(&name), fs::Permissions::from_mode(0o755)).unwrap();
         }
         let archive = dist.join(format!("rustcraft-v0.7-{ending}"));
-        if ending.ends_with(".zip") {
-            run(Command::new("zip")
-                .arg("-qr")
-                .arg(&archive)
-                .arg(".")
-                .current_dir(&tree));
-        } else {
-            run(Command::new("tar")
-                .arg("-czf")
-                .arg(&archive)
-                .arg("-C")
-                .arg(&tree)
-                .arg("."));
-        }
+        pack(&tree, &archive);
     }
     dist
 }

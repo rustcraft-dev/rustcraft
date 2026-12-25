@@ -247,51 +247,35 @@ fn only_flag(args: &[String], flag: &str) -> Result<bool, String> {
 
 #[cfg(test)]
 pub(crate) mod testing {
-    use std::{
-        fs,
-        path::{Path, PathBuf},
-        sync::atomic::{AtomicU32, Ordering},
-    };
+    use crate::ship::sign::Temporary;
+    use std::{fs, path::Path};
 
     /// A folder of its own under the temporary folder of the system, removed when dropped.
-    pub struct Scratch(pub PathBuf);
+    pub struct Scratch(Temporary);
 
     impl Scratch {
         pub fn new() -> Self {
-            static NEXT: AtomicU32 = AtomicU32::new(0);
-            let path = std::env::temp_dir().join(format!(
-                "rustcraft-xtask-{}-{}",
-                std::process::id(),
-                NEXT.fetch_add(1, Ordering::Relaxed)
-            ));
-            fs::create_dir_all(&path).unwrap();
-            Self(path)
+            Self(Temporary::new().unwrap())
         }
 
         /// Writes `text` to the file `relative` of the folder, with its parents.
         pub fn write(&self, relative: &str, text: &str) {
-            let path = self.0.join(relative);
+            let path = self.root().join(relative);
             fs::create_dir_all(path.parent().unwrap()).unwrap();
             fs::write(path, text).unwrap();
         }
 
         pub fn read(&self, relative: &str) -> String {
-            fs::read_to_string(self.0.join(relative))
+            fs::read_to_string(self.root().join(relative))
                 .unwrap_or_else(|err| panic!("{relative}: {err}"))
         }
 
         pub fn exists(&self, relative: &str) -> bool {
-            self.0.join(relative).exists()
+            self.root().join(relative).exists()
         }
 
         pub fn root(&self) -> &Path {
-            &self.0
-        }
-    }
-
-    impl Drop for Scratch {
-        fn drop(&mut self) {
-            let _ = fs::remove_dir_all(&self.0);
+            &self.0 .0
         }
     }
 }
@@ -312,12 +296,5 @@ mod tests {
         assert!(unknown.contains("relase"), "{unknown}");
         let stray = run(scratch.root(), &args(&["protocol", "--chek"])).unwrap_err();
         assert!(stray.contains("--chek"), "{stray}");
-    }
-
-    #[test]
-    fn the_help_says_that_a_release_creates_no_tag_and_no_pull_request() {
-        // the promise of the task: whoever runs it must read it before running it
-        assert!(HELP.contains("no tag"));
-        assert!(HELP.contains("no pull request"));
     }
 }

@@ -5,8 +5,7 @@
 
 use crate::{
     fragments::{self, Fragment},
-    protocol,
-    release::{self, Version},
+    protocol, release,
 };
 use std::{fs, path::Path};
 
@@ -25,12 +24,12 @@ pub fn notes(root: &Path, args: &[String]) -> Result<String, String> {
             Ok(nightly(fragments, protocol, NIGHTLY_LIMIT))
         }
         [text] => {
-            let version = Version::parse(text.strip_prefix('v').unwrap_or(text))
+            let version = release::parse_version(text.strip_prefix('v').unwrap_or(text))
                 .ok_or_else(|| format!("`{text}` is not a version (x.y or x.y.z)"))?;
             let (_, path) = release::released(root)?
                 .into_iter()
                 .find(|(released, _)| *released == version)
-                .ok_or_else(|| format!("the version {} has no page", version.short()))?;
+                .ok_or_else(|| format!("the version {} has no page", release::short(version)))?;
             let page =
                 fs::read_to_string(root.join(&path)).map_err(|err| format!("{path}: {err}"))?;
             Ok(of_page(&page, &path, PAGE_LIMIT))

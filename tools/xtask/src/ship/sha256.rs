@@ -64,10 +64,7 @@ impl Sha256 {
         let mut padding = vec![0x80u8];
         padding.resize((55usize.wrapping_sub(self.filled) % 64) + 1, 0);
         padding.extend_from_slice(&bits.to_be_bytes());
-        // `update` would count the padding into the length: the length is already taken
-        let length = self.length;
         self.update(&padding);
-        self.length = length;
         debug_assert_eq!(self.filled, 0);
         self.state
             .iter()

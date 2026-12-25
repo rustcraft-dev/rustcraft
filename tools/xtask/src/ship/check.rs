@@ -10,7 +10,7 @@ use super::{
     manifest::{Channel, Protocol, Release, CHANNELS},
     stage::protocol_at,
 };
-use crate::release::Version;
+use crate::{game_version::Version, release::short};
 
 /// What the Forge holds of a release to come.
 #[derive(Debug, Default)]
@@ -44,8 +44,8 @@ fn protocol_text(protocol: &Option<Protocol>) -> String {
 }
 
 /// The verdict on releasing `version` from what the Forge holds.
-pub fn check(version: &Version, facts: &Facts) -> Result<Allowed, String> {
-    let full = version.full();
+pub fn check(version: Version, facts: &Facts) -> Result<Allowed, String> {
+    let full = version.to_string();
     if facts.existing.is_some()
         || facts.channels.iter().any(|channel| {
             channel.releases.iter().any(|entry| entry.version == full)
@@ -54,7 +54,7 @@ pub fn check(version: &Version, facts: &Facts) -> Result<Allowed, String> {
     {
         return Err(format!(
             "v{} is on the Forge already: take the next number",
-            version.short()
+            short(version)
         ));
     }
     let (commit, protocol) = match &facts.nightly {
@@ -92,30 +92,34 @@ pub fn check(version: &Version, facts: &Facts) -> Result<Allowed, String> {
             (Some(release.commit.clone()), release.protocol.clone())
         }
     };
-    let Version(major, minor, patch) = *version;
-    if patch > 0 {
-        let base = Version(major, minor, 0);
+    if version.patch > 0 {
+        let base = short(corrected_by(version));
         let Some(corrected) = &facts.corrected else {
             return Err(format!(
                 "v{} corrects v{}, which is not on the Forge: its protocol cannot be compared",
-                version.short(),
-                base.short()
+                short(version),
+                base
             ));
         };
         if protocol.is_none() || protocol != corrected.protocol {
             return Err(format!(
                 "v{} speaks the protocol {}, v{} the protocol {}: a patch keeps the protocol of \
                  the version it corrects; release v{}.{} instead",
-                version.short(),
+                short(version),
                 protocol_text(&protocol),
-                base.short(),
+                base,
                 protocol_text(&corrected.protocol),
-                major,
-                minor + 1
+                version.major,
+                version.minor + 1
             ));
         }
     }
     Ok(Allowed { commit, protocol })
+}
+
+/// The stable `x.y` the patch `x.y.z` corrects.
+fn corrected_by(patch: Version) -> Version {
+    Version { patch: 0, ..patch }
 }
 
 fn release_at(url: &str, public: &str, version: &str) -> Result<Option<Release>, String> {
@@ -130,7 +134,7 @@ pub fn facts(
     root: &Path,
     url: &str,
     public: &str,
-    version: &Version,
+    version: Version,
     nightly: Option<&str>,
 ) -> Result<Facts, String> {
     let mut channels = Vec::new();
@@ -146,9 +150,8 @@ pub fn facts(
         Some(name) => Some((name.to_string(), release_at(url, public, name)?)),
         None => None,
     };
-    let Version(major, minor, patch) = *version;
-    let corrected = if patch > 0 {
-        release_at(url, public, &Version(major, minor, 0).full())?
+    let corrected = if version.patch > 0 {
+        release_at(url, public, &corrected_by(version).to_string())?
     } else {
         None
     };
@@ -158,7 +161,7 @@ pub fn facts(
         None
     };
     Ok(Facts {
-        existing: release_at(url, public, &version.full())?,
+        existing: release_at(url, public, &version.to_string())?,
         channels,
         nightly,
         corrected,

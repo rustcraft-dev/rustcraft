@@ -108,20 +108,12 @@ pub fn commands(options: &Options) -> Vec<Vec<String>> {
 /// cites staged too, and every whole copy it says the Forge holds.
 pub fn check(out: &Path) -> Result<(), String> {
     let forge = out.join(ROOT);
-    for folder in ["releases", "channels"] {
-        let Ok(entries) = fs::read_dir(forge.join(folder)) else {
-            continue;
-        };
-        for entry in entries {
-            let path = entry.map_err(|err| err.to_string())?.path();
-            if path.extension().is_some_and(|e| e == "json")
-                && !path.with_extension("json.sig").is_file()
-            {
-                return Err(format!(
-                    "{} is not signed: run `ship sign` first",
-                    path.display()
-                ));
-            }
+    for (_, path) in super::manifests(out)? {
+        if !path.with_extension("json.sig").is_file() {
+            return Err(format!(
+                "{} is not signed: run `ship sign` first",
+                path.display()
+            ));
         }
     }
     let remote: BTreeSet<String> = fs::read_to_string(out.join(super::stage::REMOTE))

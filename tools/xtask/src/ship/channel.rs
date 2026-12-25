@@ -18,7 +18,7 @@ use super::{
     sign::{verify, Temporary},
 };
 
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub struct Options {
     pub out: PathBuf,
     pub channel: String,
@@ -86,19 +86,18 @@ pub fn fetch_signed(url: &str, path: &str, public: &str) -> Result<Option<String
     Ok(Some(text))
 }
 
+/// How many of the newest releases of a channel `known_blobs` reads.
+const KNOWN_RELEASES: usize = 3;
+
 /// How the blobs of the newest releases of every channel of the Forge are stored, by the SHA-256
 /// of their content: what a stage need not compress nor send again.
-pub fn known_blobs(
-    url: &str,
-    public: &str,
-    per_channel: usize,
-) -> Result<BTreeMap<String, Stored>, String> {
+pub fn known_blobs(url: &str, public: &str) -> Result<BTreeMap<String, Stored>, String> {
     let mut known = BTreeMap::new();
     for channel in CHANNELS {
         let Some(text) = fetch_signed(url, &Channel::path(channel), public)? else {
             continue;
         };
-        for entry in Channel::parse(&text)?.releases.iter().take(per_channel) {
+        for entry in Channel::parse(&text)?.releases.iter().take(KNOWN_RELEASES) {
             let path = Release::path(&entry.version);
             let Some(text) = fetch_signed(url, &path, public)? else {
                 return Err(format!(
@@ -235,12 +234,11 @@ pub fn withdraw(options: &Options, version: &str) -> Result<Channel, String> {
         .ok_or("--forge-url: the Forge whose release is withdrawn")?;
     let channel = channel_of(url, &options.public_key, version)?
         .ok_or_else(|| format!("no channel of {url} lists {version}"))?;
-    let next = self::channel(&Options {
+    self::channel(&Options {
         channel,
         withdraw: vec![version.to_string()],
-        ..clone_options(options)
-    })?;
-    Ok(next)
+        ..options.clone()
+    })
 }
 
 /// `channel` with the withdrawn `release` back in it, at its place by date: a restoration. Refused
@@ -307,17 +305,4 @@ pub fn restore(options: &Options, version: &str) -> Result<Vec<Channel>, String>
         return Err(format!("no channel of {url} withdrew {version}"));
     }
     Ok(written)
-}
-
-fn clone_options(options: &Options) -> Options {
-    Options {
-        out: options.out.clone(),
-        channel: options.channel.clone(),
-        forge_url: options.forge_url.clone(),
-        from: options.from.clone(),
-        new: options.new,
-        public_key: options.public_key.clone(),
-        withdraw: options.withdraw.clone(),
-        dry_run: options.dry_run,
-    }
 }
