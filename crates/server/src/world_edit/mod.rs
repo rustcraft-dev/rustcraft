@@ -965,12 +965,13 @@ impl WorldEdits {
                 Ok(None)
             }
             EditOrder::Undo => {
-                let record = self
-                    .histories
-                    .get_mut(&author)
-                    .and_then(|history| history.undo.pop_back())
-                    .map(|(_, record)| record)
-                    .ok_or(EditRefusal::NothingToUndo)?;
+                let undo = &mut self.histories.entry(author).or_default().undo;
+                let (_, record) = undo.back().ok_or(EditRefusal::NothingToUndo)?;
+                // kept to undo once back there: `restore` puts nothing in a chunk not loaded
+                if !is_record_loaded(chunks, record) {
+                    return Err(EditRefusal::NotLoaded);
+                }
+                let (_, record) = undo.pop_back().expect("the step looked at");
                 let tasks = record.into_iter().rev().map(Task::Record).collect();
                 Ok(Some(Job::new(
                     author,
@@ -981,11 +982,12 @@ impl WorldEdits {
                 )))
             }
             EditOrder::Redo => {
-                let record = self
-                    .histories
-                    .get_mut(&author)
-                    .and_then(|history| history.redo.pop())
-                    .ok_or(EditRefusal::NothingToRedo)?;
+                let redo = &mut self.histories.entry(author).or_default().redo;
+                let record = redo.last().ok_or(EditRefusal::NothingToRedo)?;
+                if !is_record_loaded(chunks, record) {
+                    return Err(EditRefusal::NotLoaded);
+                }
+                let record = redo.pop().expect("the step looked at");
                 let tasks = record.into_iter().rev().map(Task::Record).collect();
                 Ok(Some(Job::new(
                     author,
@@ -1030,6 +1032,11 @@ impl WorldEdits {
             area: job.area,
         });
     }
+}
+
+/// Whether every chunk `record` changed is loaded.
+fn is_record_loaded(chunks: &ChunkMap, record: &[ChunkRecord]) -> bool {
+    record.iter().all(|part| chunks.is_chunk_loaded(part.chunk))
 }
 
 /// The edit that puts the cells of `edit`: refused when it holds too many, a block an edit may

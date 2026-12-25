@@ -105,6 +105,37 @@ fn a_filled_box_is_undone_to_what_was_there_and_redone_to_what_was_laid() {
     assert_eq!(edits.history_counts(ALICE), (1, 0));
 }
 
+/// The bug caught: an undo or a redo asked for far from the edit, some of its chunks unloaded,
+/// that threw the step away without putting its blocks back.
+#[test]
+fn an_undo_far_from_its_edit_is_refused_and_kept_until_its_chunks_are_back() {
+    let mut chunks = world();
+    let area = EditBox::new(IVec3::new(-20, 4, -3), IVec3::new(17, 12, 9));
+    let before = blocks_of(&chunks, area);
+    let mut edits = WorldEdits::default();
+    edits.order(ALICE, fill(area, "oak_planks"), Origin::Tool);
+    run(&mut edits, &mut chunks);
+    let laid = blocks_of(&chunks, area);
+
+    for (order, counts, after) in [
+        (EditOrder::Undo, (0, 1), &before),
+        (EditOrder::Redo, (1, 0), &laid),
+    ] {
+        let kept = edits.history_counts(ALICE);
+        let far = chunks.remove_chunk(IVec3::new(1, 0, 0)).unwrap();
+        edits.order(ALICE, order.clone(), Origin::Tool);
+        let news = run(&mut edits, &mut chunks);
+        assert!(news.contains(&EditNews::Refused(EditRefusal::NotLoaded)));
+        assert_eq!(edits.history_counts(ALICE), kept);
+
+        chunks.insert_chunk(IVec3::new(1, 0, 0), far);
+        edits.order(ALICE, order, Origin::Tool);
+        run(&mut edits, &mut chunks);
+        assert_eq!(&blocks_of(&chunks, area), after);
+        assert_eq!(edits.history_counts(ALICE), counts);
+    }
+}
+
 #[test]
 fn a_shape_fills_exactly_its_cells_and_the_mask_spares_what_it_must() {
     let mut chunks = world();
