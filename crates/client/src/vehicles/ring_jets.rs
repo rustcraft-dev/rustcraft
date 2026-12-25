@@ -203,6 +203,7 @@ pub(super) fn burn_rings(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use shared::world::SIX_OFFSETS;
 
     /// The bug caught: a way no jet shows, or a jet that blows the way the ship goes or into its
     /// own ring.
@@ -210,14 +211,7 @@ mod tests {
     fn each_way_out_of_a_ring_has_mouths_that_blow_away_from_it() {
         for id in [BlockId::ManeuveringRing, BlockId::SlimManeuveringRing] {
             let size = Size::of(id);
-            for out in [
-                Vec3::X,
-                Vec3::NEG_X,
-                Vec3::Y,
-                Vec3::NEG_Y,
-                Vec3::Z,
-                Vec3::NEG_Z,
-            ] {
+            for out in SIX_OFFSETS.map(|side| side.as_vec3()) {
                 let mouths = mouths(&size, out);
                 assert!(!mouths.is_empty(), "{id:?} {out}");
                 for (at, way) in &mouths {

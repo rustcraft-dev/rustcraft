@@ -12,7 +12,7 @@ use std::collections::{HashMap, HashSet};
 use bevy::camera::visibility::NoAutoAabb;
 use bevy::prelude::*;
 use shared::vehicles::{Vehicle, VehicleId};
-use shared::world::global_block_to_chunk_pos;
+use shared::world::{global_block_to_chunk_pos, SIX_OFFSETS};
 
 use super::modules::module_cells;
 use super::moving::{moving_cells, spawn_moving_parts, MovingLooks};
@@ -81,15 +81,7 @@ impl VehicleMeshes {
     pub fn cells_dirty(&mut self, id: VehicleId, cells: &[IVec3]) {
         let drawn = self.drawn.entry(id).or_default();
         for cell in cells {
-            for offset in [
-                IVec3::ZERO,
-                IVec3::X,
-                IVec3::NEG_X,
-                IVec3::Y,
-                IVec3::NEG_Y,
-                IVec3::Z,
-                IVec3::NEG_Z,
-            ] {
+            for offset in std::iter::once(IVec3::ZERO).chain(SIX_OFFSETS) {
                 drawn
                     .dirty
                     .insert(group_of(global_block_to_chunk_pos(&(*cell + offset))));

@@ -1450,7 +1450,7 @@ impl VoxelShape {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use shared::world::{BlockDirection, VINE_GAP};
+    use shared::world::{BlockDirection, SIX_OFFSETS, VINE_GAP};
 
     /// The faces of a half of a bed turned to `direction`, as the chunk meshes turn them
     /// (`meshing::rotate_vertices`): each with its texture, its normal and the middle of its
@@ -1980,14 +1980,7 @@ mod tests {
             .filter_map(|index| VoxelShape::arm_side(BlockId::PowerCable, index))
             .collect();
         sides.dedup();
-        let mut all = vec![
-            IVec3::X,
-            IVec3::NEG_X,
-            IVec3::Y,
-            IVec3::NEG_Y,
-            IVec3::Z,
-            IVec3::NEG_Z,
-        ];
+        let mut all = SIX_OFFSETS.to_vec();
         all.sort_by_key(|side| side.to_array());
         let mut unique = sides.clone();
         unique.sort_by_key(|side| side.to_array());

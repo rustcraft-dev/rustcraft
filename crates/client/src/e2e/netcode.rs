@@ -302,13 +302,7 @@ fn render_tick(w: &World) -> Option<f64> {
 
 /// How many of `item` the inventory holds.
 fn count(w: &World, item: ItemId) -> u32 {
-    let inventory = w.resource::<Inventory>();
-    inventory
-        .inner
-        .values()
-        .filter(|stack| stack.item_id == item)
-        .map(|stack| stack.nb)
-        .sum()
+    w.resource::<Inventory>().total_of(item)
 }
 
 /// The hotbar slot holding `item`.

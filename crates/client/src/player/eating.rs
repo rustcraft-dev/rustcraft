@@ -29,8 +29,7 @@ pub fn eating(eat_ms: u32) -> HandOffset {
     if eat_ms == 0 {
         return HandOffset::NONE;
     }
-    let raised = (eat_ms as f32 / RAISE_MS).min(1.0);
-    let raised = raised * raised * (3.0 - 2.0 * raised);
+    let raised = shared::sea::smoothstep(0.0, RAISE_MS, eat_ms as f32);
     let chewed = eat_ms.saturating_sub(FIRST_BITE_MS) as f32 / BITE_MS as f32;
     let bob = (chewed * PI).cos().abs() * 0.12 * raised;
     HandOffset {

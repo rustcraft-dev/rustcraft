@@ -27,12 +27,7 @@ fn arrows(w: &World) -> Vec<(MobAction, Vec3)> {
 
 /// The arrows in the inventory.
 fn quiver(w: &World) -> u32 {
-    let inventory = w.resource::<Inventory>();
-    let arrows = inventory.inner.values();
-    arrows
-        .filter(|stack| stack.item_id == ItemId::Arrow)
-        .map(|stack| stack.nb)
-        .sum()
+    w.resource::<Inventory>().total_of(ItemId::Arrow)
 }
 
 fn draw(h: &mut Harness) {

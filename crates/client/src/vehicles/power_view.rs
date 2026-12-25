@@ -22,7 +22,7 @@ use shared::players::Player;
 use shared::vehicles::modules::{self, Module};
 use shared::vehicles::{Vehicle, VehicleId};
 use shared::world::power::{DeviceReading, NetReading, PowerMsg, PowerStatus, Role, ShipReading};
-use shared::world::ItemId;
+use shared::world::{ItemId, SIX_OFFSETS};
 
 use super::mesh::VehicleMeshes;
 use super::modules::{module_cells, Painted, ShipModule};
@@ -449,14 +449,7 @@ fn knots_of(vehicle: &Vehicle) -> Vec<Knot> {
     for (knot, cells) in cells.iter().enumerate() {
         let mut touched: HashMap<usize, (Vec3, f32)> = HashMap::default();
         for &cell in cells {
-            for step in [
-                IVec3::X,
-                IVec3::NEG_X,
-                IVec3::Y,
-                IVec3::NEG_Y,
-                IVec3::Z,
-                IVec3::NEG_Z,
-            ] {
+            for step in SIX_OFFSETS {
                 let Some(&other) = at.get(&(cell + step)).filter(|other| **other != knot) else {
                     continue;
                 };

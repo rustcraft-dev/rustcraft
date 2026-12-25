@@ -142,12 +142,7 @@ fn command(view: &ShopView, id: u32) -> WaitingRoomCommand {
 
 /// How many of `item` the player carries.
 pub(super) fn carried(inventory: &Inventory, item: ItemId) -> u32 {
-    inventory
-        .inner
-        .values()
-        .filter(|stack| stack.item_id == item)
-        .map(|stack| stack.nb)
-        .sum()
+    inventory.total_of(item)
 }
 
 /// Whether the player can have `offer` now: it is enabled, and the player pays its cost.

@@ -25,7 +25,7 @@ use bevy::render::storage::ShaderBuffer;
 use shared::world::solar::station::picture::{Picture, CELL};
 use shared::world::solar::station::STATION_BUILD;
 use shared::world::solar::Frame;
-use shared::world::BlockId;
+use shared::world::{BlockId, SIX_OFFSETS};
 
 use super::solar::ball::{Lighting, FARTHER, PLAIN_HAZE};
 use super::solar::sky::SolarSky;
@@ -135,7 +135,7 @@ impl Grid {
         let mut todo = VecDeque::from([IVec3::ZERO]);
         grid.cells[0] = OUTSIDE;
         while let Some(at) = todo.pop_front() {
-            for side in SIDES {
+            for side in SIX_OFFSETS {
                 let next = at + side;
                 if let Some(index) = grid.index(next).filter(|i| grid.cells[*i] == EMPTY) {
                     grid.cells[index] = OUTSIDE;
@@ -156,15 +156,6 @@ impl Grid {
         self.index(at).map_or(OUTSIDE, |index| self.cells[index])
     }
 }
-
-const SIDES: [IVec3; 6] = [
-    IVec3::X,
-    IVec3::NEG_X,
-    IVec3::Y,
-    IVec3::NEG_Y,
-    IVec3::Z,
-    IVec3::NEG_Z,
-];
 
 /// The far mesh of `picture`, around the middle of its alcove, each cell in the colour `colour`
 /// gives its block (sRGB); none for a picture of no cell.
@@ -448,7 +439,7 @@ mod tests {
         let mesh = station_mesh(&picture(&[cell]), |_| [200; 3]).unwrap();
         let middle = shared::world::solar::station::picture::cell_offset(cell);
         let triangles = triangles(&mesh);
-        assert_eq!(triangles.len(), 2 * SIDES.len(), "a cube");
+        assert_eq!(triangles.len(), 2 * SIX_OFFSETS.len(), "a cube");
         for [a, b, c] in triangles {
             for corner in [a, b, c] {
                 let off = (corner - middle).abs();
@@ -481,7 +472,7 @@ mod tests {
         let mesh = station_mesh(&picture(&shell), |_| [200; 3]).unwrap();
         assert_eq!(
             triangles(&mesh).len(),
-            2 * SIDES.len(),
+            2 * SIX_OFFSETS.len(),
             "six sides, each one square"
         );
     }

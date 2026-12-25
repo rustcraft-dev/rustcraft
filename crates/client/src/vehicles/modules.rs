@@ -810,8 +810,7 @@ fn crane_pose(lift: Option<&Lift>) -> (f32, f32, f32, bool) {
         .unwrap_or(keys.len() - 1)
         .max(1);
     let ((t0, a), (t1, b)) = (keys[next - 1], keys[next]);
-    let k = ((u - t0) / (t1 - t0).max(f32::EPSILON)).clamp(0.0, 1.0);
-    let k = k * k * (3.0 - 2.0 * k);
+    let k = shared::sea::smoothstep(t0, t1, u);
     let turn = angle_between(a.0, b.0);
     (
         a.0 + turn * k,
