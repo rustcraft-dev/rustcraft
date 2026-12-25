@@ -5,7 +5,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::content::content;
-use crate::world::{ItemId, ItemStack};
+use crate::world::{stack, ItemId, ItemStack};
 
 /// Ticks to smelt one item: 10 seconds, as in Minecraft.
 pub const COOK_TICKS: u16 = 200;
@@ -233,11 +233,7 @@ impl Furnace {
             return false;
         };
         self.fuel = match fuel_remains(fuel.item_id) {
-            Some(remains) => Some(ItemStack {
-                item_id: remains,
-                item_type: remains.get_default_type(),
-                nb: 1,
-            }),
+            Some(remains) => Some(stack(remains, 1)),
             None => one_less(fuel),
         };
         self.burn_left = ticks;

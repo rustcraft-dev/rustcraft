@@ -37,7 +37,10 @@ use crate::{
         thermal::thermal_under,
         wings::{charge_in_storm, dashing, hover, ride_wind, storm_dash, Glide, WingKind},
     },
-    world::{crystals, world_position_to_chunk_position, BlockId, ChunkMap, CombatStyle, Passage},
+    world::{
+        crystals, world_position_to_chunk_position, BlockId, ChunkMap, CombatStyle, Passage,
+        SIX_OFFSETS,
+    },
 };
 use bevy::{
     math::{Affine3A, Vec3A},
@@ -2154,17 +2157,8 @@ fn drift(player: &mut Player, world_map: &Turned, look: Vec3, delta: f32) -> boo
 /// Whether the box of `player` touches a block on one of its six sides, within `WALL_REACH`, in
 /// the frame of its gravity: the open cells of a portal it would go into do not count.
 fn touches_a_block(player: &Player, world_map: &Turned) -> bool {
-    [
-        Vec3::X,
-        Vec3::NEG_X,
-        Vec3::Y,
-        Vec3::NEG_Y,
-        Vec3::Z,
-        Vec3::NEG_Z,
-    ]
-    .into_iter()
-    .any(|axis| {
-        let probe = player.position + axis * WALL_REACH;
+    SIX_OFFSETS.into_iter().any(|side| {
+        let probe = player.position + side.as_vec3() * WALL_REACH;
         world_map.collides(&probe, player) && !goes_into_portal(player, world_map, probe)
     })
 }
@@ -2548,7 +2542,7 @@ mod tests {
     };
     use crate::players::wings::{EMBER_GLIDE, VEIL_GLIDE};
     use crate::players::MovementState;
-    use crate::world::{ForbiddenMoves, WindRivers};
+    use crate::world::{stack, ForbiddenMoves, WindRivers};
     use crate::{
         messages::PlayerId,
         players::{
@@ -2903,14 +2897,7 @@ mod tests {
     fn armed_player() -> Player {
         let mut player = bare_player();
         let sword = ItemId::IronSword;
-        player.inventory.inner.insert(
-            0,
-            ItemStack {
-                item_id: sword,
-                item_type: sword.get_default_type(),
-                nb: 1,
-            },
-        );
+        player.inventory.inner.insert(0, stack(sword, 1));
         player
     }
 
@@ -7622,14 +7609,10 @@ mod tests {
         let mut player = turned_player(gravity, Vec3::new(0.5, 4.0, 0.5));
         player.on_ground = false;
         let grapple = ItemId::ChainGrapple;
-        player.inventory.inner.insert(
-            crate::players::accessories::ACTIVE_SLOT,
-            ItemStack {
-                item_id: grapple,
-                item_type: grapple.get_default_type(),
-                nb: 1,
-            },
-        );
+        player
+            .inventory
+            .inner
+            .insert(crate::players::accessories::ACTIVE_SLOT, stack(grapple, 1));
         let hook = gravity.to_world(Vec3::new(4.5, 10.0, 0.5));
         // A press throws the hook, which holds on its own
         let mut press = frame(&[NetworkAction::UseAccessory]);
@@ -8068,11 +8051,7 @@ mod tests {
         let slots = crate::players::accessories::passive_slots();
         inventory.inner.retain(|slot, _| !slots.contains(slot));
         for (slot, &item) in slots.zip(items) {
-            let stack = ItemStack {
-                item_id: item,
-                item_type: item.get_default_type(),
-                nb: 1,
-            };
+            let stack = stack(item, 1);
             inventory.inner.insert(slot, stack);
         }
         player
@@ -8519,11 +8498,7 @@ mod tests {
         let mut player = drifter(Gravity::Down, Vec3::new(0.5, 0.0, 0.5), Vec3::ZERO);
         let wear = |player: &mut Player, slot: u32, name: &str| {
             let item = ItemId::from_name(name).expect("the content defines it");
-            let stack = ItemStack {
-                item_id: item,
-                item_type: item.get_default_type(),
-                nb: 1,
-            };
+            let stack = stack(item, 1);
             player.inventory.inner.insert(slot, stack);
         };
         wear(&mut player, BACK_SLOT, "elytra");

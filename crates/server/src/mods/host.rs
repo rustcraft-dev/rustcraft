@@ -13,7 +13,7 @@ use shared::world::zipline::{self, LinkRefusal};
 use shared::world::{
     global_block_to_chunk_pos, to_local_pos, BlockData, BlockDirection, BlockId, Chunk, ChunkMap,
     DroppedItem, FaceDirectionExt, ItemId, ItemOrigin, ItemStack, ItemType, MobId, PortalColor,
-    ServerMob, SEA_LEVEL,
+    ServerMob, SEA_LEVEL, SIX_OFFSETS,
 };
 use shared::{CHUNK_SIZE, HOTBAR_SLOTS, MAX_INVENTORY_SLOTS};
 
@@ -811,14 +811,7 @@ impl world::Host for HostState {
             }
             chunks.remove_block(pos);
             removed += 1;
-            for step in [
-                IVec3::X,
-                IVec3::NEG_X,
-                IVec3::Y,
-                IVec3::NEG_Y,
-                IVec3::Z,
-                IVec3::NEG_Z,
-            ] {
+            for step in SIX_OFFSETS {
                 if seen.insert(pos + step) {
                     next.push_back(pos + step);
                 }

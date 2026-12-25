@@ -89,10 +89,7 @@ impl SeaCurrents {
 /// How much of the flow the sea `depth` blocks deep carries: nothing to `SHALLOW`, `OPEN_SHARE`
 /// from `OPEN`, all from `DEEPEST`, eased between.
 pub fn strength(depth: i32) -> f32 {
-    let ramp = |from: i32, to: i32| {
-        let t = ((depth - from) as f32 / (to - from) as f32).clamp(0.0, 1.0);
-        t * t * (3.0 - 2.0 * t)
-    };
+    let ramp = |from: i32, to: i32| crate::sea::smoothstep(from as f32, to as f32, depth as f32);
     ramp(SHALLOW, OPEN) * OPEN_SHARE + ramp(DEEP, DEEPEST) * (1.0 - OPEN_SHARE)
 }
 

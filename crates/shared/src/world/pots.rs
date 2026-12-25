@@ -8,7 +8,9 @@
 use bevy::math::IVec3;
 use rand::Rng;
 
-use crate::world::{BlockData, BlockDirection, BlockId, ChunkMap, ItemId, ItemStack, ItemTag};
+use crate::world::{
+    stack, BlockData, BlockDirection, BlockId, ChunkMap, ItemId, ItemStack, ItemTag,
+};
 
 /// The most a pot holds before it is hauled.
 pub const FULL: u8 = 6;
@@ -147,11 +149,7 @@ pub fn haul(world: &mut ChunkMap, at: IVec3) -> Option<Vec<ItemStack>> {
         };
         match catch.iter_mut().find(|stack| stack.item_id == item) {
             Some(stack) => stack.nb += 1,
-            None => catch.push(ItemStack {
-                item_id: item,
-                item_type: item.get_default_type(),
-                nb: 1,
-            }),
+            None => catch.push(stack(item, 1)),
         }
     }
     if caught > 0 {

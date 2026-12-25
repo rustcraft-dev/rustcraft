@@ -859,9 +859,7 @@ impl PowerSim {
 mod tests {
     use super::*;
     use crate::world::power::state;
-    use crate::world::{
-        BlockData, BlockDirection, BlockId, Furnace, ItemId, ItemStack, WeatherKind,
-    };
+    use crate::world::{stack, BlockData, BlockDirection, BlockId, Furnace, ItemId, WeatherKind};
 
     /// An empty world whose chunks span the blocks -16..48 along x and -16..16 along y and z.
     fn world() -> ChunkMap {
@@ -1029,11 +1027,7 @@ mod tests {
         assert_eq!(sim.status(IVec3::ZERO), Some(PowerStatus::NetworkTooBig));
         assert_eq!(sim.status(end), Some(PowerStatus::NetworkTooBig));
         // in which nothing moves
-        let coal = ItemStack {
-            item_id: ItemId::Coal,
-            item_type: ItemId::Coal.get_default_type(),
-            nb: 1,
-        };
+        let coal = stack(ItemId::Coal, 1);
         world.insert_furnace(
             IVec3::ZERO,
             Furnace {

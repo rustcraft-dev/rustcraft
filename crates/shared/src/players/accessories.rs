@@ -483,14 +483,7 @@ pub(crate) fn wear_the_body(player: &mut Player) {
     let inventory = &mut player.inventory;
     inventory.buckles = BUCKLES.to_vec();
     for (slot, item) in passive_slots().zip(BODY) {
-        inventory.inner.insert(
-            slot,
-            crate::world::ItemStack {
-                item_id: item,
-                item_type: item.get_default_type(),
-                nb: 1,
-            },
-        );
+        inventory.inner.insert(slot, crate::world::stack(item, 1));
     }
 }
 

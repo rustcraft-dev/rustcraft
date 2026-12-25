@@ -1,5 +1,6 @@
 //! Breaking and placing blocks, run by the client (prediction) and by the server (authority).
 
+use crate::world::stack;
 use crate::{
     content::Behaviour,
     messages::{NetworkAction, PlayerFrameInput},
@@ -872,11 +873,7 @@ fn string_line(
         return Ok(());
     }
     world_map.power_lines_mut().remove(&line);
-    let spool = ItemStack {
-        item_id: ItemId::WireSpool,
-        item_type: ItemId::WireSpool.get_default_type(),
-        nb: 1,
-    };
+    let spool = stack(ItemId::WireSpool, 1);
     if player.inventory.add_item_to_inventory(spool) > 0 {
         dropped.push(spool);
     }
@@ -1484,11 +1481,7 @@ fn use_block(
     let slot = action.hotbar_slot;
     let held = held_item(player, action);
     let mut give = |player: &mut Player, item_id: ItemId, nb: u32| {
-        let stack = ItemStack {
-            item_id,
-            item_type: item_id.get_default_type(),
-            nb,
-        };
+        let stack = stack(item_id, nb);
         let left = player.inventory.add_item_to_inventory(stack);
         if left > 0 {
             dropped.push(ItemStack { nb: left, ..stack });
@@ -2642,14 +2635,7 @@ mod tests {
         let position = Vec3::new(0.5, 0.5, 2.5);
         let camera = Transform::from_translation(position);
         let mut player = Player::new(1, "tester".to_string(), position, camera);
-        player.inventory.inner.insert(
-            0,
-            ItemStack {
-                item_id: item,
-                item_type: item.get_default_type(),
-                nb: 1,
-            },
-        );
+        player.inventory.inner.insert(0, stack(item, 1));
         world.fill_box(IVec3::new(0, 0, -1), IVec3::new(0, 0, -1), BlockId::Stone);
         let input = PlayerFrameInput {
             inputs: [NetworkAction::RightClick].into(),
@@ -2677,14 +2663,7 @@ mod tests {
             let position = Vec3::new(0.5, 0.5, 2.5);
             let camera = Transform::from_translation(position);
             let mut player = Player::new(1, "tester".to_string(), position, camera);
-            player.inventory.inner.insert(
-                0,
-                ItemStack {
-                    item_id: ItemId::Dirt,
-                    item_type: ItemId::Dirt.get_default_type(),
-                    nb: 1,
-                },
-            );
+            player.inventory.inner.insert(0, stack(ItemId::Dirt, 1));
             world.fill_box(IVec3::new(0, 0, -1), IVec3::new(0, 0, -1), used);
             let mut input = PlayerFrameInput {
                 inputs: [NetworkAction::RightClick].into(),
@@ -2709,14 +2688,7 @@ mod tests {
     fn holding_the_right_button_places_a_block_once_per_repeat_time() {
         let mut world = ChunkMap::with_loaded_region(IVec3::new(0, 0, -1), IVec3::new(0, 0, 0));
         let mut player = place_across_a_chunk_border(&mut world);
-        player.inventory.inner.insert(
-            0,
-            ItemStack {
-                item_id: ItemId::Dirt,
-                item_type: ItemId::Dirt.get_default_type(),
-                nb: 2,
-            },
-        );
+        player.inventory.inner.insert(0, stack(ItemId::Dirt, 2));
         let camera = Transform::from_translation(player.position);
         let mut input = PlayerFrameInput {
             delta_ms: 16,
@@ -2767,14 +2739,7 @@ mod tests {
         let camera = Transform::from_translation(position + Vec3::new(0.0, 0.0, 2.0))
             .looking_at(Vec3::new(0.5, 0.5, -0.5), Vec3::Y);
         let mut player = Player::new(1, "tester".to_string(), position, camera);
-        player.inventory.inner.insert(
-            0,
-            ItemStack {
-                item_id: ItemId::Dirt,
-                item_type: ItemId::Dirt.get_default_type(),
-                nb: 1,
-            },
-        );
+        player.inventory.inner.insert(0, stack(ItemId::Dirt, 1));
         world.fill_box(IVec3::new(0, 0, -1), IVec3::new(0, 0, -1), BlockId::Stone);
         world.take_changed_blocks();
         let input = PlayerFrameInput {
@@ -5055,6 +5020,7 @@ mod tests {
 #[cfg(test)]
 mod food_tests {
     use super::*;
+    use crate::world::stack;
 
     #[test]
     fn food_feeds_a_hungry_player_and_is_kept_by_a_fed_one() {
@@ -5070,11 +5036,7 @@ mod food_tests {
             player.saturation = 0.0;
             // The health has nothing to do with it
             player.health = 3;
-            let stack = ItemStack {
-                item_id: item,
-                item_type: item.get_default_type(),
-                nb: 2,
-            };
+            let stack = stack(item, 2);
             player.inventory.inner.insert(0, stack);
             // No block around: food is eaten whatever the player aims at
             let mut world = ChunkMap::with_loaded_region(IVec3::splat(-16), IVec3::splat(15));
@@ -5114,11 +5076,7 @@ mod food_tests {
         let camera = Transform::from_translation(Vec3::splat(0.5));
         let mut player = Player::new(1, "tester".into(), Vec3::splat(0.5), camera);
         player.food = 3;
-        let stack = ItemStack {
-            item_id: item,
-            item_type: item.get_default_type(),
-            nb: 2,
-        };
+        let stack = stack(item, 2);
         player.inventory.inner.insert(slot, stack);
         let world = ChunkMap::with_loaded_region(IVec3::splat(-16), IVec3::splat(15));
         (player, world)
@@ -5177,6 +5135,7 @@ mod food_tests {
 #[cfg(test)]
 mod use_tests {
     use super::*;
+    use crate::world::stack;
 
     const AT: IVec3 = IVec3::new(0, 0, -3);
 
@@ -5185,11 +5144,7 @@ mod use_tests {
         let camera = Transform::from_translation(Vec3::splat(0.5));
         let mut player = Player::new(1, "tester".into(), Vec3::splat(0.5), camera);
         if let Some(item_id) = item {
-            let stack = ItemStack {
-                item_id,
-                item_type: item_id.get_default_type(),
-                nb: 1,
-            };
+            let stack = stack(item_id, 1);
             player.inventory.inner.insert(0, stack);
         }
         let mut world = ChunkMap::with_loaded_region(IVec3::splat(-16), IVec3::splat(15));
@@ -5478,11 +5433,7 @@ mod use_tests {
         let camera =
             Transform::from_translation(position + Vec3::Y * 0.8).looking_to(Vec3::NEG_Y, Vec3::Z);
         let mut player = Player::new(1, "tester".to_string(), position, camera);
-        let stack = ItemStack {
-            item_id: item,
-            item_type: item.get_default_type(),
-            nb: 1,
-        };
+        let stack = stack(item, 1);
         player.inventory.inner.insert(0, stack);
         let input = PlayerFrameInput {
             inputs: [NetworkAction::RightClick].into(),
@@ -5552,11 +5503,7 @@ mod use_tests {
         let camera = Transform::from_translation(position + Vec3::Y * 0.7)
             .looking_at(Vec3::new(0.5, 0.0, -2.5), Vec3::Y);
         let mut player = Player::new(1, "tester".to_string(), position, camera);
-        let door = ItemStack {
-            item_id: ItemId::Door,
-            item_type: ItemId::Door.get_default_type(),
-            nb: 1,
-        };
+        let door = stack(ItemId::Door, 1);
         player.inventory.inner.insert(0, door);
         let input = PlayerFrameInput {
             inputs: [NetworkAction::RightClick].into(),
@@ -5638,6 +5585,7 @@ mod use_tests {
 mod spool_tests {
     use super::*;
     use crate::world::power::{PowerLine, LINE_REACH};
+    use crate::world::stack;
 
     /// Stone ground under y = 0 over x in -8..64 and z in -8..=8, with a power pole at each of
     /// `poles`.
@@ -5661,23 +5609,13 @@ mod spool_tests {
     /// A player with `spools` wire spools in its first hotbar slot.
     fn spooler(spools: u32) -> Player {
         let mut player = Player::new(1, "tester".into(), Vec3::splat(0.5), Transform::default());
-        let stack = ItemStack {
-            item_id: ItemId::WireSpool,
-            item_type: ItemId::WireSpool.get_default_type(),
-            nb: spools,
-        };
+        let stack = stack(ItemId::WireSpool, spools);
         player.inventory.inner.insert(0, stack);
         player
     }
 
     fn spools(player: &Player) -> u32 {
-        player
-            .inventory
-            .inner
-            .values()
-            .filter(|stack| stack.item_id == ItemId::WireSpool)
-            .map(|stack| stack.nb)
-            .sum()
+        player.inventory.total_of(ItemId::WireSpool)
     }
 
     /// The player steps beside `pole`, looks at it, and uses what it holds on it with a press of
@@ -5746,11 +5684,7 @@ mod spool_tests {
         // with no room in the inventory, the spool is handed to the server to drop
         use_on(&mut player, &mut world, a);
         use_on(&mut player, &mut world, b);
-        let full = |item_id: ItemId| ItemStack {
-            item_id,
-            item_type: item_id.get_default_type(),
-            nb: item_id.get_max_stack(),
-        };
+        let full = |item_id: ItemId| stack(item_id, item_id.get_max_stack());
         player.inventory.inner.insert(0, full(ItemId::WireSpool));
         for slot in 1..MAX_INVENTORY_SLOTS {
             player.inventory.inner.insert(slot, full(ItemId::Dirt));

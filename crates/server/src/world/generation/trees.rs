@@ -303,7 +303,7 @@ mod tests {
 
     use shared::world::tree::{TREE_HEIGHT, TREE_REACH};
     use shared::world::{
-        vanilla, BiomeSet, Biomes, BlockId, Branches, Chance, Tree, WorldGenSettings,
+        vanilla, BiomeSet, Biomes, BlockId, Branches, Chance, Tree, WorldGenSettings, SIX_OFFSETS,
     };
     use shared::CHUNK_SIZE;
 
@@ -468,17 +468,6 @@ mod tests {
         seen
     }
 
-    fn faces() -> Vec<IVec3> {
-        vec![
-            IVec3::X,
-            IVec3::NEG_X,
-            IVec3::Y,
-            IVec3::NEG_Y,
-            IVec3::Z,
-            IVec3::NEG_Z,
-        ]
-    }
-
     fn around() -> Vec<IVec3> {
         let span = -1..=1;
         span.clone()
@@ -529,7 +518,7 @@ mod tests {
                 }
                 // every log holds to the root, every leaf to a log
                 let log_cells: HashSet<IVec3> = logs.iter().copied().collect();
-                let held = reached(&log_cells, &roots, &faces());
+                let held = reached(&log_cells, &roots, &SIX_OFFSETS);
                 assert_eq!(held.len(), log_cells.len(), "{key}: a log holds to nothing");
                 let mut all = log_cells.clone();
                 all.extend(&leaves);

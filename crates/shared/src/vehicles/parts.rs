@@ -358,17 +358,11 @@ pub fn parts_of(blocks: impl IntoIterator<Item = (IVec3, BlockData)>) -> Vec<Par
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::world::SIX_OFFSETS;
 
     #[test]
     fn a_part_faces_each_of_the_six_ways_it_is_given() {
-        for toward in [
-            IVec3::X,
-            IVec3::NEG_X,
-            IVec3::Y,
-            IVec3::NEG_Y,
-            IVec3::Z,
-            IVec3::NEG_Z,
-        ] {
+        for toward in SIX_OFFSETS {
             let block = facing_block(BlockId::VehiclePropeller, toward);
             assert_eq!(facing(&block), toward);
         }

@@ -214,6 +214,7 @@ fn slide(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::world::stack;
     use crate::{
         gravity::Gravity,
         messages::PlayerId,
@@ -502,11 +503,7 @@ mod tests {
         );
         let mut player = Player::new(1, "stringer".into(), Vec3::new(2.5, 61.9, 0.5), default());
         player.on_ground = true;
-        let cable = crate::world::ItemStack {
-            item_id: crate::world::ItemId::ZiplineCable,
-            item_type: crate::world::ItemId::ZiplineCable.get_default_type(),
-            nb: 3,
-        };
+        let cable = stack(crate::world::ItemId::ZiplineCable, 3);
         player.inventory.inner.insert(0, cable);
         let cables = |player: &Player| player.inventory.inner.get(&0).map_or(0, |s| s.nb);
         use_cable_on(&mut player, &mut world, a);

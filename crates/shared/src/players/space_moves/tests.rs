@@ -4,7 +4,7 @@ use crate::players::constants::{DRIFT_WEIGHT, JETPACK_FUEL_MS, JETPACK_THRUST};
 use crate::players::movement::{simulate_player_movement, MovementOutcome};
 use crate::players::{MovementState, PLAYER_WIDTH};
 use crate::world::{
-    BlockData, BlockDirection, BlockId, ItemId, ItemStack, Zone, ZoneGravity, Zones,
+    stack, BlockData, BlockDirection, BlockId, ItemId, ItemStack, Zone, ZoneGravity, Zones,
 };
 
 /// The ms of each input of the tests.
@@ -15,11 +15,7 @@ const PRESS_JUMP: [NetworkAction; 2] = [NetworkAction::Glide, NetworkAction::Jum
 
 fn item(name: &str) -> ItemStack {
     let item = ItemId::from_name(name).unwrap_or_else(|| panic!("the content defines {name}"));
-    ItemStack {
-        item_id: item,
-        item_type: item.get_default_type(),
-        nb: 1,
-    }
+    stack(item, 1)
 }
 
 fn stone() -> Option<BlockData> {

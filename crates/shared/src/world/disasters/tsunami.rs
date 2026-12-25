@@ -227,8 +227,7 @@ impl ShallowWater {
                     // a wave of a width, whole in the middle, nothing at the corners: no wall
                     // of water stands along the sides of the domain
                     let across = (centre - middle).dot(side).abs() / (DOMAIN_BLOCKS as f32 * 0.5);
-                    let width = 1.0 - ((across - 0.4) / 0.5).clamp(0.0, 1.0);
-                    let width = width * width * (3.0 - 2.0 * width);
+                    let width = crate::sea::smoothstep(0.0, 1.0, 1.0 - (across - 0.4) / 0.5);
                     forced.push((index(i, j), along / celerity, width));
                 } else {
                     open.push((index(i, j), inner));

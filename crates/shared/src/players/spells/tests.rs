@@ -1,7 +1,8 @@
 use super::*;
+use crate::world::stack;
 use crate::{
     players::{blocks::CallerType, game_mode::GameMode, simulation::simulate_player_actions},
-    world::{BlockId, ItemStack},
+    world::BlockId,
 };
 use bevy::prelude::Transform;
 
@@ -28,14 +29,7 @@ fn holding(item: ItemId) -> Player {
     );
     player.game_mode = GameMode::Survival;
     player.on_ground = true;
-    player.inventory.inner.insert(
-        0,
-        ItemStack {
-            item_id: item,
-            item_type: item.get_default_type(),
-            nb: 1,
-        },
-    );
+    player.inventory.inner.insert(0, stack(item, 1));
     player
 }
 
@@ -103,14 +97,10 @@ fn a_glyph_not_learned_is_refused_until_its_tablet_is_read() {
     let outcome = simulate_player_actions(&mut player, &mut world, &input, CallerType::Server);
     assert_eq!(outcome.spells.cast, None);
     // the tablet in the second slot, read by a right click
-    player.inventory.inner.insert(
-        1,
-        ItemStack {
-            item_id: ItemId::FrostTablet,
-            item_type: ItemId::FrostTablet.get_default_type(),
-            nb: 1,
-        },
-    );
+    player
+        .inventory
+        .inner
+        .insert(1, stack(ItemId::FrostTablet, 1));
     let read = PlayerFrameInput {
         delta_ms: 16,
         hotbar_slot: 1,

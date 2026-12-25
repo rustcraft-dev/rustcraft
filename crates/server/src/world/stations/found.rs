@@ -18,7 +18,7 @@ use shared::world::solar::station::{
     STATION_BUILD, STATION_DOMAIN,
 };
 use shared::world::solar::{Crossing, Station};
-use shared::world::{global_block_to_chunk_pos, BlockData, BlockDirection, BlockId};
+use shared::world::{global_block_to_chunk_pos, BlockData, BlockDirection, BlockId, SIX_OFFSETS};
 
 use crate::modules::ServerModule;
 use crate::network::commands::SERVER_AUTHOR;
@@ -32,16 +32,6 @@ use crate::world_edit::{apply::move_cells, forget_sent, RESEND_AT};
 /// How far from the middle of the orbital core the eyes of the player who founds a station may
 /// be: farther than a click reaches, for the time the name is typed.
 const FOUND_REACH: f32 = 8.0;
-
-/// The six ways a block is joined to another by a face.
-const FACES: [IVec3; 6] = [
-    IVec3::X,
-    IVec3::NEG_X,
-    IVec3::Y,
-    IVec3::NEG_Y,
-    IVec3::Z,
-    IVec3::NEG_Z,
-];
 
 /// The 26 ways a block touches another: by a face, an edge or a corner. The shapes of the
 /// Architect mode, a ring or a dome, step from block to block by their edges.
@@ -123,7 +113,7 @@ fn touches(vehicle: &Vehicle, cells: &HashSet<IVec3>) -> bool {
             .to_world(cell.as_vec3() + Vec3::splat(0.5))
             .floor()
             .as_ivec3();
-        cells.contains(&at) || FACES.iter().any(|face| cells.contains(&(at + *face)))
+        cells.contains(&at) || SIX_OFFSETS.iter().any(|face| cells.contains(&(at + *face)))
     })
 }
 

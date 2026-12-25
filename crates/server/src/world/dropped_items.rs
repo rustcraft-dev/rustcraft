@@ -1276,13 +1276,7 @@ mod tests {
     }
 
     fn held(player: &Player, item_id: ItemId) -> u32 {
-        player
-            .inventory
-            .inner
-            .values()
-            .filter(|stack| stack.item_id == item_id)
-            .map(|stack| stack.nb)
-            .sum()
+        player.inventory.total_of(item_id)
     }
 
     #[test]

@@ -876,9 +876,7 @@ impl Solar {
     /// How much of its turn on the ball the sky of the Earth at the height `y` has made: none up
     /// to `sky`, all of it from a little under the ceiling.
     pub fn wrapping(&self, y: f32) -> f32 {
-        let (low, high) = (self.sky as f32, self.ceiling as f32 - 50.0);
-        let t = ((y - low) / (high - low)).clamp(0.0, 1.0);
-        t * t * (3.0 - 2.0 * t)
+        crate::sea::smoothstep(self.sky as f32, self.ceiling as f32 - 50.0, y)
     }
 
     /// Where the point `at` of the map is in space at `time`, for a traveller of `anchor`. On a

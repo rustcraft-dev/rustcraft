@@ -259,7 +259,7 @@ impl Player {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::world::{ItemStack, ItemType};
+    use crate::world::{stack, ItemType};
     use bevy::prelude::Transform;
 
     const FOE: DamageSource = DamageSource::Player(2);
@@ -271,11 +271,7 @@ mod tests {
         // Looking along -Z
         player.camera_transform = Transform::default().looking_to(Vec3::NEG_Z, Vec3::Y);
         for &(slot, item_id) in items {
-            let stack = ItemStack {
-                item_id,
-                item_type: item_id.get_default_type(),
-                nb: 1,
-            };
+            let stack = stack(item_id, 1);
             player.inventory.inner.insert(slot, stack);
         }
         player

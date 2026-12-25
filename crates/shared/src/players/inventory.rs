@@ -27,6 +27,7 @@ use crate::{
 };
 
 use super::accessories::accessory_slots;
+use crate::world::stack;
 
 /// Width and height of the crafting grid of the inventory alone.
 pub const INVENTORY_GRID_SIZE: u32 = 2;
@@ -1106,11 +1107,7 @@ fn take_from_catalog(
     to_inventory: bool,
 ) -> Result<(), InventoryRefusal> {
     let max_stack = item.get_max_stack();
-    let stack = ItemStack {
-        item_id: item,
-        item_type: item.get_default_type(),
-        nb: count.clamp(1, max_stack),
-    };
+    let stack = stack(item, count.clamp(1, max_stack));
     if to_inventory {
         // What does not fit is lost: the catalog has more
         inventory.add_item_to_inventory(stack);
@@ -1139,11 +1136,7 @@ fn pick_from_catalog(
             return Err(InventoryRefusal::NoRoom);
         }
     }
-    let stack = ItemStack {
-        item_id: item,
-        item_type: item.get_default_type(),
-        nb: item.get_max_stack(),
-    };
+    let stack = stack(item, item.get_max_stack());
     picked.inner.insert(hotbar, stack);
     *inventory = picked;
     Ok(())
@@ -1717,14 +1710,7 @@ fn take_one_from_each_cell(inventory: &mut Inventory) {
                 .and_then(|stack| stack.item_id.crafting_remains());
             inventory.remove_item_from_stack(slot, 1);
             if let Some(remains) = remains.filter(|_| !inventory.inner.contains_key(&slot)) {
-                inventory.inner.insert(
-                    slot,
-                    ItemStack {
-                        item_id: remains,
-                        item_type: remains.get_default_type(),
-                        nb: 1,
-                    },
-                );
+                inventory.inner.insert(slot, stack(remains, 1));
             }
         }
     }

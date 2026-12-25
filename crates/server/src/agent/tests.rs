@@ -2885,13 +2885,7 @@ mod bodies {
     /// The items `id` holds of `item`.
     fn held(desk: &Desk, id: u64, item: shared::world::ItemId) -> u32 {
         let world_map = desk.app.world().resource::<ServerWorldMap>();
-        world_map.players[&id]
-            .inventory
-            .inner
-            .values()
-            .filter(|stack| stack.item_id == item)
-            .map(|stack| stack.nb)
-            .sum()
+        world_map.players[&id].inventory.total_of(item)
     }
 
     fn put_stack(desk: &mut Desk, id: u64, slot: u32, item: shared::world::ItemId, nb: u32) {
@@ -4749,13 +4743,7 @@ mod fair_play {
 
     fn diamonds(desk: &Desk) -> u32 {
         let world_map = desk.app.world().resource::<ServerWorldMap>();
-        world_map.players[&HOST]
-            .inventory
-            .inner
-            .values()
-            .filter(|stack| stack.item_id == ItemId::Diamond)
-            .map(|stack| stack.nb)
-            .sum()
+        world_map.players[&HOST].inventory.total_of(ItemId::Diamond)
     }
 
     fn take_hand(desk: &mut Desk) {

@@ -168,7 +168,7 @@ mod tests {
     use crate::players::experience::Experience;
     use crate::players::game_mode::{DamageSource, GameMode};
     use crate::players::inventory::{simulate_inventory_actions, InventoryAction};
-    use crate::world::{BlockId, ChunkMap, ItemId, ItemStack, MobKind};
+    use crate::world::{stack, BlockId, ChunkMap, ItemId, MobKind};
     use bevy::math::{IVec3, Vec3};
     use bevy::prelude::Transform;
 
@@ -204,13 +204,7 @@ mod tests {
         let position = Vec3::new(4.5, 1.5, 6.5);
         let mut player = Player::new(1, "tester".into(), position, Transform::default());
         player.experience = Experience { level, points: 0 };
-        let item_type = item_id.get_default_type();
-        let stack = ItemStack {
-            item_id,
-            item_type,
-            nb: 1,
-        };
-        player.inventory.inner.insert(0, stack);
+        player.inventory.inner.insert(0, stack(item_id, 1));
         (player, world)
     }
 
@@ -282,11 +276,7 @@ mod tests {
             ItemId::DiamondBoots,
         ];
         for (item_id, piece) in suit.into_iter().zip(ArmourPiece::ALL) {
-            let mut stack = ItemStack {
-                item_id,
-                item_type: item_id.get_default_type(),
-                nb: 1,
-            };
+            let mut stack = stack(item_id, 1);
             while let Some(better) = stack.enchanted(Enchantment::Protection) {
                 stack = better;
             }
@@ -357,11 +347,7 @@ mod tests {
     #[test]
     fn a_rare_enchantment_is_offered_with_its_scroll_and_spends_one_a_level() {
         let (mut player, mut world) = engraver(ItemId::IronSword, 30);
-        let scroll = ItemStack {
-            item_id: ItemId::LifeStealScroll,
-            item_type: ItemId::LifeStealScroll.get_default_type(),
-            nb: 1,
-        };
+        let scroll = stack(ItemId::LifeStealScroll, 1);
         let mut act_server =
             |player: &mut Player, action| act(player, &mut world, CallerType::Server, action);
         assert_eq!(

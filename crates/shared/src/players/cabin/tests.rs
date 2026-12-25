@@ -7,7 +7,7 @@ use crate::players::blocks::{simulate_player_block_interactions, CallerType};
 use crate::players::movement::simulate_player_movement;
 use crate::world::solar::station::{alcove_cell, OrbitKind, Thread};
 use crate::world::solar::{round_test_system, test_system, PlanetClock};
-use crate::world::{BlockData, BlockDirection, BlockId, Bodies, ItemId, ItemStack};
+use crate::world::{stack, BlockData, BlockDirection, BlockId, Bodies, ItemId};
 
 /// The cell of the ground anchor of the tests, in the middle of the first sheet of a round
 /// Earth.
@@ -345,14 +345,7 @@ fn the_press_that_lays_an_anchor_does_not_call_its_cabin() {
 
     let mut player = standing_on_anchor(GROUND + IVec3::new(2, -1, 0));
     let item = ItemId::from_name(End::Ground.block_name()).expect("the anchors of the pack space");
-    player.inventory.inner.insert(
-        0,
-        ItemStack {
-            item_id: item,
-            item_type: item.get_default_type(),
-            nb: 1,
-        },
-    );
+    player.inventory.inner.insert(0, stack(item, 1));
     let eye = player.standing_eyes();
     let top = GROUND.as_vec3() + Vec3::new(0.5, 0.0, 0.5);
     let camera = Transform::from_translation(eye).looking_at(top, Vec3::Y);

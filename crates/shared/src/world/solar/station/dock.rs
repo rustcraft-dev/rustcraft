@@ -107,14 +107,10 @@ pub fn ship(chunks: &mut ChunkMap, from: &[IVec3], to: &[IVec3], most: u32) -> u
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::world::{BlockData, BlockDirection, Container, ItemId, ItemStack};
+    use crate::world::{stack, BlockData, BlockDirection, Container, ItemId, ItemStack};
 
     fn dirt(nb: u32) -> ItemStack {
-        ItemStack {
-            item_id: ItemId::Dirt,
-            item_type: ItemId::Dirt.get_default_type(),
-            nb,
-        }
+        stack(ItemId::Dirt, nb)
     }
 
     /// Two docks of the pack `space`, at the origin and far over it, and an anchor beside each.

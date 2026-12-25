@@ -397,7 +397,7 @@ mod tests {
     use super::*;
     use crate::players::game_mode::GameMode;
     use crate::world::depths::WORLD_BOTTOM;
-    use crate::world::ItemStack;
+    use crate::world::stack;
 
     #[test]
     fn a_creature_is_met_once_and_a_projectile_is_no_creature_to_meet() {
@@ -487,14 +487,7 @@ mod tests {
     fn possessions_and_nights_are_earned_once_and_never_in_creative() {
         let mut player = Player::default();
         let item_id = ItemId::IronPickaxe;
-        player.inventory.inner.insert(
-            3,
-            ItemStack {
-                item_id,
-                item_type: item_id.get_default_type(),
-                nb: 1,
-            },
-        );
+        player.inventory.inner.insert(3, stack(item_id, 1));
         player.game_mode = GameMode::Creative;
         player.earn_possessions();
         player.watch_the_night(0);

@@ -166,6 +166,7 @@ impl Player {
 mod tests {
     use super::*;
     use crate::players::game_mode::{DeathCause, GameMode, MAX_HEALTH};
+    use crate::world::stack;
     use bevy::prelude::Transform;
 
     fn survivor() -> Player {
@@ -207,13 +208,9 @@ mod tests {
     #[test]
     fn respiration_makes_the_air_last_a_time_longer_per_level() {
         use crate::players::armour::ArmourPiece;
-        use crate::world::{Enchantment, ItemId, ItemStack};
+        use crate::world::{Enchantment, ItemId};
         let mut player = survivor();
-        let mut helmet = ItemStack {
-            item_id: ItemId::IronHelmet,
-            item_type: ItemId::IronHelmet.get_default_type(),
-            nb: 1,
-        };
+        let mut helmet = stack(ItemId::IronHelmet, 1);
         helmet = helmet.enchanted(Enchantment::Respiration).unwrap();
         helmet = helmet.enchanted(Enchantment::Respiration).unwrap();
         let slot = ArmourPiece::Helmet.slot();
@@ -364,11 +361,7 @@ mod tests {
         let mut player = survivor();
         for &item_id in pieces {
             let slot = item_id.worn_piece().unwrap().slot();
-            let stack = crate::world::ItemStack {
-                item_id,
-                item_type: item_id.get_default_type(),
-                nb: 1,
-            };
+            let stack = stack(item_id, 1);
             player.inventory.inner.insert(slot, stack);
         }
         player

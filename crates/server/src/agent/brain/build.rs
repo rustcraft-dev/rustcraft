@@ -14,7 +14,7 @@ use bevy::math::{IVec3, Vec3};
 use shared::players::blocks::{lays_turned_as, side_placed_from};
 use shared::players::inventory::InventoryAction;
 use shared::players::Player;
-use shared::world::{BlockData, BlockHitbox, BlockId, ChunkMap, ItemId};
+use shared::world::{BlockData, BlockHitbox, BlockId, ChunkMap, ItemId, SIX_OFFSETS};
 use shared::{HOTBAR_SLOTS, TICKS_PER_SECOND};
 
 use super::skill::{Skill, SkillCtx, Step};
@@ -242,7 +242,7 @@ pub fn compile_turned(
             .iter()
             .enumerate()
             .filter(|(_, cell)| {
-                NEIGHBOURS.iter().any(|step| {
+                SIX_OFFSETS.iter().any(|step| {
                     solid(**cell + *step, &laid)
                         && turns
                             .get(*cell)
@@ -318,15 +318,6 @@ pub fn compile_turned(
 
 /// The sides of a cell, and above it: what a block laid from beside is laid against.
 const SIDES: [IVec3; 5] = [IVec3::X, IVec3::NEG_X, IVec3::Y, IVec3::Z, IVec3::NEG_Z];
-
-const NEIGHBOURS: [IVec3; 6] = [
-    IVec3::X,
-    IVec3::NEG_X,
-    IVec3::Y,
-    IVec3::NEG_Y,
-    IVec3::Z,
-    IVec3::NEG_Z,
-];
 
 /// A pillar of scaffolding: its column, the first cell of it (on the ground) and the cell the
 /// feet stand in on top of it.
@@ -921,7 +912,7 @@ mod tests {
         for step in &moves {
             match *step {
                 Move::Lay { cell, scaffold, .. } => {
-                    let held = NEIGHBOURS.iter().any(|side| {
+                    let held = SIX_OFFSETS.iter().any(|side| {
                         solid.contains(&(cell + *side)) || is_solid(&chunks, cell + *side)
                     });
                     assert!(held, "laid in the air at {cell}");

@@ -42,14 +42,7 @@ pub const WORK_REACH: f32 = BLOCK_REACH - 0.5;
 /// How far a body looks around for a block or a mob, in blocks.
 pub const SIGHT: i32 = 24;
 /// The six faces of a cell.
-pub const FACES: [IVec3; 6] = [
-    IVec3::X,
-    IVec3::NEG_X,
-    IVec3::Y,
-    IVec3::NEG_Y,
-    IVec3::Z,
-    IVec3::NEG_Z,
-];
+pub use shared::world::SIX_OFFSETS as FACES;
 /// The four directions along the ground.
 pub const ACROSS: [IVec3; 4] = [IVec3::X, IVec3::Z, IVec3::NEG_X, IVec3::NEG_Z];
 

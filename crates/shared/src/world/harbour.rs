@@ -232,11 +232,7 @@ pub fn deliver(world: &mut ChunkMap, at: IVec3) -> Delivery {
             break;
         };
         contents.slots[slot] = None;
-        let coin = ItemStack {
-            item_id: ItemId::Coin,
-            item_type: ItemId::Coin.get_default_type(),
-            nb: coins,
-        };
+        let coin = super::stack(ItemId::Coin, coins);
         let mut left = Some(coin);
         while let Some(rest) = left {
             let max = ItemId::Coin.get_max_stack().max(1);

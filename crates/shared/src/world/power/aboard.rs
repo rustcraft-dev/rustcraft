@@ -237,7 +237,7 @@ mod tests {
     use crate::world::power::world::VOID_SUN_FACTOR;
     use crate::world::power::{state, PowerCell, PowerStatus};
     use crate::world::signal::MAX_POWER;
-    use crate::world::{BlockData, BlockDirection, BlockId, Vault, WeatherKind};
+    use crate::world::{stack, BlockData, BlockDirection, BlockId, Vault, WeatherKind};
     use bevy::math::Quat;
 
     const ID: VehicleId = VehicleId(1);
@@ -585,7 +585,7 @@ mod tests {
         use crate::players::blocks::{simulate_player_block_interactions, CallerType};
         use crate::players::Player;
         use crate::vehicles::aboard::DeckFrame;
-        use crate::world::{ItemId, ItemStack};
+        use crate::world::ItemId;
         use bevy::prelude::Transform;
 
         let mut world = world();
@@ -599,14 +599,7 @@ mod tests {
         let camera = Transform::from_translation(position)
             .looking_at(Vec3::new(0.5, HIGH + 0.5, 0.5), Vec3::Y);
         let mut player = Player::new(1, "tester".to_string(), position, camera);
-        player.inventory.inner.insert(
-            0,
-            ItemStack {
-                item_id: ItemId::Coal,
-                item_type: ItemId::Coal.get_default_type(),
-                nb: 1,
-            },
-        );
+        player.inventory.inner.insert(0, stack(ItemId::Coal, 1));
         let frame = DeckFrame::of(ID, world.vehicles().get(ID).unwrap());
         let input = PlayerFrameInput {
             inputs: [NetworkAction::RightClick].into(),

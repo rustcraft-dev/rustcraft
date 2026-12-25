@@ -14,7 +14,7 @@ use bevy::math::IVec3;
 use super::specs::{PowerProps, DRILL_KJ_PER_HARDNESS, MJ_PER_KJ};
 use super::PowerStatus;
 use crate::world::{
-    global_block_to_chunk_pos, logistics, BlockData, BlockId, BlockTransparency, ChunkMap,
+    global_block_to_chunk_pos, logistics, stack, BlockData, BlockId, BlockTransparency, ChunkMap,
     ItemStack,
 };
 
@@ -193,11 +193,7 @@ pub fn outputs_full(world: &ChunkMap, drill: IVec3, block: &BlockData) -> bool {
         .get_drop_table()
         .into_iter()
         .any(|(_, item_id, nb)| {
-            let stack = ItemStack {
-                item_id,
-                item_type: item_id.get_default_type(),
-                nb,
-            };
+            let stack = stack(item_id, nb);
             outputs
                 .iter()
                 .all(|&at| logistics::room(world, at, &stack) < nb)
@@ -215,11 +211,7 @@ pub fn deliver(world: &mut ChunkMap, drill: IVec3, block: &BlockData) -> Vec<Ite
         if nb == 0 {
             continue;
         }
-        let mut left = Some(ItemStack {
-            item_id,
-            item_type: item_id.get_default_type(),
-            nb,
-        });
+        let mut left = Some(stack(item_id, nb));
         for step in OUTPUTS {
             let Some(rest) = left else {
                 break;
@@ -237,7 +229,7 @@ pub fn deliver(world: &mut ChunkMap, drill: IVec3, block: &BlockData) -> Vec<Ite
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::world::{BlockDirection, Container, Furnace, ItemId};
+    use crate::world::{stack, BlockDirection, Container, Furnace, ItemId};
 
     const DRILL: IVec3 = IVec3::new(0, 8, 0);
 
@@ -413,11 +405,7 @@ mod tests {
         put(&mut world, above, BlockId::Chest);
         assert!(!outputs_full(&world, DRILL, &dirt));
         // filled with something else
-        let other = ItemStack {
-            item_id: ItemId::Coal,
-            item_type: ItemId::Coal.get_default_type(),
-            nb: 1,
-        };
+        let other = stack(ItemId::Coal, 1);
         for slot in world.container_mut(above).unwrap().slots.iter_mut() {
             *slot = Some(other);
         }

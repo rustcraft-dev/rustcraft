@@ -22,6 +22,15 @@ impl ItemStack {
     }
 }
 
+/// `nb` of the item `item_id`, of its default type.
+pub fn stack(item_id: ItemId, nb: u32) -> ItemStack {
+    ItemStack {
+        item_id,
+        item_type: item_id.get_default_type(),
+        nb,
+    }
+}
+
 /// Global trait for all numerical enums serving as unique IDs for certain
 /// types of elements in the game. Example : ItemId, BlockId...
 /// Used in texture atlases and such

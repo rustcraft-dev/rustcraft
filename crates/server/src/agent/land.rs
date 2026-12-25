@@ -141,8 +141,7 @@ impl Zone {
         if soft <= 0.0 {
             return 1.0;
         }
-        let t = (self.depth(at) / soft).clamp(0.0, 1.0);
-        t * t * (3.0 - 2.0 * t)
+        shared::sea::smoothstep(0.0, soft, self.depth(at))
     }
 
     /// The soft edge a brush takes when the request names none: a third of its half-width, 4

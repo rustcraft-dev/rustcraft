@@ -70,8 +70,7 @@ fn depth(world: &ChunkMap, column: IVec2, top: i32) -> f32 {
 
 /// How open water `depth` blocks deep is, from 0 to 1.
 fn shoaling(depth: f32) -> f32 {
-    let t = ((depth - SHALLOW) / (OPEN - SHALLOW)).clamp(0.0, 1.0);
-    t * t * (3.0 - 2.0 * t)
+    sea::smoothstep(SHALLOW, OPEN, depth)
 }
 
 /// How open the water at `at` is, from 0 to 1: how deep it is there and all around within

@@ -26,7 +26,7 @@ use bevy::math::{IVec3, Vec2, Vec3};
 use shared::players::Player;
 use shared::world::{
     global_block_to_chunk_pos, BlockHitbox, BlockId, BlockTransparency, ChunkMap, Form, ItemType,
-    Tool,
+    Tool, SIX_OFFSETS,
 };
 use shared::HOTBAR_SLOTS;
 
@@ -83,16 +83,6 @@ const BRIDGE: u32 = 40;
 /// ticks a block).
 const BREAK: u32 = 20;
 const BREAK_PER_TICK: u32 = 2;
-
-/// The six faces of a cell.
-const FACES: [IVec3; 6] = [
-    IVec3::X,
-    IVec3::NEG_X,
-    IVec3::Y,
-    IVec3::NEG_Y,
-    IVec3::Z,
-    IVec3::NEG_Z,
-];
 
 /// A box, both corners included.
 pub type Zone = (IVec3, IVec3);
@@ -311,7 +301,7 @@ impl Reader<'_> {
             return None;
         }
         // never a cell that would let a liquid in, nor one under a liquid
-        let wet = FACES.iter().any(|face| {
+        let wet = SIX_OFFSETS.iter().any(|face| {
             self.chunks
                 .get_block(pos + *face)
                 .is_some_and(|block| block.id.get_visibility() == BlockTransparency::Liquid)

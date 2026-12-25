@@ -1,4 +1,5 @@
 use super::*;
+use crate::world::stack;
 use crate::{
     messages::PlayerId,
     players::{
@@ -7,7 +8,7 @@ use crate::{
         movement::{simulate_player_movement, MovementOutcome},
         MovementState,
     },
-    world::{BlockData, BlockDirection, BlockId, ItemStack},
+    world::{BlockData, BlockDirection, BlockId},
 };
 
 /// A stone ceiling from y = 90 to 91 over x and z in -40..=40, loaded from y = 48 to 111,
@@ -42,14 +43,10 @@ fn flat_world() -> ChunkMap {
 fn wearing(item_id: ItemId, position: Vec3) -> Player {
     let id: PlayerId = 1;
     let mut player = Player::new(id, "grappler".into(), position, Transform::default());
-    player.inventory.inner.insert(
-        ACTIVE_SLOT,
-        ItemStack {
-            item_id,
-            item_type: item_id.get_default_type(),
-            nb: 1,
-        },
-    );
+    player
+        .inventory
+        .inner
+        .insert(ACTIVE_SLOT, stack(item_id, 1));
     player.on_ground = false;
     player
 }
@@ -659,14 +656,10 @@ fn a_hook_folds_the_wings_a_jump_lets_go_and_the_next_opens_them() {
     let world = ceiling_world();
     let mut player = grappler(Vec3::new(0.5, 78.0, 0.5));
     let elytra = ItemId::Elytra;
-    player.inventory.inner.insert(
-        crate::players::accessories::BACK_SLOT,
-        ItemStack {
-            item_id: elytra,
-            item_type: elytra.get_default_type(),
-            nb: 1,
-        },
-    );
+    player
+        .inventory
+        .inner
+        .insert(crate::players::accessories::BACK_SLOT, stack(elytra, 1));
     let press = [NetworkAction::JumpOrFlyUp, NetworkAction::Glide];
     run(&mut player, &world, &[], Vec3::X, 5);
     run(&mut player, &world, &press, Vec3::X, 1);

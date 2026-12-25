@@ -11,7 +11,7 @@ use crate::players::{
     constants::{GRAVITY, TERMINAL_VELOCITY},
     movement::is_terrain_loaded,
 };
-use crate::world::{crystals::body_pull, ChunkMap, ItemId, ItemStack, Passer, PortalRest};
+use crate::world::{crystals::body_pull, stack, ChunkMap, ItemId, ItemStack, Passer, PortalRest};
 
 pub type DroppedItemId = u64;
 
@@ -126,11 +126,7 @@ impl DroppedItem {
     /// An orb worth `points` of experience.
     pub fn orb(points: u32, position: Vec3, velocity: Vec3) -> Self {
         let item_id = ItemId::default();
-        let stack = ItemStack {
-            item_id,
-            item_type: item_id.get_default_type(),
-            nb: 0,
-        };
+        let stack = stack(item_id, 0);
         Self {
             experience: points,
             ..Self::new(stack, position, velocity)

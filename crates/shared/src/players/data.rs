@@ -126,6 +126,15 @@ impl Inventory {
         }
     }
 
+    /// How many of `item` its slots hold, the crafting grid and the accessories included.
+    pub fn total_of(&self, item: ItemId) -> u32 {
+        self.inner
+            .values()
+            .filter(|stack| stack.item_id == item)
+            .map(|stack| stack.nb)
+            .sum()
+    }
+
     /// Closes the table, the chest, the furnace, the engraving table or the anvil the player is
     /// using.
     pub fn close_blocks(&mut self) {

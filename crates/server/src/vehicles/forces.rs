@@ -21,7 +21,7 @@ use shared::vehicles::{
 };
 use shared::world::liquid::{liquid_height, surface_height};
 use shared::world::weather::WeatherKind;
-use shared::world::{BlockId, ChunkMap};
+use shared::world::{BlockId, ChunkMap, SIX_OFFSETS};
 
 use super::heat;
 
@@ -320,7 +320,7 @@ impl GridForces {
             if is_plate(*cell) {
                 continue;
             }
-            for normal in SIX {
+            for normal in SIX_OFFSETS {
                 let next = *cell + normal;
                 if vehicle.block(next).is_none() && !air_cells.contains(&next) {
                     let normal = normal.as_vec3();
@@ -456,15 +456,6 @@ impl GridForces {
         &self.parts
     }
 }
-
-const SIX: [IVec3; 6] = [
-    IVec3::X,
-    IVec3::NEG_X,
-    IVec3::Y,
-    IVec3::NEG_Y,
-    IVec3::Z,
-    IVec3::NEG_Z,
-];
 
 /// Where the screw of `part` turns, in grid coordinates: a ship's at its core, under its stern;
 /// a submarine's past the end of its stern, level with the centre of mass `centre`, so that it

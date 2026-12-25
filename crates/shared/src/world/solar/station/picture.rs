@@ -13,7 +13,7 @@ use bevy::math::{IVec2, IVec3, Vec3};
 use serde::{Deserialize, Serialize};
 
 use super::{build_cube, STATION_BUILD};
-use crate::world::{BlockData, BlockHitbox, BlockId, Chunk};
+use crate::world::{BlockData, BlockHitbox, BlockId, Chunk, SIX_OFFSETS};
 use crate::CHUNK_SIZE;
 
 /// The side of a cell of the picture, in blocks.
@@ -38,16 +38,9 @@ impl Picture {
     /// on each of their six sides are left out, which nothing sees from afar.
     pub fn of(cells: &HashMap<IVec3, BlockId>) -> Self {
         let hidden = |cell: IVec3| {
-            [
-                IVec3::X,
-                IVec3::NEG_X,
-                IVec3::Y,
-                IVec3::NEG_Y,
-                IVec3::Z,
-                IVec3::NEG_Z,
-            ]
-            .iter()
-            .all(|side| cells.contains_key(&(cell + *side)))
+            SIX_OFFSETS
+                .iter()
+                .all(|side| cells.contains_key(&(cell + *side)))
         };
         let mut shown: Vec<(IVec3, BlockId)> = cells
             .iter()

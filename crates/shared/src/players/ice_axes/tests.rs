@@ -5,7 +5,7 @@ use crate::players::constants::{CLIMB_REFILL, WALL_KICK_UP};
 use crate::players::inventory::OFFHAND_SLOT;
 use crate::players::movement::{move_in_frame, simulate_player_movement, MovementOutcome};
 use crate::players::PLAYER_HEIGHT;
-use crate::world::{BlockData, BlockDirection, BlockId, ChunkMap, ItemId, ItemStack};
+use crate::world::{stack, BlockData, BlockDirection, BlockId, ChunkMap, ItemId, ItemStack};
 
 /// Inputs of 50 ms.
 const DELTA_MS: u64 = 50;
@@ -32,11 +32,7 @@ fn wall(height: i32) -> ChunkMap {
 }
 
 fn axe() -> ItemStack {
-    ItemStack {
-        item_id: ItemId::IceAxe,
-        item_type: ItemId::IceAxe.get_default_type(),
-        nb: 1,
-    }
+    stack(ItemId::IceAxe, 1)
 }
 
 /// A player standing on the floor before the wall, the ice axes worn in its first passive slot.

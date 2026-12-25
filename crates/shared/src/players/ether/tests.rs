@@ -1,4 +1,5 @@
 use super::*;
+use crate::world::stack;
 use crate::{
     messages::PlayerId,
     players::{
@@ -48,14 +49,7 @@ fn wearing(item: ItemId) -> Player {
         Transform::default(),
     );
     player.on_ground = true;
-    player.inventory.inner.insert(
-        ACTIVE_SLOT,
-        ItemStack {
-            item_id: item,
-            item_type: item.get_default_type(),
-            nb: 1,
-        },
-    );
+    player.inventory.inner.insert(ACTIVE_SLOT, stack(item, 1));
     player
 }
 

@@ -1101,7 +1101,7 @@ macro_rules! new_decor_blocks {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::world::{BlockHitbox, BlockTransparency, ItemType};
+    use crate::world::{stack, BlockHitbox, BlockTransparency, ItemType};
 
     #[test]
     fn every_block_of_the_furniture_is_placed_by_its_item_and_drops_it() {
@@ -1230,13 +1230,7 @@ mod tests {
 
     #[test]
     fn dyes_laid_in_a_shape_around_a_banner_dye_its_pattern_over_the_others() {
-        let stack = |item_id: ItemId| {
-            Some(ItemStack {
-                item_id,
-                item_type: item_id.get_default_type(),
-                nb: 1,
-            })
-        };
+        let stack = |item_id: ItemId| Some(stack(item_id, 1));
         let mut cells = [None; 9];
         cells[0] = stack(ItemId::BlueDye);
         cells[1] = stack(ItemId::BlueDye);

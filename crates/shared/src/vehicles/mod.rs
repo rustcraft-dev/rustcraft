@@ -956,14 +956,7 @@ impl Vehicle {
 }
 
 /// The six neighbours of a cell across its faces.
-pub const FACES: [IVec3; 6] = [
-    IVec3::X,
-    IVec3::NEG_X,
-    IVec3::Y,
-    IVec3::NEG_Y,
-    IVec3::Z,
-    IVec3::NEG_Z,
-];
+pub use crate::world::SIX_OFFSETS as FACES;
 
 /// The share of its rated power that `shares`, sorted by cell (`sort_shares`), gives the motor
 /// or ion thruster at `cell` (`Vehicle::power_asked`, `Vehicle::power_fed`): 0 when it is not

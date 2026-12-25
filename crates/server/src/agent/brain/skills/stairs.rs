@@ -14,7 +14,7 @@
 use std::collections::HashSet;
 
 use bevy::math::{IVec3, Vec3};
-use shared::world::{ores::ORES, BlockId, ItemId, ToolKind};
+use shared::world::{ores::ORES, BlockId, ItemId, ToolKind, SIX_OFFSETS};
 
 use super::{
     block_at, break_orders, centre, count, feet_cell, filler, go_orders, hold, idle, in_reach,
@@ -35,15 +35,6 @@ const SHORE_TICKS: u32 = 20 * 90;
 const CORRIDOR: i32 = 24;
 const BRANCH: i32 = 5;
 const BRANCH_EVERY: i32 = 3;
-/// The six faces of a cell.
-const FACES_AROUND: [IVec3; 6] = [
-    IVec3::X,
-    IVec3::NEG_X,
-    IVec3::Y,
-    IVec3::NEG_Y,
-    IVec3::Z,
-    IVec3::NEG_Z,
-];
 /// How many cells a staircase goes round a shut way by, and how many times at most.
 const AROUND: i32 = 6;
 const MOST_ROUNDS: u32 = 6;
@@ -96,7 +87,7 @@ fn work_on(ctx: &SkillCtx, cells: &[IVec3], floor: IVec3) -> Work {
             }
             // water let in is plugged after, with a block held; lava is never let in
             let plugs = filler(player).is_some();
-            let lava = FACES_AROUND
+            let lava = SIX_OFFSETS
                 .iter()
                 .any(|face| block_at(chunks, *cell + *face) == Some(BlockId::Lava));
             if lava || (!plugs && opens_onto_danger(chunks, *cell)) {

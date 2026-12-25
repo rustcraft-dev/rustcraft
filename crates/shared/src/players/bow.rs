@@ -238,19 +238,14 @@ pub fn shoot_bow(player: &mut Player, action: &PlayerFrameInput) -> Option<BowSh
 mod tests {
     use super::*;
     use crate::players::game_mode::GameMode;
+    use crate::world::stack;
     use bevy::prelude::{Transform, Vec3};
 
     fn archer(arrows: u32) -> Player {
         let mut player = Player::new(1, "archer".into(), Vec3::ZERO, Transform::default());
         for (slot, item_id, nb) in [(0, ItemId::Bow, 1), (12, ItemId::Arrow, arrows)] {
-            let item_type = item_id.get_default_type();
-            let stack = ItemStack {
-                item_id,
-                item_type,
-                nb,
-            };
             if nb > 0 {
-                player.inventory.inner.insert(slot, stack);
+                player.inventory.inner.insert(slot, stack(item_id, nb));
             }
         }
         player
@@ -301,15 +296,7 @@ mod tests {
     fn a_crossbow_shoots_only_once_loaded_a_bolt_that_pierces_and_hurts_more() {
         let mut player = archer(0);
         for (slot, item_id, nb) in [(0, ItemId::Crossbow, 1), (13, ItemId::Bolt, 2)] {
-            let item_type = item_id.get_default_type();
-            player.inventory.inner.insert(
-                slot,
-                ItemStack {
-                    item_id,
-                    item_type,
-                    nb,
-                },
-            );
+            player.inventory.inner.insert(slot, stack(item_id, nb));
         }
         assert_eq!(shoot(&mut player, 1000), None, "not loaded yet");
         assert_eq!(player.inventory.inner[&13].nb, 2, "no bolt spent");
@@ -323,14 +310,10 @@ mod tests {
     #[test]
     fn a_throwing_axe_is_thrown_out_of_its_stack() {
         let mut player = archer(0);
-        player.inventory.inner.insert(
-            0,
-            ItemStack {
-                item_id: ItemId::ThrowingAxe,
-                item_type: ItemId::ThrowingAxe.get_default_type(),
-                nb: 2,
-            },
-        );
+        player
+            .inventory
+            .inner
+            .insert(0, stack(ItemId::ThrowingAxe, 2));
         let axe = shoot(&mut player, 800).unwrap();
         assert_eq!(
             (axe.ammo, axe.pierce, axe.power),

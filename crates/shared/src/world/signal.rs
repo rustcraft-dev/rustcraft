@@ -1437,13 +1437,7 @@ impl SignalSim {
                 ..stack
             })
         };
-        let replaced = |item: ItemId| {
-            Some(ItemStack {
-                item_id: item,
-                item_type: item.get_default_type(),
-                nb: 1,
-            })
-        };
+        let replaced = |item: ItemId| Some(super::stack(item, 1));
         // A seed or a sapling is planted on the soil in front, if it takes it
         let planted = super::logistics::planted(world, front, stack.item_id);
         let (left, placed) = match stack.item_id {
@@ -1486,7 +1480,7 @@ impl SignalSim {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::world::ItemType;
+    use crate::world::{stack, ItemType};
 
     /// A floor of stone at y = 0 from x = -4 to 40, z = -4 to 4, and a simulation.
     fn floor() -> (ChunkMap, SignalSim) {
@@ -2028,11 +2022,7 @@ mod tests {
         let chest = IVec3::new(0, 1, 0);
         world.set_block(chest, BlockData::new(BlockId::Chest, FRONT));
         let mut contents = super::super::Container::default();
-        contents.slots[0] = Some(ItemStack {
-            item_id: ItemId::Stone,
-            item_type: ItemId::Stone.get_default_type(),
-            nb: 64,
-        });
+        contents.slots[0] = Some(stack(ItemId::Stone, 64));
         world.insert_container(chest, contents);
         assert_eq!(fullness(&world, chest), Some(1));
         put(
@@ -2050,13 +2040,7 @@ mod tests {
         let (mut world, mut sim) = floor();
         let ejector = IVec3::new(0, 1, 0);
         world.set_block(ejector, block(BlockId::Ejector, EAST, 0));
-        let stack = |item: ItemId| {
-            Some(ItemStack {
-                item_id: item,
-                item_type: item.get_default_type(),
-                nb: 1,
-            })
-        };
+        let stack = |item: ItemId| Some(stack(item, 1));
         let mut contents = super::super::Container::default();
         contents.slots[2] = stack(ItemId::Arrow);
         contents.slots[4] = stack(ItemId::WaterBucket);
@@ -2160,11 +2144,7 @@ mod tests {
         let ejector = IVec3::new(0, 1, 0);
         world.set_block(ejector, block(BlockId::Ejector, EAST, 0));
         let mut contents = super::super::Container::default();
-        contents.slots[0] = Some(ItemStack {
-            item_id: ItemId::Rye,
-            item_type: ItemId::Rye.get_default_type(),
-            nb: 2,
-        });
+        contents.slots[0] = Some(stack(ItemId::Rye, 2));
         world.insert_container(ejector, contents);
         sim.notify(&world, ejector);
         let effects = {

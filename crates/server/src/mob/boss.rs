@@ -986,14 +986,7 @@ mod tests {
         let egg = ItemId::all()
             .find(|item| item.spawned_mob() == Some(MobKind::EmberMother))
             .expect("her egg");
-        let eggs = |map: &ServerWorldMap| -> u32 {
-            let inventory = &map.players[&1].inventory.inner;
-            inventory
-                .values()
-                .filter(|stack| stack.item_id == egg)
-                .map(|stack| stack.nb)
-                .sum()
-        };
+        let eggs = |map: &ServerWorldMap| map.players[&1].inventory.total_of(egg);
         let key_of = |told: Option<(PlayerId, ServerToClientMessage)>| match told {
             Some((1, ServerToClientMessage::ModLangActionBar(text))) => text.key,
             other => panic!("{other:?}"),

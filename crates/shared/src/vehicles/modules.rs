@@ -1066,15 +1066,7 @@ mod tests {
     use super::*;
     use crate::vehicles::parts::facing_block;
     use crate::vehicles::{Vehicle, VehiclePose};
-
-    const WAYS: [IVec3; 6] = [
-        IVec3::X,
-        IVec3::NEG_X,
-        IVec3::Y,
-        IVec3::NEG_Y,
-        IVec3::Z,
-        IVec3::NEG_Z,
-    ];
+    use crate::world::SIX_OFFSETS;
 
     fn ship(id: BlockId, toward: IVec3) -> Vehicle {
         let core = BlockData::new(BlockId::VehicleCore, BlockDirection::Front);
@@ -1089,7 +1081,7 @@ mod tests {
     #[test]
     fn a_module_placed_any_way_takes_all_its_cells_out_of_its_mount() {
         for module in &MODULES {
-            for toward in WAYS {
+            for toward in SIX_OFFSETS {
                 let ship = ship(module.id, toward);
                 let cells = module.cells_at(IVec3::ZERO, ship.block(IVec3::ZERO).unwrap());
                 let unique: BTreeSet<_> = cells.iter().map(|cell| cell.to_array()).collect();

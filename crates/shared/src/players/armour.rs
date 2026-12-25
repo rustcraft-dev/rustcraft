@@ -276,7 +276,7 @@ impl Player {
 mod tests {
     use super::*;
     use crate::players::game_mode::MAX_HEALTH;
-    use crate::world::{ItemStack, ItemType, MobKind};
+    use crate::world::{stack, ItemType, MobKind};
 
     const IRON: [ItemId; 4] = [
         ItemId::IronHelmet,
@@ -292,13 +292,7 @@ mod tests {
         };
         for item_id in suit {
             let slot = item_id.armour().unwrap().piece.slot();
-            let item_type = item_id.get_default_type();
-            let stack = ItemStack {
-                item_id,
-                item_type,
-                nb: 1,
-            };
-            player.inventory.inner.insert(slot, stack);
+            player.inventory.inner.insert(slot, stack(item_id, 1));
         }
         player
     }
@@ -380,11 +374,7 @@ mod tests {
         assert_eq!(ItemId::Elytra.armour(), None);
         assert_eq!(ItemId::Elytra.durability(), None);
         let mut player = wearing(IRON);
-        let wings = ItemStack {
-            item_id: ItemId::Elytra,
-            item_type: ItemId::Elytra.get_default_type(),
-            nb: 1,
-        };
+        let wings = stack(ItemId::Elytra, 1);
         player.inventory.inner.insert(BACK_SLOT, wings);
         assert_eq!(player.inventory.wings(), Some(WingKind::Ember));
         assert_eq!(player.inventory.armour_points(), 15);

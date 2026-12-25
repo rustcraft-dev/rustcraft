@@ -286,15 +286,12 @@ impl ActionsStarted {
 mod tests {
     use super::*;
     use crate::players::inventory::InventoryAction;
+    use crate::world::stack;
     use bevy::prelude::{Transform, Vec3};
 
     #[test]
     fn what_a_player_throws_is_in_the_outcome_apart_from_what_it_had_no_room_for() {
-        let dirt = |nb| ItemStack {
-            item_id: ItemId::Dirt,
-            item_type: ItemId::Dirt.get_default_type(),
-            nb,
-        };
+        let dirt = |nb| stack(ItemId::Dirt, nb);
         let mut player = Player::new(1, "tester".into(), Vec3::ZERO, Transform::default());
         player.inventory.inner.insert(0, dirt(5));
         let input = PlayerFrameInput {
@@ -324,14 +321,10 @@ mod tests {
     fn a_rift_pearl_is_thrown_used_up_and_waits_for_its_cooldown() {
         use crate::world::pearl::PEARL_SPEED;
         let mut player = Player::new(1, "thrower".into(), Vec3::ZERO, Transform::default());
-        player.inventory.inner.insert(
-            0,
-            ItemStack {
-                item_id: ItemId::RiftPearl,
-                item_type: ItemId::RiftPearl.get_default_type(),
-                nb: 2,
-            },
-        );
+        player
+            .inventory
+            .inner
+            .insert(0, stack(ItemId::RiftPearl, 2));
         let mut world = ChunkMap::default();
         let press = |player: &mut Player, world: &mut ChunkMap, pressed: bool, ms: u64| {
             let input = PlayerFrameInput {
@@ -359,14 +352,10 @@ mod tests {
         assert!(press(&mut player, &mut world, true, 16).is_some());
         assert!(player.inventory.inner.is_empty(), "both are used up");
         // A rule of the world forbids them
-        player.inventory.inner.insert(
-            0,
-            ItemStack {
-                item_id: ItemId::RiftPearl,
-                item_type: ItemId::RiftPearl.get_default_type(),
-                nb: 1,
-            },
-        );
+        player
+            .inventory
+            .inner
+            .insert(0, stack(ItemId::RiftPearl, 1));
         player.pearl_wait_ms = 0;
         player.forbidden_moves.rift_pearls = true;
         press(&mut player, &mut world, false, 16);
@@ -383,14 +372,10 @@ mod tests {
         use NetworkAction::{LeftClick, RightClick};
         let mut server = Player::new(1, "fencer".into(), Vec3::ZERO, Transform::default());
         server.combat = crate::world::CombatStyle::Crossed;
-        server.inventory.inner.insert(
-            0,
-            ItemStack {
-                item_id: ItemId::IronSword,
-                item_type: ItemId::IronSword.get_default_type(),
-                nb: 1,
-            },
-        );
+        server
+            .inventory
+            .inner
+            .insert(0, stack(ItemId::IronSword, 1));
         let mut client = server.clone();
         let mut world = ChunkMap::default();
         let clicks: [&[NetworkAction]; 9] = [
@@ -460,14 +445,7 @@ mod tests {
             Transform::default(),
         );
         player.on_ground = true;
-        player.inventory.inner.insert(
-            0,
-            ItemStack {
-                item_id: ItemId::Dirt,
-                item_type: ItemId::Dirt.get_default_type(),
-                nb: 5,
-            },
-        );
+        player.inventory.inner.insert(0, stack(ItemId::Dirt, 5));
         for _ in 0..120 {
             let eye = player.position + Vec3::Y * EYE_HEIGHT;
             let input = PlayerFrameInput {

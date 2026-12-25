@@ -6,7 +6,7 @@ use bevy::math::IVec3;
 use serde::{Deserialize, Serialize};
 
 use crate::players::Inventory;
-use crate::world::{BlockId, ItemId, ItemStack, MobId, MobKind};
+use crate::world::{stack, BlockId, ItemId, MobId, MobKind};
 use crate::{DAY_DURATION_IN_TICKS, MAX_INVENTORY_SLOTS};
 
 /// A trade ends once the player is farther than this from the villager, in blocks, between
@@ -229,11 +229,7 @@ impl Offer {
             }
         }
         if let Goods::Items(item_id, nb) = self.goods {
-            let stack = ItemStack {
-                item_id,
-                item_type: item_id.get_default_type(),
-                nb,
-            };
+            let stack = stack(item_id, nb);
             if after.add_item_to_inventory(stack) > 0 {
                 return Err(TradeRefusal::NoRoom);
             }
@@ -381,14 +377,6 @@ impl OwnOffer {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn stack(item_id: ItemId, nb: u32) -> ItemStack {
-        ItemStack {
-            item_id,
-            item_type: item_id.get_default_type(),
-            nb,
-        }
-    }
 
     #[test]
     fn a_trade_takes_its_cost_gives_its_goods_and_is_limited_until_the_next_day() {

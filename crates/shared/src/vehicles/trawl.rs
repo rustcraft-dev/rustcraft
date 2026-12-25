@@ -11,7 +11,7 @@ use std::collections::HashMap;
 use bevy::math::{IVec3, Vec3};
 
 use super::{cargo, modules, swell, Vehicle, VehicleId};
-use crate::world::{logistics, BlockData, BlockId, ChunkMap, ItemId, ItemStack, ItemTag};
+use crate::world::{logistics, stack, BlockData, BlockId, ChunkMap, ItemId, ItemTag};
 
 /// The bit of the `level` of a trawl winch's core that tells its net is set.
 pub const SET: u8 = 1 << 3;
@@ -131,11 +131,7 @@ pub fn fish(count: u64, depth: f32) -> Option<ItemId> {
 
 /// Puts one `item` into the first container of `vehicle` with room for it: whether it went in.
 pub fn stow(vehicle: &mut Vehicle, item: ItemId) -> bool {
-    let stack = ItemStack {
-        item_id: item,
-        item_type: item.get_default_type(),
-        nb: 1,
-    };
+    let stack = stack(item, 1);
     for cell in cargo::stores(vehicle) {
         cargo::contents_mut(&mut vehicle.grid, cell);
         // weighed again by the server with the other changes of its containers

@@ -2,6 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::world::stack;
 use crate::{
     content::{content, Recipe},
     players::Inventory,
@@ -177,11 +178,7 @@ pub fn match_recipe(grid: &CraftingGrid) -> Option<ItemStack> {
             && recipe.cells.len() == width * height
             && (matches(recipe, false) || matches(recipe, true))
     })?;
-    Some(ItemStack {
-        item_id: recipe.output,
-        item_type: recipe.output.get_default_type(),
-        nb: recipe.nb,
-    })
+    Some(stack(recipe.output, recipe.nb))
 }
 
 /// Whether the items `filled` in a grid are the ingredients of the shapeless `recipe`, one for
@@ -272,11 +269,7 @@ pub fn recipes() -> impl Iterator<Item = RecipeView> {
             width: recipe.width,
             height: recipe.cells.len() / recipe.width,
             cells: &recipe.cells,
-            output: ItemStack {
-                item_id: recipe.output,
-                item_type: recipe.output.get_default_type(),
-                nb: recipe.nb,
-            },
+            output: stack(recipe.output, recipe.nb),
         })
 }
 
@@ -446,6 +439,7 @@ fn serve_cells(mut left: Vec<(ItemId, u32)>, recipe: &RecipeView, rounds: u32) -
 mod tests {
     use super::*;
     use crate::players::Inventory;
+    use crate::world::stack;
 
     const LOG: Option<ItemId> = Some(ItemId::OakLog);
     const OAK: Option<ItemId> = Some(ItemId::OakPlanks);
@@ -500,11 +494,7 @@ mod tests {
     }
 
     fn made(item_id: ItemId, nb: u32) -> Option<ItemStack> {
-        Some(ItemStack {
-            item_id,
-            item_type: item_id.get_default_type(),
-            nb,
-        })
+        Some(stack(item_id, nb))
     }
 
     /// A recipe whose family has a member that another ingredient names crafts in either order.
