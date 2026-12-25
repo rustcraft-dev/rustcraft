@@ -10,13 +10,11 @@ use bevy::prelude::*;
 use bevy_renet::renet::ClientId;
 use bevy_renet::RenetServer;
 use rustcraft_protocol::api::Profile;
-use shared::messages::{FullChatMessage, ServerToClientMessage};
-use shared::utils::unix_time_ms;
 
-use super::commands::SERVER_AUTHOR;
 use super::extensions::SendGameMessageExtension;
 use super::handlers::run_admin;
 use super::permissions::{Admin, Dismissals, Permissions};
+use crate::content::server_chat;
 use crate::hub::fetch_profile;
 use crate::init::ServerLobby;
 use crate::journal::{heard_as_text, Source};
@@ -87,12 +85,7 @@ impl ProfileLookups {
 }
 
 fn say(server: &mut RenetServer, client_id: ClientId, content: String) {
-    let message = FullChatMessage {
-        author: SERVER_AUTHOR.to_string(),
-        content,
-        timestamp: unix_time_ms(),
-    };
-    server.send_game_message(client_id, ServerToClientMessage::ChatMessage(message));
+    server.send_game_message(client_id, server_chat(content));
 }
 
 /// Runs the commands whose hub answered, and tells their authors, if they are still there.

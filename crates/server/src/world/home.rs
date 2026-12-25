@@ -18,7 +18,7 @@ use bevy::prelude::*;
 use bevy_renet::RenetServer;
 use serde::{Deserialize, Serialize};
 use shared::{
-    messages::{FullChatMessage, PlayerId, ServerToClientMessage, SIGN_LINES, SIGN_LINE_LENGTH},
+    messages::{PlayerId, ServerToClientMessage, SIGN_LINES, SIGN_LINE_LENGTH},
     players::{
         blocks::aim,
         sleeping::{lie_down, Rest, SLEEP_MS},
@@ -32,13 +32,14 @@ use shared::{
 };
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant};
 
 use super::data::ServerWorldMap;
 use super::weather::ServerWeather;
+use crate::content::server_chat;
 use crate::init::{ServerLobby, ServerTime};
 use crate::mods::Mods;
-use crate::network::{commands::SERVER_AUTHOR, extensions::SendGameMessageExtension};
+use crate::network::extensions::SendGameMessageExtension;
 
 const PLACES_FILE: &str = "places.ron";
 const MAX_SIGN_LENGTH: usize = SIGN_LINES * SIGN_LINE_LENGTH;
@@ -639,16 +640,8 @@ pub fn home_system(
             notices.push((id, "Good morning!".into()));
         }
     }
-    let timestamp = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |since| since.as_millis() as u64);
     for (id, content) in notices {
-        let message = FullChatMessage {
-            author: SERVER_AUTHOR.to_string(),
-            content,
-            timestamp,
-        };
-        server.send_game_message(id, ServerToClientMessage::ChatMessage(message));
+        server.send_game_message(id, server_chat(content));
     }
 }
 

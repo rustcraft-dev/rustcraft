@@ -10,7 +10,7 @@ use bevy::platform::collections::{HashMap, HashSet};
 use bevy::prelude::*;
 use bevy_renet::RenetServer;
 use shared::features::FeatureCodec;
-use shared::messages::{FeatureMessage, FullChatMessage, PlayerId, ServerToClientMessage};
+use shared::messages::{FeatureMessage, PlayerId, ServerToClientMessage};
 use shared::vehicles::aboard;
 use shared::vehicles::{Vehicle, VehicleId};
 use shared::world::solar::station::{
@@ -20,8 +20,8 @@ use shared::world::solar::station::{
 use shared::world::solar::{Crossing, Station};
 use shared::world::{global_block_to_chunk_pos, BlockData, BlockDirection, BlockId, SIX_OFFSETS};
 
+use crate::content::server_chat;
 use crate::modules::ServerModule;
-use crate::network::commands::SERVER_AUTHOR;
 use crate::network::extensions::SendGameMessageExtension;
 use crate::vehicles::VehiclePhysics;
 use crate::world::data::ServerWorldMap;
@@ -310,12 +310,7 @@ pub fn found_stations_system(world: &mut World) {
                     ),
                     Err(refusal) => refusal_text(*refusal).to_string(),
                 };
-                let line = FullChatMessage {
-                    author: SERVER_AUTHOR.to_string(),
-                    content,
-                    timestamp: shared::utils::unix_time_ms(),
-                };
-                server.send_game_message(order.player, ServerToClientMessage::ChatMessage(line));
+                server.send_game_message(order.player, server_chat(content));
             } else {
                 let answer = match founded {
                     Ok(station) => StationMsg::Founded { name: station.name },
@@ -340,8 +335,6 @@ impl ServerModule for StationsModule {
     fn id(&self) -> &'static str {
         "stations"
     }
-
-    fn build(&self, _app: &mut App) {}
 
     fn handle_feature_message(
         &self,

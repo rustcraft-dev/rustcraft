@@ -21,7 +21,7 @@ use bevy::platform::collections::{HashMap, HashSet};
 use bevy::prelude::*;
 use bevy_renet::RenetServer;
 use shared::features::FeatureCodec;
-use shared::messages::{FeatureMessage, FullChatMessage, PlayerId, ServerToClientMessage};
+use shared::messages::{FeatureMessage, PlayerId, ServerToClientMessage};
 use shared::world::world_edit::{
     is_blueprint_name, is_filled, may_put, other_half, EditBox, EditKind, EditNews, EditOrder,
     EditRefusal, Fill, Mask, Material, Shape, MAX_BLUEPRINT_BYTES, MAX_EDIT_CELLS,
@@ -31,10 +31,10 @@ use shared::world::{global_block_to_chunk_pos, BlockData, ChunkMap};
 use shared::{GameServerConfig, CHUNK_SIZE};
 
 use self::apply::{apply_box, restore, ChunkRecord};
+use crate::content::server_chat;
 use crate::init::ServerLobby;
 use crate::journal::{heard, Source};
 use crate::modules::ServerModule;
-use crate::network::commands::SERVER_AUTHOR;
 use crate::network::dispatcher::FeatureSet;
 use crate::network::extensions::SendGameMessageExtension;
 use crate::network::permissions::Permissions;
@@ -1243,12 +1243,7 @@ pub fn world_edit_system(
         }
         if *origin == Origin::Chat {
             if let Some(content) = chat_answer(news) {
-                let line = FullChatMessage {
-                    author: SERVER_AUTHOR.to_string(),
-                    content,
-                    timestamp: shared::utils::unix_time_ms(),
-                };
-                server.send_game_message(*id, ServerToClientMessage::ChatMessage(line));
+                server.send_game_message(*id, server_chat(content));
             }
         }
     }
@@ -1308,10 +1303,6 @@ impl ServerModule for WorldEditModule {
 
     fn sets(&self) -> &'static [FeatureSet] {
         &[FeatureSet::WorldEdit]
-    }
-
-    fn build(&self, app: &mut App) {
-        crate::modules::gate_sets(app, self.sets(), self.feature());
     }
 
     fn handle_feature_message(

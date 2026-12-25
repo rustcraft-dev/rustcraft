@@ -578,10 +578,6 @@ impl ServerModule for PhotosModule {
         &[FeatureSet::Photos]
     }
 
-    fn build(&self, app: &mut App) {
-        crate::modules::gate_sets(app, self.sets(), self.feature());
-    }
-
     fn handle_feature_message(
         &self,
         client_id: u64,

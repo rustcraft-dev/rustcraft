@@ -14,8 +14,7 @@ use shared::world::track_plan::{lay, nearest, plan, BLOCKS_PER_RAIL, LAY_REACH};
 use shared::world::{ItemId, ItemStack};
 use shared::MAX_INVENTORY_SLOTS;
 
-use crate::modules::{gate_sets, ServerModule};
-use crate::network::dispatcher::FeatureSet;
+use crate::modules::ServerModule;
 use crate::network::extensions::SendGameMessageExtension;
 use crate::world::data::ServerWorldMap;
 
@@ -36,10 +35,6 @@ impl ServerModule for RailwaysModule {
 
     fn feature(&self) -> Option<&'static str> {
         Some(ids::ENGINEERING)
-    }
-
-    fn build(&self, app: &mut App) {
-        gate_sets(app, self.sets(), self.feature());
     }
 
     fn handle_feature_message(
@@ -71,10 +66,6 @@ impl ServerModule for RailwaysModule {
             }
         }
         true
-    }
-
-    fn sets(&self) -> &'static [FeatureSet] {
-        &[]
     }
 }
 

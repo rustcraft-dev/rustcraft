@@ -38,7 +38,7 @@ use super::data::ServerWorldMap;
 use super::signal::Signal;
 use super::weather::ServerWeather;
 use crate::init::ServerTime;
-use crate::modules::{gate_sets, ServerModule};
+use crate::modules::ServerModule;
 use crate::network::dispatcher::FeatureSet;
 use crate::network::extensions::SendGameMessageExtension;
 
@@ -88,10 +88,6 @@ impl ServerModule for PowerModule {
 
     fn sets(&self) -> &'static [FeatureSet] {
         &[FeatureSet::Power]
-    }
-
-    fn build(&self, app: &mut App) {
-        gate_sets(app, self.sets(), self.feature());
     }
 
     fn handle_feature_message(

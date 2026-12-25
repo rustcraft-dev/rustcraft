@@ -14,11 +14,8 @@ use bevy::prelude::*;
 use bevy_renet::renet::ClientId;
 use bevy_renet::RenetServer;
 use rustcraft_protocol::api::{Announcement, PlayerWarning, RealmConfig, ReportRequest};
-use shared::messages::{FullChatMessage, ServerToClientMessage};
-use shared::utils::unix_time_ms;
 use uuid::Uuid;
 
-use super::commands::SERVER_AUTHOR;
 use super::extensions::SendGameMessageExtension;
 use super::permissions::{Dismissals, Permissions, REMOVED};
 use crate::content::server_chat;
@@ -206,12 +203,7 @@ pub fn realm_system(
     for (client, content) in answers {
         // a player who left is told nothing
         if lobby.players.contains_key(&client) {
-            let message = FullChatMessage {
-                author: SERVER_AUTHOR.to_string(),
-                content,
-                timestamp: unix_time_ms(),
-            };
-            server.send_game_message(client, ServerToClientMessage::ChatMessage(message));
+            server.send_game_message(client, server_chat(content));
         }
     }
     let mut latest = None;

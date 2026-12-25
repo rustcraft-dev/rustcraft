@@ -13,9 +13,8 @@ use std::ops::Range;
 use bevy::prelude::*;
 use bevy_renet::RenetServer;
 use rand::Rng;
-use shared::messages::{FullChatMessage, PlayerId, ServerToClientMessage};
+use shared::messages::{PlayerId, ServerToClientMessage};
 use shared::players::{progress::Achievement, Player};
-use shared::utils::unix_time_ms;
 use shared::world::hostiles::is_night;
 use shared::world::trade::{
     market_day, offers, Goods, OwnOffer, MAX_LEVEL, MAX_OFFERS, TRADE_DISTANCE,
@@ -28,8 +27,8 @@ use shared::TICKS_PER_SECOND;
 
 use super::behavior::{jump, may_move_to, rest, walk_speed, wander};
 use super::float::is_afloat;
+use crate::content::server_chat;
 use crate::init::{ServerLobby, ServerTime};
-use crate::network::commands::SERVER_AUTHOR;
 use crate::network::extensions::SendGameMessageExtension;
 use crate::world::data::ServerWorldMap;
 use crate::world::locate::Locator;
@@ -380,12 +379,10 @@ pub fn trade_system(
                 locator.start_directions(player, generator.clone(), from);
             }
             (None, ..) => {
-                let notice = FullChatMessage {
-                    author: SERVER_AUTHOR.to_string(),
-                    content: "No dungeon is known in this world".to_string(),
-                    timestamp: unix_time_ms(),
-                };
-                send(player, ServerToClientMessage::ChatMessage(notice));
+                send(
+                    player,
+                    server_chat("No dungeon is known in this world".to_string()),
+                );
             }
             _ => {}
         }

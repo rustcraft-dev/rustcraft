@@ -85,7 +85,7 @@ use shared::claude::{
 };
 use shared::features::FeatureCodec;
 use shared::messages::{
-    ChatConversation, FeatureMessage, FullChatMessage, LangText, PlayerId, ServerToClientMessage,
+    ChatConversation, FeatureMessage, LangText, PlayerId, ServerToClientMessage,
 };
 use shared::world::world_edit::{EditNews, EditOrder};
 use shared::world::{TerrainNoises, WeatherKind, WorldSeed};
@@ -95,6 +95,7 @@ use self::api::{error, ok, Request};
 use self::errands::Errands;
 use self::http::{Call, Listener, Reply};
 use self::threads::{Anchor, Desk, Pose, Threads, Turn};
+use crate::content::server_chat;
 use crate::init::{ServerLobby, ServerTime};
 use crate::modules::ServerModule;
 use crate::network::broadcast_chat::record_chat_message;
@@ -596,12 +597,7 @@ impl AgentBridge {
 
 /// A line of the server to the player `id`.
 fn tell(server: &mut RenetServer, id: PlayerId, content: String) {
-    let line = FullChatMessage {
-        author: SERVER_AUTHOR.to_string(),
-        content,
-        timestamp: shared::utils::unix_time_ms(),
-    };
-    server.send_game_message(id, ServerToClientMessage::ChatMessage(line));
+    server.send_game_message(id, server_chat(content));
 }
 
 /// A line of the language files to the player `id`, in its language.
@@ -2962,10 +2958,6 @@ pub struct AgentModule;
 impl ServerModule for AgentModule {
     fn id(&self) -> &'static str {
         "agent"
-    }
-
-    fn build(&self, app: &mut App) {
-        crate::modules::gate_sets(app, self.sets(), self.feature());
     }
 
     fn handle_feature_message(

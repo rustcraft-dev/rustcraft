@@ -15,8 +15,7 @@ use shared::vehicles::{VehicleId, MAX_VEHICLES};
 use shared::world::ChunkMap;
 
 use super::{command, gantry, links};
-use crate::modules::{gate_sets, ServerModule};
-use crate::network::dispatcher::FeatureSet;
+use crate::modules::ServerModule;
 use crate::network::extensions::SendGameMessageExtension;
 use crate::world::data::ServerWorldMap;
 
@@ -36,13 +35,8 @@ impl ServerModule for ShipsModule {
         Some(ids::SPACE_SHIPS)
     }
 
-    fn sets(&self) -> &'static [FeatureSet] {
-        &[]
-    }
-
     fn build(&self, app: &mut App) {
         app.init_resource::<links::Links>();
-        gate_sets(app, self.sets(), self.feature());
     }
 
     fn handle_feature_message(

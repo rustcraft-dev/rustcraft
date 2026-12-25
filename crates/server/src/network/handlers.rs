@@ -11,8 +11,8 @@ use shared::commands::NameList;
 use shared::features::FeatureCodec;
 use shared::messages::{
     sanitize_username, AuthRegisterRequest, AuthRegisterResponse, ChatConversation,
-    ChatMessageRequest, FeatureMessage, FullChatMessage, LangText, PlayerFrameInput, PlayerSave,
-    PlayerSpawnEvent, ServerToClientMessage,
+    ChatMessageRequest, FeatureMessage, LangText, PlayerFrameInput, PlayerSave, PlayerSpawnEvent,
+    ServerToClientMessage,
 };
 use shared::players::Player;
 use shared::utils::unix_time_ms;
@@ -21,7 +21,7 @@ use uuid::Uuid;
 
 use shared::{GameFolderPaths, GameServerConfig, ServerAuth};
 
-use crate::content::ContentFiles;
+use crate::content::{server_chat, ContentFiles};
 use crate::init::{LobbyPlayer, ServerLobby, ServerTime};
 use crate::journal::{heard, Source};
 use crate::mods::{ModEvent, Mods};
@@ -31,7 +31,7 @@ use crate::network::broadcast_chat::{
 use crate::network::cleanup::cleanup_player_from_world;
 use crate::network::commands::{
     command_line, list_players, modules_answer, packs_answer, parse_command, refusal, run_command,
-    Command, Place, OPEN_COMMANDS, SERVER_AUTHOR,
+    Command, Place, OPEN_COMMANDS,
 };
 use crate::network::extensions::SendGameMessageExtension;
 use crate::network::join::{check_proof, BAD_NAME};
@@ -617,12 +617,7 @@ fn report_chat(chat: &ChatConversation) -> Vec<rustcraft_protocol::api::ReportCh
 fn send_lines(server: &mut RenetServer, client_id: ClientId, mut lines: Vec<String>) -> String {
     let last = lines.pop().unwrap_or_default();
     for content in lines {
-        let line = FullChatMessage {
-            author: SERVER_AUTHOR.to_string(),
-            content,
-            timestamp: unix_time_ms(),
-        };
-        server.send_game_message(client_id, ServerToClientMessage::ChatMessage(line));
+        server.send_game_message(client_id, server_chat(content));
     }
     last
 }
@@ -649,12 +644,7 @@ pub(super) fn answer_command(server: &mut RenetServer, client_id: ClientId, answ
     if answer.is_empty() {
         return;
     }
-    let line = FullChatMessage {
-        author: SERVER_AUTHOR.to_string(),
-        content: answer,
-        timestamp: unix_time_ms(),
-    };
-    server.send_game_message(client_id, ServerToClientMessage::ChatMessage(line));
+    server.send_game_message(client_id, server_chat(answer));
 }
 
 /// Takes the chat message of `client_id`: runs a command, or sends a line to every player.
@@ -732,18 +722,8 @@ pub(super) fn chat_message(
             // every line but the last is sent at once, the last as the answer
             Ok(Command::Orders(action)) => {
                 let day = shared::world::trade::market_day(time.0);
-                let mut lines =
-                    crate::world::orders::orders_command(world_map, client_id, action, day);
-                let last = lines.pop().unwrap_or_default();
-                for content in lines {
-                    let line = FullChatMessage {
-                        author: SERVER_AUTHOR.to_string(),
-                        content,
-                        timestamp: unix_time_ms(),
-                    };
-                    server.send_game_message(client_id, ServerToClientMessage::ChatMessage(line));
-                }
-                last
+                let lines = crate::world::orders::orders_command(world_map, client_id, action, day);
+                send_lines(server, client_id, lines)
             }
             // the outcome is told once the files are read, an error to the operators alone
             Ok(Command::Reload) => match content_files {
@@ -1144,12 +1124,7 @@ pub(super) fn chat_message(
         None
     };
     if let Some(refusal) = refusal {
-        let answer = FullChatMessage {
-            author: SERVER_AUTHOR.to_string(),
-            content: refusal.to_string(),
-            timestamp: unix_time_ms(),
-        };
-        server.send_game_message(client_id, ServerToClientMessage::ChatMessage(answer));
+        server.send_game_message(client_id, server_chat(refusal.to_string()));
         return None;
     }
     let Some(message) =
@@ -1282,6 +1257,7 @@ pub(super) fn save_world_request(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use shared::messages::FullChatMessage;
     use shared::players::game_mode::{DamageSource, MAX_HEALTH};
     use shared::players::{air::MAX_AIR, hunger::MAX_FOOD};
     use shared::world::{BlockData, BlockDirection, BlockId, ChunkMap};

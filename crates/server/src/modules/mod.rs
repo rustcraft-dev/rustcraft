@@ -32,8 +32,16 @@ pub trait ServerModule: Send + Sync + 'static {
     fn sets(&self) -> &'static [FeatureSet] {
         &[]
     }
-    /// Sets the module up in the server's app: at least the gates of its sets.
-    fn build(&self, app: &mut App);
+    /// Sets the module up in the server's app: its sets get the condition that its feature is
+    /// on, those of a module always on are left as they are.
+    fn build(&self, app: &mut App) {
+        let Some(feature) = self.feature() else {
+            return;
+        };
+        for set in self.sets() {
+            app.configure_sets(FixedUpdate, set.clone().run_if(feature_enabled(feature)));
+        }
+    }
     /// Handles a message of a feature from the client `_client_id`: whether it was the module's.
     fn handle_feature_message(
         &self,
@@ -45,19 +53,8 @@ pub trait ServerModule: Send + Sync + 'static {
     }
 }
 
-/// Gives each of `sets` the condition that `feature` is on: the sets of a module always on are
-/// left as they are.
-pub fn gate_sets(app: &mut App, sets: &[FeatureSet], feature: Option<&'static str>) {
-    let Some(feature) = feature else {
-        return;
-    };
-    for set in sets {
-        app.configure_sets(FixedUpdate, set.clone().run_if(feature_enabled(feature)));
-    }
-}
-
 /// Declares an official module of the server: its id, its official module, its sets and the
-/// modules it needs. Its `build` gates its sets.
+/// modules it needs.
 macro_rules! official_module {
     (
         $(#[$doc:meta])*
@@ -83,9 +80,6 @@ macro_rules! official_module {
             }
             fn sets(&self) -> &'static [FeatureSet] {
                 &[$(FeatureSet::$set),*]
-            }
-            fn build(&self, app: &mut App) {
-                gate_sets(app, self.sets(), self.feature());
             }
         }
     };
@@ -497,7 +491,6 @@ mod tests {
         fn feature(&self) -> Option<&'static str> {
             self.feature
         }
-        fn build(&self, _app: &mut App) {}
         fn handle_feature_message(
             &self,
             client_id: u64,

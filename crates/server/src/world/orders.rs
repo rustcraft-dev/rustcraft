@@ -5,9 +5,8 @@
 
 use bevy::prelude::*;
 use bevy_renet::RenetServer;
-use shared::messages::{FullChatMessage, PlayerId, ServerToClientMessage};
+use shared::messages::PlayerId;
 use shared::players::Player;
-use shared::utils::unix_time_ms;
 use shared::world::orders::{
     posted, Order, TakeRefusal, Task, BOARD_REACH, MOST_TAKEN, ORDER_BOARD,
 };
@@ -15,8 +14,9 @@ use shared::world::trade::{held_count, market_day};
 use shared::world::{BlockId, ChunkMap, ItemId, ItemStack};
 
 use super::data::ServerWorldMap;
+use crate::content::server_chat;
 use crate::init::{ServerLobby, ServerTime};
-use crate::network::{commands::SERVER_AUTHOR, extensions::SendGameMessageExtension};
+use crate::network::extensions::SendGameMessageExtension;
 
 /// Ticks between two looks at the hunts and the explorations of the players.
 const PROGRESS_INTERVAL: u64 = 20;
@@ -42,12 +42,7 @@ fn tell(server: &mut RenetServer, lobby: &ServerLobby, player: PlayerId, lines: 
         return;
     }
     for content in lines {
-        let message = FullChatMessage {
-            author: SERVER_AUTHOR.to_string(),
-            content,
-            timestamp: unix_time_ms(),
-        };
-        server.send_game_message(player, ServerToClientMessage::ChatMessage(message));
+        server.send_game_message(player, server_chat(content));
     }
 }
 
