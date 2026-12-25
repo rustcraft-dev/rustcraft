@@ -212,6 +212,9 @@ impl Plugin for MeshRenderPlugin {
                     Render,
                     (
                         set_mesh_motion_vector_flags.in_set(RenderSystems::PrepareMeshes),
+                        // Rustcraft: here and not in the GPU preprocessing, which a GPU without
+                        // it never registers: its cache then grew without end
+                        bind_group_cache::next_frame.in_set(RenderSystems::PrepareResources),
                         prepare_skins.in_set(RenderSystems::PrepareResources),
                         write_morph_buffers.in_set(RenderSystems::PrepareResourcesFlush),
                         prepare_mesh_bind_groups.in_set(RenderSystems::PrepareBindGroups),

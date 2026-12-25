@@ -9,7 +9,9 @@ The sources of [bevy_pbr 0.20.1](https://crates.io/crates/bevy_pbr/0.20.1), put 
   the render thread a frame in the bench, `target/bench-bevy`). The crate depends on `wgpu` for it,
   the version `bevy_render` uses. The layout of a bind group is told apart by Bevy's id, unique in
   the process, not by wgpu's, which each instance counts on its own: the tests run many apps in
-  one process, and a bind group of one app's device was given to another's.
+  one process, and a bind group of one app's device was given to another's. A system of
+  `MeshRenderPlugin` (`src/render/mesh.rs`) starts each frame of the cache, on every GPU: those
+  without GPU preprocessing (older Android phones, OpenGL) use the cache below too.
 - The same cache for the bind groups of the meshes (`src/render/mesh_bindings.rs`, one per phase
   and slab of the meshes' metadata, 21 a frame at render distance 12), of the view
   (`src/render/mesh_view_bindings.rs`), of the prepass's view (`src/prepass/mod.rs`), of the sky

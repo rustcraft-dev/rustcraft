@@ -79,7 +79,7 @@ use crate::{
     PreviousMeshInputUniform,
 };
 
-use super::bind_group_cache::{self, CachedBindGroups};
+use super::bind_group_cache::CachedBindGroups;
 use super::{ShadowView, ViewLightEntities};
 
 /// The GPU workgroup size.
@@ -2217,9 +2217,6 @@ pub fn prepare_preprocess_bind_groups(
     ) else {
         return;
     };
-
-    // Rustcraft: the bind groups made here are reused (`bind_group_cache`).
-    bind_group_cache::next_frame();
 
     // Record whether we have any meshes that are to be drawn indirectly. If we
     // don't, then we can skip building indirect parameters.
