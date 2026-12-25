@@ -342,13 +342,12 @@ pub(crate) fn in_gorge(column: &Column, y: i32) -> bool {
 
 #[cfg(test)]
 pub(crate) mod tests {
-    use std::f32::consts::TAU;
-
     use super::distance;
     use crate::galleries::{gallery_air, gallery_amber};
     use crate::leaning::{on_ray, span_at};
     use crate::ledges::tests::{hashed_shape, hashed_site};
     use crate::needles::needle_cell;
+    use crate::wall::apart;
     use crate::*;
     use std::collections::HashMap;
     use {Cell::*, Material::*};
@@ -377,12 +376,6 @@ pub(crate) mod tests {
         c.rivers
             .iter()
             .any(|hit| hit.d <= plans[hit.n].half + super::BANK)
-    }
-
-    /// How far apart two angles are, in [0, PI].
-    fn apart(a: f32, b: f32) -> f32 {
-        let d = (a - b).rem_euclid(TAU);
-        d.min(TAU - d)
     }
 
     /// Whether the cell at `y` of the column is of a cradle or of a needle, or in a gallery:
@@ -641,7 +634,7 @@ pub(crate) mod tests {
     fn filling_the_rivers_chunks_takes_under_a_second() {
         // the chunks of each river's water and gorge, along its centre line, and of its curtain
         // from the lip down to the lake
-        use std::time::{Duration, Instant};
+        use std::time::Duration;
         let shape = tested();
         let mut chunks: Vec<[i32; 3]> = Vec::new();
         let mut add = |x: i32, y: i32, z: i32| {
@@ -664,20 +657,7 @@ pub(crate) mod tests {
                 }
             }
         }
-        let (mut worst, start) = (Duration::ZERO, Instant::now());
-        for &chunk in &chunks {
-            let mut cells = [42; 4096];
-            let one = Instant::now();
-            fill_chunk(
-                shape,
-                chunk,
-                std::hint::black_box(&mut cells),
-                &PALETTE,
-                &|_, _| TEST_GROUND,
-            );
-            worst = worst.max(one.elapsed());
-        }
-        let took = start.elapsed();
+        let (took, worst) = time_fill(shape, &chunks);
         println!(
             "{} river chunks in {took:?} ({:?} a chunk, the slowest {worst:?})",
             chunks.len(),

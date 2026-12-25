@@ -1,8 +1,8 @@
-//! Where the abyss opens, and the bands and regions it fills.
+//! Where the abyss opens, and the region it fills.
 
 use std::f64::consts::TAU;
 
-use crate::{DEEP_FLOOR_Y, FLOOR_Y, REACH, REGION_TOP, SLAB_TOP, VEIL_BOTTOM, WINDOW_DISTANCE};
+use crate::{DEEP_FLOOR_Y, REACH, REGION_TOP, WINDOW_DISTANCE};
 
 /// The candidates drawn from the seed.
 pub const ATTEMPTS: u64 = 200;
@@ -13,8 +13,6 @@ pub const FARTHEST: u32 = 1100;
 pub const DRY_REACH: i32 = 300;
 /// How near a reserved box a candidate may not be, in x and z to its nearest point.
 pub const KEEP_OUT: f64 = 350.0;
-/// How far from the centre column the bands reach.
-pub const BAND_REACH: i32 = 330;
 /// The spacing of the grid the wetness is read on, 9 by 9.
 const WET_STEP: i32 = 54;
 
@@ -30,17 +28,6 @@ pub struct Site {
 
 /// A box of cells: its min and max, both included.
 pub type Box3 = ([i32; 3], [i32; 3]);
-
-/// The bands of the abyss, from the top down.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Band {
-    Rim,
-    HangingWoods,
-    /// Under the Lagoon, over la Dalle.
-    DrownedCaves,
-    /// Under la Dalle.
-    InvertedForest,
-}
 
 /// SplitMix64's finaliser.
 pub(crate) fn mix(value: u64) -> u64 {
@@ -103,11 +90,8 @@ fn wetness(x: i32, z: i32, surface: &impl Fn(i32, i32) -> i32, sea_level: i32, m
 /// Whether `(x, z)` is nearer than `KEEP_OUT` to the box, in x and z.
 fn near(x: i32, z: i32, (min, max): &Box3) -> bool {
     let gap = |p: i32, lo: i32, hi: i32| {
-        let (centre, half) = (
-            (f64::from(lo) + f64::from(hi)) / 2.0,
-            (f64::from(hi) - f64::from(lo)) / 2.0,
-        );
-        ((f64::from(p) - centre).abs() - half).max(0.0)
+        let (p, lo, hi) = (f64::from(p), f64::from(lo), f64::from(hi));
+        (lo - p).max(p - hi).max(0.0)
     };
     gap(x, min[0], max[0]).hypot(gap(z, min[2], max[2])) < KEEP_OUT
 }
@@ -188,79 +172,13 @@ pub fn hall_door(site: &Site) -> (i32, i32) {
     )
 }
 
-/// The band the cell is in, within `BAND_REACH` of the centre column: the Rim from the bottom
-/// of the Veil up, the Hanging Woods under it down to the floor, the drowned caves under it
-/// down to la Dalle, and the Forêt renversée under la Dalle.
-pub fn band(site: &Site, x: i32, y: i32, z: i32) -> Option<Band> {
-    let (dx, dz) = (
-        i64::from(x) - i64::from(site.x),
-        i64::from(z) - i64::from(site.z),
-    );
-    if dx * dx + dz * dz >= i64::from(BAND_REACH) * i64::from(BAND_REACH) {
-        None
-    } else if (VEIL_BOTTOM..=REGION_TOP).contains(&y) {
-        Some(Band::Rim)
-    } else if (FLOOR_Y..VEIL_BOTTOM).contains(&y) {
-        Some(Band::HangingWoods)
-    } else if (SLAB_TOP + 1..FLOOR_Y).contains(&y) {
-        Some(Band::DrownedCaves)
-    } else if (DEEP_FLOOR_Y..=SLAB_TOP).contains(&y) {
-        Some(Band::InvertedForest)
-    } else {
-        None
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::*;
 
     #[test]
-    fn the_bands_and_the_regions() {
-        let b = |x, y| band(&TEST_SITE, x, y, 0);
-        assert_eq!(
-            [
-                b(0, 10),
-                b(329, 10),
-                b(330, 10),
-                b(0, -90),
-                b(0, 255),
-                b(0, 256)
-            ],
-            [
-                Some(Band::Rim),
-                Some(Band::Rim),
-                None,
-                Some(Band::Rim),
-                Some(Band::Rim),
-                None
-            ]
-        );
-        assert_eq!(
-            [
-                b(0, -91),
-                b(300, -200),
-                b(331, -100),
-                b(0, -256),
-                b(0, -257),
-                b(0, -391),
-                b(0, -392),
-                b(0, -816),
-                b(0, -817)
-            ],
-            [
-                Some(Band::HangingWoods),
-                Some(Band::HangingWoods),
-                None,
-                Some(Band::HangingWoods),
-                Some(Band::DrownedCaves),
-                Some(Band::DrownedCaves),
-                Some(Band::InvertedForest),
-                Some(Band::InvertedForest),
-                None
-            ]
-        );
+    fn the_regions() {
         assert_eq!(regions(&TEST_SITE), [([-340, -816, -340], [340, 255, 340])]);
     }
 

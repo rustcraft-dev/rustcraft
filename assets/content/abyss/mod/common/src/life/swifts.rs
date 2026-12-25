@@ -22,6 +22,7 @@ use super::{
     at_polar, clock, distance, hash, remember, unit, wall_at, Hatched, Order, Seen, View, P3,
 };
 use crate::site::draw;
+use crate::wall::apart;
 use crate::{rivers, wall_radius, Shape};
 
 /// How many colonies, and the swifts each keeps within `KEEP_RADIUS` of its point.
@@ -93,14 +94,14 @@ pub(crate) fn plan(shape: &Shape) -> Vec<Colony> {
     let curtains: Vec<f32> = rivers(shape).iter().map(|r| r.angle).collect();
     let mut angles: Vec<(f32, u64)> = Vec::new();
     // the angles clear of the curtains, and of each other while the wall has room
-    for apart in [APART, COLONY_CLEAR] {
+    for clear in [APART, COLONY_CLEAR] {
         for n in 0..ATTEMPTS {
             if angles.len() == COLONIES {
                 break;
             }
             let angle = unit(draw(site, DRAWS + n)) * TAU;
-            if curtains.iter().all(|&c| turn(angle, c) >= COLONY_CLEAR)
-                && angles.iter().all(|&(a, _)| turn(angle, a) >= apart)
+            if curtains.iter().all(|&c| apart(angle, c) >= COLONY_CLEAR)
+                && angles.iter().all(|&(a, _)| apart(angle, a) >= clear)
             {
                 angles.push((angle, n));
             }
@@ -122,12 +123,6 @@ pub(crate) fn plan(shape: &Shape) -> Vec<Colony> {
             }
         })
         .collect()
-}
-
-/// How far apart the angles `a` and `b` are, in radians, from 0 to π.
-fn turn(a: f32, b: f32) -> f32 {
-    let d = (a - b).rem_euclid(TAU);
-    d.min(TAU - d)
 }
 
 /// The points of the colonies on the wall.
@@ -312,10 +307,10 @@ mod tests {
                 let (angle, r) = polar(shape, c.at);
                 assert!((r - wall_at(shape, c.y, angle)).abs() < 0.1);
                 for river in rivers(shape) {
-                    assert!(turn(c.angle, river.angle) >= COLONY_CLEAR);
+                    assert!(apart(c.angle, river.angle) >= COLONY_CLEAR);
                 }
                 for other in &colonies[..k] {
-                    assert!(turn(c.angle, other.angle) >= APART, "{site:?}");
+                    assert!(apart(c.angle, other.angle) >= APART, "{site:?}");
                 }
             }
         }

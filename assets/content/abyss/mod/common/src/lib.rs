@@ -44,7 +44,7 @@ pub use roots::{root_bridges, roots, BridgeCradle, Root, RootBridge, RootKind};
 pub use shape::*;
 pub use site::*;
 pub use traces::{arch, bornes, vire, vire_floor, Arch, Borne, Vire};
-pub use wall::{bed_stone, outline, wall_radius, Stone};
+pub use wall::{outline, wall_radius, Stone};
 
 /// The height the lip is drawn from: the wall recedes under it (`wall::bell`).
 pub const LIP_REF: i32 = 78;
@@ -554,6 +554,28 @@ pub(crate) fn sloped_shape() -> Shape {
 pub(crate) fn tested() -> &'static Shape {
     static SHAPE: std::sync::OnceLock<Shape> = std::sync::OnceLock::new();
     SHAPE.get_or_init(test_shape)
+}
+/// How long the chunks of `shape` take to fill over the flat test ground: all of them, and the
+/// slowest.
+#[cfg(test)]
+pub(crate) fn time_fill(
+    shape: &Shape,
+    chunks: &[[i32; 3]],
+) -> (std::time::Duration, std::time::Duration) {
+    let (mut worst, start) = (std::time::Duration::ZERO, std::time::Instant::now());
+    for &chunk in chunks {
+        let mut cells = [42; 4096];
+        let one = std::time::Instant::now();
+        fill_chunk(
+            shape,
+            chunk,
+            std::hint::black_box(&mut cells),
+            &PALETTE,
+            &|_, _| TEST_GROUND,
+        );
+        worst = worst.max(one.elapsed());
+    }
+    (start.elapsed(), worst)
 }
 /// The shapes of `SITES` over the flat test ground, in their order, made once for every test
 /// that looks at them (each on a thread of its own).

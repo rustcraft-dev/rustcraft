@@ -576,13 +576,6 @@ impl ArchPlan {
         plan
     }
 
-    /// Whether the arch keeps 2 blocks clear of the other needles from its underside's lowest to
-    /// its parapets, and out of the plans of the rivers.
-    #[cfg(test)]
-    fn clear(&self, shape: &Shape) -> bool {
-        self.clash(shape).is_some_and(|cut| cut <= 0.0)
-    }
-
     /// How far into the 2 blocks around the other needles the arch cuts, from its underside's
     /// lowest to its parapets (0 where it keeps clear of them); `None` where it meets the plan
     /// of a river, which no arch may.
@@ -1409,7 +1402,7 @@ pub(crate) mod tests {
                 assert!(apart(v.start, a) >= 0.2, "site {s}: {v:?} by {a}");
             }
             let plan = shape.traces.arch.as_ref().expect("an arch");
-            assert!(plan.clear(&shape), "site {s}: the arch");
+            assert_eq!(plan.clash(&shape), Some(0.0), "site {s}: the arch");
             assert!(under_the_rivers(&shape, v.start, v.top), "site {s}: {v:?}");
             assert!(
                 clear_of_the_arch(Some(plan), v.start, v.top),
@@ -1503,7 +1496,6 @@ pub(crate) mod tests {
                     cells.push([x, hi[1] + 1, z]);
                 }
             }
-            assert_eq!(cells.len(), 2000);
             // and the bracket staircases' shelves, the leaning trees and the nests are in it
             let deep = |at: [i32; 3]| (0..3).all(|k| (lo[k] + 8..=hi[k] - 8).contains(&at[k]));
             for shelf in staircases(shape).iter().flat_map(|s| &s.shelves) {
@@ -1518,8 +1510,6 @@ pub(crate) mod tests {
                 assert!(deep([n.x, n.y, n.z]), "shape {s}: {n:?}");
             }
             for [x, y, z] in cells {
-                let inside = (0..3).all(|k| (lo[k]..=hi[k]).contains(&[x, y, z][k]));
-                assert!(!inside, "({x}, {y}, {z})");
                 let cell = column(shape, x, z, ground(x, z)).cell(y);
                 assert_eq!(cell, Keep, "shape {s}: ({x}, {y}, {z})");
             }

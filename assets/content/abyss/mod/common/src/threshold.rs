@@ -11,9 +11,9 @@
 //! hangs over the window. Its door is a corridor 3 wide and 4 high out to `hall_door`.
 //!
 //! La Fenêtre is every column within `WINDOW_RADIUS` of `W` (`dx² + dz² < 30²`, between the
-//! cells' centres), open from `SLAB_TOP` down to `SLAB_BOTTOM`: the engine's zone of the world's
-//! gravity is that same column, so that no rock of the rim is in it and no air of the window out
-//! of it. On a circle of cells that radius, the rim is flat for 15 cells across where it meets
+//! cells' centres), open from `SLAB_TOP` down to `SLAB_BOTTOM`: the engine's zone that pulls away
+//! from the axis of `W` is that same column, so that no rock of the rim is in it and no air of the
+//! window out of it. On a circle of cells that radius, the rim is flat for 15 cells across where it meets
 //! the axes through `W`: there stand the four pivot bays, each facing ±x or ±z, with their
 //! gravity crystals (`Bay`). Between them, eight basalt ribs line the hole's side, with teal
 //! crystals set in it.
@@ -27,9 +27,11 @@
 
 use std::f32::consts::{FRAC_PI_4, TAU};
 
+use crate::inverted::hash;
 use crate::leaning::{span_at, Planted, Planter, Span};
 use crate::noise::Circle;
-use crate::site::{draw, mix};
+use crate::site::draw;
+use crate::wall::apart;
 use crate::{
     hall_door, window_centre, Cell, Column, Material, Pull, Shape, HALL_DOOR_DISTANCE, HALL_RADIUS,
     LAKE_TOP, SLAB_BOTTOM, SLAB_TOP, WINDOW_RADIUS,
@@ -106,9 +108,7 @@ pub(crate) struct Hall {
     key: u64,
     /// La Fenêtre's centre column.
     pub(crate) w: (i32, i32),
-    /// The door's column, and the unit vector from `W` toward it.
-    #[cfg_attr(not(test), allow(dead_code))]
-    door: (i32, i32),
+    /// The unit vector from `W` toward the door.
     toward_door: (f32, f32),
     /// The dome's radius around `W`.
     radius: Circle,
@@ -119,8 +119,6 @@ pub(crate) struct Hall {
     along: (f32, f32),
     pub(crate) fall: (i32, i32),
     spring: f32,
-    /// The bays, one per axis.
-    pub(crate) bays: [Bay; 4],
     /// The lanterns, the chandelier and the crystals.
     planted: Option<Planted>,
 }
@@ -187,18 +185,6 @@ const BAYS: [Bay; 4] = [
     },
 ];
 
-/// A hash of the cell `(x, y, z)` from the hall's key.
-fn hash(key: u64, salt: u64, x: i32, y: i32, z: i32) -> u64 {
-    let column = u64::from(x as u32) << 32 | u64::from(z as u32);
-    mix(key ^ mix(salt ^ mix(column ^ mix(u64::from(y as u32)))))
-}
-
-/// The angular gap between two angles, in `[0, PI]`.
-fn gap(a: f32, b: f32) -> f32 {
-    let d = (a - b).rem_euclid(TAU);
-    d.min(TAU - d)
-}
-
 /// Draws the plan from the shape planned so far (`Shape::planned`).
 pub(crate) fn plan(shape: &Shape) -> Hall {
     let site = &shape.site;
@@ -211,7 +197,7 @@ pub(crate) fn plan(shape: &Shape) -> Hall {
     // the stream at the diagonal farthest from the door, between two bays
     let stream_angle = (0..4)
         .map(|k| FRAC_PI_4 + k as f32 * TAU / 4.0)
-        .max_by(|&a, &b| gap(a, door_angle).total_cmp(&gap(b, door_angle)))
+        .max_by(|&a, &b| apart(a, door_angle).total_cmp(&apart(b, door_angle)))
         .expect("four diagonals");
     let along = (stream_angle.cos(), stream_angle.sin());
     let fall = (
@@ -225,14 +211,12 @@ pub(crate) fn plan(shape: &Shape) -> Hall {
     let mut hall = Hall {
         key,
         w,
-        door,
         toward_door,
         radius,
         ribs,
         along,
         fall,
         spring: 0.0,
-        bays: BAYS,
         planted: None,
     };
     hall.spring = floor_radius(&hall, stream_angle) + GROTTO_IN;
@@ -259,7 +243,7 @@ fn plant(hall: &Hall, door_angle: f32) -> Option<Planted> {
     let (wx, wz) = hall.w;
     for &angle in &hall.ribs {
         let r = floor_radius(hall, angle) - 2.5;
-        if gap(angle, door_angle) * r < 8.0 {
+        if apart(angle, door_angle) * r < 8.0 {
             continue;
         }
         let (x, z) = (
@@ -283,7 +267,7 @@ fn plant(hall: &Hall, door_angle: f32) -> Option<Planted> {
         planter.put_run(x, z, (CHANDELIER_LOW + 1, top), CHAIN, Material::Chain);
         planter.put(x, CHANDELIER_LOW, z, LIGHT, Material::Lantern);
     }
-    for bay in &hall.bays {
+    for bay in &BAYS {
         for ([x, y, z], pull) in bay.crystals(hall.w) {
             planter.put(x, y, z, LIGHT, Material::GravityCrystal(pull));
         }
@@ -370,8 +354,8 @@ impl ThresholdColumn {
         let side_rib =
             !bay && SIDE_RIBS.iter().any(|&a| {
                 let rib = angle - angle.rem_euclid(TAU / 4.0) + a;
-                gap(angle, rib) * d < SIDE_RIB_HALF
-            }) && stream.is_none_or(|(across, _)| across > FLUME_HALF);
+                apart(angle, rib) * d < SIDE_RIB_HALF
+            }) && stream.is_none();
         let spans = hall
             .planted
             .as_ref()
@@ -502,11 +486,7 @@ fn hall_cell(hall: &Hall, c: &ThresholdColumn, column: &Column, y: i32) -> Optio
             {
                 return Some(Cell::Put(HewnStone));
             }
-            if across <= DOOR_HALF + SHELL
-                && h <= DOOR_ROWS + SHELL as i32
-                && along > 30.0
-                && !dome(hall, c.d, c.angle, y, 0.0)
-            {
+            if h <= DOOR_ROWS + SHELL as i32 && along > 30.0 && !dome(hall, c.d, c.angle, y, 0.0) {
                 return Some(Cell::Face(Material::Gloomrock));
             }
         }
@@ -523,7 +503,10 @@ fn hall_cell(hall: &Hall, c: &ThresholdColumn, column: &Column, y: i32) -> Optio
     if dome(hall, c.d, c.angle, y, 0.0) {
         // the ribs, standing out of the dome's face
         if !dome(hall, c.d, c.angle, y, -RIB_DEPTH)
-            && hall.ribs.iter().any(|&a| gap(c.angle, a) * c.d < RIB_HALF)
+            && hall
+                .ribs
+                .iter()
+                .any(|&a| apart(c.angle, a) * c.d < RIB_HALF)
         {
             return Some(Cell::Put(PolishedBasalt));
         }
@@ -578,7 +561,7 @@ pub(crate) mod tests {
     impl<'a> Rim<'a> {
         pub(crate) fn new(shape: &'a Shape) -> Self {
             let hall = hall(shape).expect("a hall");
-            let crystals = hall.bays.iter().flat_map(|b| b.crystals(hall.w)).collect();
+            let crystals = BAYS.iter().flat_map(|b| b.crystals(hall.w)).collect();
             Self {
                 shape,
                 w: hall.w,
@@ -618,8 +601,9 @@ pub(crate) mod tests {
                 .any(|x| (lo[1]..=hi[1]).any(|y| (lo[2]..=hi[2]).any(|z| self.solid([x, y, z]))))
         }
 
-        /// The zones the worldgen declares: la Fenêtre's column pulls down, the rest of the
-        /// cavern up, from `DIVIDE_Y` to `SLAB_TOP`; the world's down elsewhere.
+        /// The zones the worldgen declares: the cavern pulls up from `DIVIDE_Y` to `SLAB_TOP`,
+        /// the world's down elsewhere. But la Fenêtre's column, `Outward` in the game, is down
+        /// here: only the crystals' fields may turn a body there.
         fn zone(&self, [x, y, z]: [i32; 3]) -> Pull {
             let (dx, dz) = (x - self.w.0, z - self.w.1);
             let site = self.shape.site;
@@ -708,7 +692,7 @@ pub(crate) mod tests {
                     .or_insert_with(|| column(&shape, x, z, TEST_GROUND));
                 c.cell(y) == Cell::Air
             };
-            let (dx, dz) = hall.door;
+            let (dx, dz) = hall_door(&shape.site);
             let mut seen = std::collections::HashSet::new();
             let mut todo: Vec<[i32; 3]> = (FLOOR..FLOOR + DOOR_ROWS)
                 .map(|y| [dx, y, dz])
@@ -741,7 +725,7 @@ pub(crate) mod tests {
             assert!(
                 out,
                 "{site:?}: no way of air out of the door at {:?}",
-                hall.door
+                (dx, dz)
             );
         }
     }
@@ -753,7 +737,7 @@ pub(crate) mod tests {
         let (wx, wz) = hall.w;
         let cell = |x, y, z| column(shape, x, z, TEST_GROUND).cell(y);
         // the door's column is open from the floor up 4, over la Dalle
-        let (dx, dz) = hall.door;
+        let (dx, dz) = hall_door(&shape.site);
         for y in SLAB_TOP + 1..=SLAB_TOP + 4 {
             assert_eq!(cell(dx, y, dz), Cell::Air, "the door at {y}");
         }
@@ -794,7 +778,7 @@ pub(crate) mod tests {
     #[test]
     fn la_fenetre_is_open_through_la_dalle_and_the_zone_is_its_column() {
         // within 30 of W la Dalle is open from its top to its bottom, but for the flume and the
-        // ribs; out of it, rock: no air of the hole out of the zone pulling down
+        // ribs; out of it, rock: no air of the hole out of its zone
         for site in [SITES[0], SITES[2]] {
             let shape = Shape::new(site, &|_, _| TEST_GROUND);
             let hall = hall(&shape).expect("a hall");
@@ -835,7 +819,7 @@ pub(crate) mod tests {
             let rim = Rim::new(&shape);
             let hall = hall(&shape).expect("a hall");
             let w = hall.w;
-            for bay in &hall.bays {
+            for bay in &BAYS {
                 let what = format!("{site:?}, bay {:?}", bay.out);
                 // each crystal in an air cell, its holder the `pull` way solid
                 for ([x, y, z], pull) in bay.crystals(w) {

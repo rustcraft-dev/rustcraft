@@ -978,15 +978,14 @@ design, with its numbers, is `docs/rfcs/abyss-rim-v2.md` for the first layer and
 
   `mod-test` is for iterating: about 8 s to rebuild after an edit of `common`, against 40 to
   65 s in `--release` (LTO, one codegen unit), and the tests run as fast. Add `-- --ignored
-  fill`, in `--release`, on a quiet machine for the gates of the pack's time, five ignored
+  fill`, in `--release`, on a quiet machine for the gates of the pack's time, four ignored
   timings (a chunk is allowed 100 ms in the game, `generate_ms`):
   `filling_a_thousand_region_chunks_takes_under_two_seconds` (1000 chunks spread over the
   whole region under 2 s, none over 100 ms),
   `filling_a_thousand_wall_chunks_takes_under_a_second_and_a_half` (1000 chunks across the
   wall, the worst case, under 1.5 s, none over 100 ms),
-  `filling_a_thousand_chunks_takes_under_two_seconds` (1000 chunks of the woods under 2 s, and
-  6400 `surface` columns under 100 ms), `filling_the_needles_chunks_takes_under_a_second`
-  (none over 100 ms, le Doigt's canopy chunk included) and
+  `filling_the_needles_chunks_takes_under_a_second` (none over 100 ms, le Doigt's canopy chunk
+  included) and
   `filling_the_rivers_chunks_takes_under_a_second` (none over 100 ms). The pack in the real
   server is tested by `crates/server/tests/abyss_pack.rs`, whose ignored
   `the_gameplay_init_takes_under_400_ms` (`-- --ignored init`) loads the gameplay on four seeds

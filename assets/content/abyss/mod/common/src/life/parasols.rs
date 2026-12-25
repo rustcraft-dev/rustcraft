@@ -23,7 +23,7 @@ use super::{
     clock, distance, hash, polar, remember, unit, wall_at, Hatched, Order, Seen, View, P3,
     THINK_SECONDS, THINK_TICKS,
 };
-use crate::{band, outline, Band, Shape, VEIL_TOP};
+use crate::{outline, Shape, REGION_TOP, VEIL_TOP};
 
 /// The parasols near a player, at most, and how near.
 pub const CAP: u32 = 30;
@@ -191,10 +191,8 @@ pub fn spawns(
     for (n, player) in players.iter().enumerate() {
         let [px, py, pz] = player.at;
         let (angle, r) = polar(shape, player.at);
-        let cell = [px, py, pz].map(|v| v.floor() as i32);
-        let inside = band(&shape.site, cell[0], cell[1], cell[2]) == Some(Band::Rim)
-            && r < outline(shape, angle)
-            && py > VEIL_TOP as f32;
+        let inside =
+            r < outline(shape, angle) && py > VEIL_TOP as f32 && py.floor() as i32 <= REGION_TOP;
         if !inside || count_near(player.at, CAP_RADIUS) >= CAP {
             continue;
         }

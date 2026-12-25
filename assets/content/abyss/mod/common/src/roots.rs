@@ -292,9 +292,6 @@ fn balls(points: &[P3], radius: &dyn Fn(f32, f32) -> f32) -> (Vec<[f32; 4]>, f32
         lengths.push(total);
     }
     let mut out = Vec::new();
-    if points.len() < 2 {
-        return (out, total);
-    }
     let (mut s, mut i) = (0.0, 0);
     loop {
         while i + 2 < lengths.len() && lengths[i + 1] < s {
@@ -441,9 +438,7 @@ fn nodules(
         let at = (k as f32 + 0.5 + 0.6 * (unit(site, n + 2 * k) - 0.5)) * AMBER_EVERY;
         let last = line.len().saturating_sub(1);
         let i = (((at / length.max(1.0)) * last as f32).round() as usize).min(last);
-        let Some(&[x, y, z, r]) = line.get(i) else {
-            continue;
-        };
+        let [x, y, z, r] = line[i];
         let d = side(n + 2 * k + 1, i);
         let radius = uniform(site, n + 2 * k + 1, AMBER);
         let c = [0, 1, 2].map(|j| [x, y, z][j] + d[j] * (r - AMBER_SUNK));
@@ -1124,9 +1119,6 @@ fn bridge_at(
     let site = &shape.site;
     let plans = &shape.needles.plans;
     let span = (ej[0] - ei[0]).hypot(ej[2] - ei[2]);
-    if !(SPAN_LEAST..=APART.1).contains(&span) {
-        return None;
-    }
     let (cx, cz) = ((ej[0] - ei[0]) / span, (ej[2] - ei[2]) / span);
     let p0 = [ei[0] - cx * INSET, ei[1], ei[2] - cz * INSET];
     let p3 = [ej[0] + cx * INSET, ej[1], ej[2] + cz * INSET];
@@ -1456,9 +1448,9 @@ fn build_bridge(
             uniform(site, n + 300, CRADLE_ALONG),
             uniform(site, n + 301, CRADLE_ACROSS),
         );
-        let tops = bottoms.clone();
-        let under = move |x: i32, z: i32, from: i32| {
-            tops.get(&(x, z))
+        let under = |x: i32, z: i32, from: i32| {
+            bottoms
+                .get(&(x, z))
                 .map(|&(_, hi)| hi)
                 .filter(|&hi| hi < from)
                 .unwrap_or(from - 13)
@@ -1586,8 +1578,7 @@ fn plan_aerial(shape: &Shape, roots: &mut Roots, planter: &mut Planter) {
                     let a = unit(site, d) * TAU;
                     [a.cos(), 0.0, a.sin()]
                 };
-                let line = main.line.clone();
-                nodules(shape, planter, &line, length, m + 500, &side);
+                nodules(shape, planter, &main.line, length, m + 500, &side);
                 placed.push((x, z));
                 roots.feet.push((x, z, reach));
                 break;

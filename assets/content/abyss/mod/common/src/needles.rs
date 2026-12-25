@@ -1265,6 +1265,7 @@ pub(crate) mod tests {
 
     use crate::ledges::tests::{hashed_shape, in_plan};
     use crate::rivers::tests::footprint;
+    use crate::wall::bed;
     use crate::*;
     use {Cell::*, Material::*};
 
@@ -1439,7 +1440,7 @@ pub(crate) mod tests {
                 for y in ground - 3..ground {
                     assert_eq!(of(y), Put(Dirt), "{what}: y {y}");
                 }
-                let stone = bed_stone(shape, ground - 4, c.angle);
+                let (stone, _) = bed(shape, ground - 4, c.angle);
                 assert_eq!(of(ground - 4), Put(Stone(stone)), "{what}");
             }
         }
@@ -1693,7 +1694,7 @@ pub(crate) mod tests {
     fn filling_the_needles_chunks_takes_under_a_second() {
         // the chunks across each needle at its top, its flank, in the Veil and in the woods,
         // and the chunk through le Doigt's canopy
-        use std::time::{Duration, Instant};
+        use std::time::Duration;
         let shape = tested();
         let mut chunks: Vec<[i32; 3]> = Vec::new();
         for n in needles(shape) {
@@ -1713,30 +1714,14 @@ pub(crate) mod tests {
                 }
             }
         }
-        let fill = |chunk: [i32; 3]| {
-            let mut cells = [42; 4096];
-            let one = Instant::now();
-            fill_chunk(
-                shape,
-                chunk,
-                std::hint::black_box(&mut cells),
-                &PALETTE,
-                &|_, _| TEST_GROUND,
-            );
-            one.elapsed()
-        };
-        let (mut worst, start) = (Duration::ZERO, Instant::now());
-        for &chunk in &chunks {
-            worst = worst.max(fill(chunk));
-        }
-        let took = start.elapsed();
+        let (took, worst) = time_fill(shape, &chunks);
         let doigt = needles(shape)
             .iter()
             .find(|n| n.top == DOIGT_TOP)
             .expect("le Doigt");
         let giant = shape.needles.plans[0].giant.as_ref().expect("its giant");
         let canopy = [giant.x, giant.base + giant.height, giant.z].map(|v| v.div_euclid(16));
-        let crown = fill(canopy);
+        let (crown, _) = time_fill(shape, &[canopy]);
         println!(
             "{} needle chunks in {took:?} ({:?} a chunk, the slowest {worst:?}); le Doigt's \
              canopy chunk {canopy:?} (top {}) in {crown:?}",

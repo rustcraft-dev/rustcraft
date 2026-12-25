@@ -18,6 +18,7 @@ use std::f32::consts::TAU;
 use super::{hash, smooth, unit, Pillar, BED_SKIN};
 use crate::noise::{plane, Circle};
 use crate::site::{draw, mix};
+use crate::wall::apart;
 use crate::{Cell, Column, Material, Site, Stone, LAKE_TOP, SLAB_BOTTOM};
 
 /// The wall's radius from the centre column: its mean and how much it wavers (`N(θ; 13)`).
@@ -132,12 +133,6 @@ pub(crate) struct WallColumn {
     band: i32,
 }
 
-/// The angular gap between two angles, in `[0, PI]`.
-fn gap(a: f32, b: f32) -> f32 {
-    let d = (a - b).rem_euclid(TAU);
-    d.min(TAU - d)
-}
-
 impl Cavern {
     pub(crate) fn new(site: &Site, w: (i32, i32)) -> Self {
         let key = draw(site, KEY);
@@ -161,7 +156,7 @@ impl Cavern {
             let reach = s.half / (BASE - BASE_WAVER - LEAN) + TAU / BUCKETS as f32;
             for (b, bucket) in buckets.iter_mut().enumerate() {
                 let angle = (b as f32 + 0.5) * TAU / BUCKETS as f32;
-                if gap(angle, s.angle) <= reach + TAU / BUCKETS as f32 {
+                if apart(angle, s.angle) <= reach + TAU / BUCKETS as f32 {
                     bucket.push(i as u16);
                 }
             }
@@ -275,7 +270,7 @@ impl Cavern {
             .iter()
             .filter_map(|&i| {
                 let s = &self.spires[i as usize];
-                let along = gap(angle, s.angle) * base;
+                let along = apart(angle, s.angle) * base;
                 (along < s.half).then_some((i, along))
             })
             .collect();

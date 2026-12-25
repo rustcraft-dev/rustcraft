@@ -700,7 +700,7 @@ mod tests {
     fn filling_a_thousand_wall_chunks_takes_under_a_second_and_a_half() {
         // the worst case: 1000 chunks each across the wall, from the lip down past the Veil,
         // with their skin, moss, lianas and shrubs
-        use std::time::{Duration, Instant};
+        use std::time::Duration;
         let shape = test_shape();
         let mut chunks = Vec::new();
         for k in 0..50 {
@@ -711,20 +711,7 @@ mod tests {
                 chunks.push(place((r * angle.cos()) as i32, y, (r * angle.sin()) as i32).1);
             }
         }
-        let (mut worst, start) = (Duration::ZERO, Instant::now());
-        for &chunk in &chunks {
-            let mut cells = [42; 4096];
-            let one = Instant::now();
-            fill_chunk(
-                &shape,
-                chunk,
-                std::hint::black_box(&mut cells),
-                &PALETTE,
-                &|_, _| TEST_GROUND,
-            );
-            worst = worst.max(one.elapsed());
-        }
-        let took = start.elapsed();
+        let (took, worst) = time_fill(&shape, &chunks);
         println!(
             "{} wall chunks in {took:?} ({:?} a chunk, the slowest {worst:?})",
             chunks.len(),

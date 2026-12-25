@@ -18,6 +18,8 @@
 //! around its egg point, anywhere in the world, and is never removed (the `think_hatched`s).
 //! Its wyverns are fed and tamed as the wild ones.
 
+use std::collections::BTreeMap;
+
 use common::life::deep::Probe;
 use common::life::parasols::{self, Parasol};
 use common::life::prowlers::{self, Prowler};
@@ -27,7 +29,7 @@ use common::life::swifts::{self, Swift};
 use common::life::tortoises::{self, Tortoise};
 use common::life::weavers::{self, Spot, Weaver, Web};
 use common::life::wyverns::{self, State, Wyvern};
-use common::life::{self, Order, Seen, View, P3, PLAYER_HALF_HEIGHT, THINK_TICKS};
+use common::life::{self, Order, Seen, View, P3, THINK_TICKS};
 use common::{Box3, Shape, REACH};
 use rustcraft_modapi::prelude::*;
 use rustcraft_modapi::{content, terrain};
@@ -88,7 +90,7 @@ pub struct Abyss {
     fruit: ItemId,
     /// The fruits each wild wyvern was fed, by id. Not saved: a restart starts the count again,
     /// while a tamed wyvern keeps its owner with the engine's mob.
-    fed: Vec<(u128, u8)>,
+    fed: BTreeMap<u128, u8>,
     /// The creatures under the Veil: the kinds of the tortoise and the weaver, what each
     /// remembers, and the blocks and items they live by.
     tortoise: MobKind,
@@ -112,7 +114,7 @@ pub struct Abyss {
     serpent: MobKind,
     ring: Ring,
     serpents: Vec<(u128, Serpent)>,
-    trust: Vec<(PlayerId, Trust)>,
+    trust: BTreeMap<PlayerId, Trust>,
     serpent_day: Option<u64>,
     falls: Vec<(PlayerId, P3, u64)>,
     catches: Vec<(PlayerId, Catch)>,
@@ -503,14 +505,11 @@ impl Abyss {
             }
             let Some(feet) = serpents::set_down(shape, catch.hold, &probe) else {
                 // no ground loaded: held a while more, then let go
-                let held = catch
-                    .held(now.saturating_sub(2 * serpents::HOLD_TICKS))
-                    .is_some();
-                if held {
-                    let [x, y, z] = catch.hold;
-                    players::teleport(player, vec3([x, y - PLAYER_HALF_HEIGHT, z]));
+                let held = catch.held(now.saturating_sub(2 * serpents::HOLD_TICKS));
+                if let Some(feet) = held {
+                    players::teleport(player, vec3(feet));
                 }
-                return held;
+                return held.is_some();
             };
             players::teleport(player, vec3(feet));
             client::play_sound("mob/abyss_serpent/cry2", vec3(catch.under()), 1.0);
@@ -532,7 +531,7 @@ impl Abyss {
             {
                 continue;
             }
-            let Some((_, trust)) = self.trust.iter_mut().find(|(known, _)| *known == player) else {
+            let Some(trust) = self.trust.get_mut(&player) else {
                 continue;
             };
             if trust.may_catch(now) {
@@ -580,11 +579,7 @@ impl Abyss {
     /// A right click on the serpent: a lantern fruit in hand feeds it, and the fifth makes it
     /// trust the player; one that trusts the player already says so, and eats no more.
     fn feed_serpent(&mut self, player: PlayerId, mob: MobId) {
-        if self
-            .trust
-            .iter()
-            .any(|(known, trust)| *known == player && trust.trusted())
-        {
+        if self.trust.get(&player).is_some_and(Trust::trusted) {
             client::action_bar_lang(player, &client::lang("abyss.serpent.trusted", &[]));
             return;
         }
@@ -593,13 +588,7 @@ impl Abyss {
         {
             return;
         }
-        let trust = match self.trust.iter_mut().find(|(known, _)| *known == player) {
-            Some((_, trust)) => trust,
-            None => {
-                self.trust.push((player, Trust::default()));
-                &mut self.trust.last_mut().expect("pushed above").1
-            }
-        };
+        let trust = self.trust.entry(player).or_default();
         let fed = trust.feed().unwrap_or(serpents::FEEDS);
         if let Some(at) = mobs::position(mob) {
             client::play_sound("mob/abyss_serpent/cry1", at, 0.8);
@@ -719,7 +708,6 @@ impl Gameplay for Abyss {
         // the falls into the Veil are watched every think; the rest, every look
         reg.every(THINK_TICKS as u32);
         reg.on_blocks();
-        // its right clicks are the pack's: feeding it, riding it once tamed
         let (swift, parasol) = (mob("abyss_swift"), mob("abyss_parasol"));
         let (wyvern, matriarch) = (mob("abyss_wyvern"), mob("abyss_matriarch"));
         let (tortoise, weaver) = (mob("abyss_tortoise"), mob("abyss_weaver"));
@@ -730,10 +718,8 @@ impl Gameplay for Abyss {
         ] {
             reg.think(kind);
         }
-        // a tortoise's right click is its harvest
         reg.on_use_mob(wyvern);
         reg.on_use_mob(tortoise);
-        // the serpent's, its feeding
         reg.on_use_mob(serpent);
         // the chat suggests the creatures from it
         let choices = CREATURES.join("|");
@@ -762,7 +748,7 @@ impl Gameplay for Abyss {
             wyvern_days: Vec::new(),
             matriarch_days: Vec::new(),
             fruit: item("abyss_lantern_fruit"),
-            fed: Vec::new(),
+            fed: BTreeMap::new(),
             tortoise,
             weaver,
             tortoises: Vec::new(),
@@ -774,7 +760,7 @@ impl Gameplay for Abyss {
             snatchers: Vec::new(),
             serpent,
             serpents: Vec::new(),
-            trust: Vec::new(),
+            trust: BTreeMap::new(),
             serpent_day: None,
             falls: Vec::new(),
             catches: Vec::new(),
@@ -947,13 +933,7 @@ impl Gameplay for Abyss {
             return;
         }
         let id = id_of(mob);
-        let fed = match self.fed.iter_mut().find(|(fed, _)| *fed == id) {
-            Some((_, count)) => count,
-            None => {
-                self.fed.push((id, 0));
-                &mut self.fed.last_mut().expect("pushed above").1
-            }
-        };
+        let fed = self.fed.entry(id).or_default();
         *fed += 1;
         let count = *fed;
         let at = mobs::position(mob);
@@ -966,7 +946,7 @@ impl Gameplay for Abyss {
             client::action_bar_lang(player, &text);
             return;
         }
-        self.fed.retain(|(fed, _)| *fed != id);
+        self.fed.remove(&id);
         if mobs::tame(mob, Some(player)) {
             client::action_bar_lang(player, &client::lang("abyss.wyvern.tamed", &[]));
         }
@@ -1109,7 +1089,7 @@ impl Gameplay for Abyss {
             trust: self
                 .trust
                 .iter()
-                .map(|&(player, t)| (player, t.fed, t.caught))
+                .map(|(&player, t)| (player, t.fed, t.caught))
                 .collect(),
         })
     }

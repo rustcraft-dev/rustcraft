@@ -369,14 +369,6 @@ pub fn wall_radius(shape: &Shape, y: i32, angle: f32) -> f32 {
     WallAngle::new(shape, angle).radius(shape, y)
 }
 
-/// The stone of the bed at `y` and the world angle `angle`.
-pub fn bed_stone(shape: &Shape, y: i32, angle: f32) -> Stone {
-    shape
-        .wall
-        .bed((y as f32 + dip(shape, angle)).floor() as i32)
-        .stone
-}
-
 /// The stone of the bed at `y` and the world angle `angle`, and how far that bed is set back.
 pub(crate) fn bed(shape: &Shape, y: i32, angle: f32) -> (Stone, f32) {
     let bed = shape
@@ -806,8 +798,7 @@ fn skin(column: &Column, y: i32) -> Material {
     {
         Material::Moss
     } else {
-        let dipped = (y as f32 + column.wall.at.dip).floor() as i32;
-        Material::Stone(column.shape.wall.bed(dipped).stone)
+        column_stone(column, y)
     }
 }
 
@@ -1049,7 +1040,7 @@ mod tests {
     use std::collections::HashMap;
     use std::f32::consts::TAU;
 
-    use super::{wall_cell, LIP_ROWS};
+    use super::{bed, wall_cell, LIP_ROWS};
     use crate::*;
     use {Cell::*, Material::*};
 
@@ -1100,7 +1091,7 @@ mod tests {
         let shape = test_shape();
         let changes = |angle: f32| -> Vec<i32> {
             (-90..78)
-                .filter(|&y| bed_stone(&shape, y, angle) != bed_stone(&shape, y + 1, angle))
+                .filter(|&y| bed(&shape, y, angle).0 != bed(&shape, y + 1, angle).0)
                 .collect()
         };
         let (here, there) = (changes(0.5), changes(1.5));
