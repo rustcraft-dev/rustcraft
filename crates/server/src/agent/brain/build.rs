@@ -18,16 +18,15 @@ use shared::world::{BlockData, BlockHitbox, BlockId, ChunkMap, ItemId, SIX_OFFSE
 use shared::{HOTBAR_SLOTS, TICKS_PER_SECOND};
 
 use super::skill::{Skill, SkillCtx, Step};
+use super::skills::{centre, is_solid, WORK_REACH};
 use crate::agent::shapes::{self, ShapeOrder};
-use crate::bots::{BotOrders, BLOCK_REACH};
+use crate::bots::BotOrders;
 use crate::world_edit::CellEdit;
 
 /// The most cells a plan of a body holds.
 pub const MOST_BUILD_CELLS: usize = 4096;
 /// How high above the ground under it a block is laid without scaffolding, in blocks.
 const REACH_UP: i32 = 3;
-/// How near to the eyes a cell must be to be laid or broken without walking, in blocks.
-const WORK_REACH: f32 = BLOCK_REACH - 0.5;
 /// How long one move may take before the build fails, in seconds.
 const MOVE_SECONDS: u32 = 30;
 /// The slot of the hotbar the body takes the blocks of the plan in, when none holds them.
@@ -91,12 +90,6 @@ pub fn turned_cells_of(
         ));
     }
     Ok(cells)
-}
-
-fn is_solid(chunks: &ChunkMap, cell: IVec3) -> bool {
-    chunks
-        .get_block(cell)
-        .is_some_and(|block| !matches!(block.id.get_hitbox(), BlockHitbox::None))
 }
 
 /// Whether a block may be laid in `cell`: it is empty, or holds what gives way to a block.
@@ -730,9 +723,7 @@ impl Skill for BuildSkill {
     }
 
     fn tick(&mut self, ctx: &SkillCtx) -> Step {
-        let Some(player) = ctx.player() else {
-            return Step::Failed("the body left the world".to_string());
-        };
+        let player = ctx.player();
         if player.is_dead() {
             return Step::Failed("the body died".to_string());
         }
@@ -777,7 +768,6 @@ impl Skill for BuildSkill {
             return Step::Orders(BotOrders::default());
         }
         let eyes = player.standing_eyes();
-        let centre = |cell: IVec3| cell.as_vec3() + Vec3::splat(0.5);
         let mut orders = BotOrders::default();
         match step {
             Move::Lay { cell, .. } if !is_free(chunks, cell) => {

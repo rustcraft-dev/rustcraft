@@ -11,8 +11,8 @@ use shared::world::{BlockId, ItemId, ToolKind};
 use shared::DAY_DURATION_IN_TICKS;
 
 use super::{
-    block_at, break_orders, centre, count, feet_cell, go_orders, hold, idle, in_reach, is_liquid,
-    is_solid, place_orders, slot_of, support_cells, walk_near, ActionGate, Hold, Ticks,
+    block_at, break_orders, centre, count, feet_cell, go_orders, idle, in_hand, in_reach,
+    is_liquid, is_solid, place_held, slot_of, support_cells, walk_near, ActionGate, Ticks,
 };
 use crate::agent::brain::skill::{Skill, SkillCtx, Step};
 use crate::bots::BotOrders;
@@ -111,7 +111,7 @@ impl Farm {
     /// Lays out the field around the body: the cells by water first, then the nearest.
     fn lay_out(&mut self, ctx: &SkillCtx, from: IVec3) {
         let chunks = &ctx.world_map.chunks;
-        let underfoot = ctx.player().map(support_cells).unwrap_or_default();
+        let underfoot = support_cells(ctx.player());
         let mut cells: Vec<IVec3> = (-FIELD_REACH..=FIELD_REACH)
             .flat_map(|x| {
                 (-2..=0).flat_map(move |y| {
@@ -172,12 +172,7 @@ impl Skill for Farm {
     }
 
     fn tick(&mut self, ctx: &SkillCtx) -> Step {
-        let Some(player) = ctx.player() else {
-            return Step::Failed("the body is not in the world".to_string());
-        };
-        if player.is_dead() {
-            return Step::Failed("the body died".to_string());
-        }
+        let player = ctx.player();
         if !self.gate.ready(ctx) {
             return idle();
         }
@@ -271,12 +266,9 @@ impl Skill for Farm {
                 ) else {
                     return Step::Failed("no hoe held to till the field".to_string());
                 };
-                let slot = match hold(slot) {
-                    Hold::Slot(slot) => slot,
-                    Hold::Bring(action) => {
-                        self.gate.sent();
-                        return Step::Actions(vec![action]);
-                    }
+                let slot = match in_hand(&mut self.gate, slot) {
+                    Ok(slot) => slot,
+                    Err(step) => return step,
                 };
                 let top = cell.as_vec3() + Vec3::new(0.5, 1.0, 0.5);
                 Step::Orders(BotOrders {
@@ -291,13 +283,7 @@ impl Skill for Farm {
                 let Some(slot) = slot_of(player, |item| item == self.seed, |_| 0) else {
                     return idle();
                 };
-                match hold(slot) {
-                    Hold::Slot(slot) => Step::Orders(place_orders(player, crop, slot)),
-                    Hold::Bring(action) => {
-                        self.gate.sent();
-                        Step::Actions(vec![action])
-                    }
-                }
+                place_held(player, &mut self.gate, crop, slot)
             }
         }
     }

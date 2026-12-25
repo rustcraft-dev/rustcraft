@@ -44,6 +44,7 @@ use serde_json::{json, Map, Value};
 use shared::claude::ThreadId;
 
 use super::claude::Event;
+use super::write_whole;
 pub use request::{Origin, Outcome, Request, Setup, TurnEnd};
 
 /// The folder of the sessions, in that of the bridge (`super::AGENT_DIR`).
@@ -394,8 +395,8 @@ impl BlackBox {
         let text = serde_json::to_string_pretty(&incident).unwrap_or_default();
         let bytes = (text.len() + cells.len()) as u64;
         recorder.writing(|session| {
-            write_whole(&dir.join("incident.json"), &text)?;
-            write_whole(&dir.join("cells.ron"), cells)?;
+            write_whole(&dir.join("incident.json"), &text, false)?;
+            write_whole(&dir.join("cells.ron"), cells, false)?;
             session.cost.bytes += bytes;
             Ok(())
         });
@@ -566,7 +567,7 @@ impl Session {
         };
         let text = serde_json::to_string_pretty(&request.view()).unwrap_or_default();
         let dir = self.request_dir(req);
-        write_whole(&dir.join(REQUEST_FILE), &text)?;
+        write_whole(&dir.join(REQUEST_FILE), &text, false)?;
         self.cost.bytes += text.len() as u64;
         Ok(())
     }
@@ -673,7 +674,7 @@ impl Recorder {
             });
             session.head["requests"] = json!(session.requests.len());
             let text = serde_json::to_string_pretty(&session.head).unwrap_or_default();
-            write_whole(&session.dir.join(SESSION_FILE), &text)
+            write_whole(&session.dir.join(SESSION_FILE), &text, false)
         });
     }
 
@@ -817,16 +818,6 @@ fn weight(dir: &Path) -> u64 {
             _ => entry.metadata().map_or(0, |meta| meta.len()),
         })
         .sum()
-}
-
-/// Writes `text` to `file` through a file beside it renamed over it: never read half written.
-fn write_whole(file: &Path, text: &str) -> std::io::Result<()> {
-    if let Some(dir) = file.parent() {
-        std::fs::create_dir_all(dir)?;
-    }
-    let partial = file.with_extension("partial");
-    std::fs::write(&partial, text)?;
-    std::fs::rename(&partial, file)
 }
 
 /// `value` with each string longer than `most` bytes cut, saying how long it was.

@@ -130,7 +130,7 @@ impl Settings {
             return Ok(());
         }
         let text = serde_json::to_string_pretty(&Self::default()).unwrap_or_default();
-        super::write_private(&file, &text)
+        super::write_whole(&file, &text, true)
     }
 
     /// The model of the part `role`, if one was set and is a name the CLI may take.

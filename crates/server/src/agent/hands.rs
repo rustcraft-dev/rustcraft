@@ -24,6 +24,8 @@ use shared::world::raycast::raycast;
 use shared::world::{ChunkMap, MobId, ServerMob};
 use shared::{HOTBAR_SLOTS, MAX_INVENTORY_ACTIONS_PER_INPUT, REALTIME_TICKS_PER_SECOND};
 
+use crate::bots::centre;
+
 /// The most steps of an `act`.
 pub const MAX_STEPS: usize = 32;
 /// The most inventory actions of a step.
@@ -218,10 +220,6 @@ impl Step {
         }
         Ok(())
     }
-}
-
-fn centre(cell: IVec3) -> Vec3 {
-    cell.as_vec3() + Vec3::splat(0.5)
 }
 
 /// The mob of the id `id`, as `here` writes it.

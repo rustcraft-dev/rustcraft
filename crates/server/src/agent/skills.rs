@@ -180,14 +180,9 @@ impl Library {
         let Some(dir) = dir else {
             return Ok(());
         };
-        std::fs::create_dir_all(dir)?;
         let file = dir.join(format!("{}.json", slug(&skill.name)));
-        let partial = file.with_extension("partial");
-        std::fs::write(
-            &partial,
-            serde_json::to_string_pretty(skill).unwrap_or_default(),
-        )?;
-        std::fs::rename(partial, file)
+        let text = serde_json::to_string_pretty(skill).unwrap_or_default();
+        super::write_whole(&file, text, false)
     }
 
     /// Keeps `candidate`, whose work `by` checked: in the world's library, and in the global

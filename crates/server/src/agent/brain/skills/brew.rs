@@ -13,8 +13,8 @@ use shared::world::{BlockId, ItemId};
 
 use super::craft::{get_station, load, pick_up, Station, StationSearch, STATION_TICKS};
 use super::{
-    block_at, centre, count, feet_cell, go_orders, hold, idle, in_reach, is_solid, seen_blocks,
-    slot_of, walk_near, ActionGate, Hold, Ticks,
+    block_at, centre, count, feet_cell, go_orders, idle, in_hand, in_reach, is_solid, seen_blocks,
+    slot_of, walk_near, ActionGate, Ticks,
 };
 use crate::agent::brain::horizon;
 use crate::agent::brain::skill::{Skill, SkillCtx, Step};
@@ -102,9 +102,7 @@ impl Skill for Fill {
     }
 
     fn tick(&mut self, ctx: &SkillCtx) -> Step {
-        let Some(player) = ctx.player() else {
-            return Step::Failed("the body is not in the world".to_string());
-        };
+        let player = ctx.player();
         if player.is_dead() {
             return Step::Failed("the body died".to_string());
         }
@@ -172,12 +170,9 @@ impl Skill for Fill {
         if self.ticks.tick() > FILL_TICKS * self.count {
             return Step::Failed("the vials could not be filled at the water".to_string());
         }
-        let slot = match hold(vial) {
-            Hold::Slot(slot) => slot,
-            Hold::Bring(action) => {
-                self.gate.sent();
-                return Step::Actions(vec![action]);
-            }
+        let slot = match in_hand(&mut self.gate, vial) {
+            Ok(slot) => slot,
+            Err(step) => return step,
         };
         if !in_reach(player, water) {
             let to = shore_of(chunks, water)
@@ -285,9 +280,7 @@ impl Skill for Distil {
     }
 
     fn tick(&mut self, ctx: &SkillCtx) -> Step {
-        let Some(player) = ctx.player() else {
-            return Step::Failed("the body is not in the world".to_string());
-        };
+        let player = ctx.player();
         if player.is_dead() {
             return Step::Failed("the body died".to_string());
         }

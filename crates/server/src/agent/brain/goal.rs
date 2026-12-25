@@ -756,10 +756,7 @@ impl Skill for Pursue {
     }
 
     fn tick(&mut self, ctx: &SkillCtx) -> Step {
-        let Some(player) = ctx.player() else {
-            self.end(GoalState::Impossible("the body left the world".to_string()));
-            return Step::Failed("the body is not in the world".to_string());
-        };
+        let player = ctx.player();
         let feet = feet_cell(player);
         if on_open_ground(&ctx.world_map.chunks, feet) {
             self.surface_y = Some(feet.y);
@@ -1102,9 +1099,7 @@ impl Skill for Take {
     }
 
     fn tick(&mut self, ctx: &SkillCtx) -> Step {
-        let Some(player) = ctx.player() else {
-            return Step::Failed("the body is not in the world".to_string());
-        };
+        let player = ctx.player();
         if player.game_mode != GameMode::Creative {
             return Step::Failed("only a body in creative takes from the catalog".to_string());
         }

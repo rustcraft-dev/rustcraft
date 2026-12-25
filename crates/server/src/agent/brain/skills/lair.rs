@@ -88,7 +88,7 @@ const SPIN_TICKS: u32 = 40;
 /// The middle of the ground of the lair the compass of a body points at, if it holds one and the
 /// world has a lair; none yet while `waited` is short.
 pub fn compass_points(ctx: &SkillCtx, waited: &mut Ticks) -> Result<Option<IVec3>, String> {
-    let player = ctx.player().ok_or("the body is not in the world")?;
+    let player = ctx.player();
     if count(player, ItemId::DepthsCompass) == 0 {
         return Err("no depths compass held to follow".to_string());
     }
@@ -141,12 +141,7 @@ impl Skill for ToTheLair {
     }
 
     fn tick(&mut self, ctx: &SkillCtx) -> Step {
-        let Some(player) = ctx.player() else {
-            return Step::Failed("the body is not in the world".to_string());
-        };
-        if player.is_dead() {
-            return Step::Failed("the body died".to_string());
-        }
+        let player = ctx.player();
         let centre = match compass_points(ctx, &mut self.waited) {
             Ok(Some(centre)) => centre,
             Ok(None) => return idle(),

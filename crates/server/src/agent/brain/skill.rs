@@ -38,9 +38,9 @@ impl SkillCtx<'_> {
         }
     }
 
-    /// The player the body is, if it is in the world.
-    pub fn player(&self) -> Option<&shared::players::Player> {
-        self.world_map.players.get(&self.id)
+    /// The player the body is: a skill is played only while its body is in the world.
+    pub fn player(&self) -> &shared::players::Player {
+        &self.world_map.players[&self.id]
     }
 }
 

@@ -18,7 +18,7 @@ use shared::world::{ores::ORES, BlockId, ItemId, ToolKind, SIX_OFFSETS};
 
 use super::{
     block_at, break_orders, centre, count, feet_cell, filler, go_orders, hold, idle, in_reach,
-    is_liquid, is_solid, opens_onto_danger, place_orders, slot_of, support_cells, tool_for,
+    is_liquid, is_solid, opens_onto_danger, place_held, slot_of, support_cells, tool_for,
     ActionGate, Hold, Ticks, ACROSS,
 };
 use crate::agent::brain::needs::gives_light;
@@ -63,9 +63,7 @@ enum Work {
 /// What the cells `cells` (to open, in order) and `floor` (to stand on) ask.
 fn work_on(ctx: &SkillCtx, cells: &[IVec3], floor: IVec3) -> Work {
     let chunks = &ctx.world_map.chunks;
-    let Some(player) = ctx.player() else {
-        return Work::Shut("no body".to_string());
-    };
+    let player = ctx.player();
     let underfoot = support_cells(player);
     for cell in cells {
         if is_liquid(chunks, *cell) {
@@ -110,7 +108,7 @@ fn work_on(ctx: &SkillCtx, cells: &[IVec3], floor: IVec3) -> Work {
 
 /// The orders, or the step, that do `work` for the body.
 fn do_work(ctx: &SkillCtx, gate: &mut ActionGate, work: &Work) -> Option<Step> {
-    let player = ctx.player()?;
+    let player = ctx.player();
     match work {
         Work::Break(cell) => {
             let block = block_at(&ctx.world_map.chunks, *cell)?;
@@ -138,13 +136,7 @@ fn do_work(ctx: &SkillCtx, gate: &mut ActionGate, work: &Work) -> Option<Step> {
         }
         Work::Fill(cell) => {
             let slot = filler(player)?;
-            Some(match hold(slot) {
-                Hold::Bring(action) => {
-                    gate.sent();
-                    Step::Actions(vec![action])
-                }
-                Hold::Slot(slot) => Step::Orders(place_orders(player, *cell, slot)),
-            })
+            Some(place_held(player, gate, *cell, slot))
         }
         Work::Clear | Work::Shut(_) => None,
     }
@@ -274,12 +266,7 @@ impl Skill for Staircase {
     }
 
     fn tick(&mut self, ctx: &SkillCtx) -> Step {
-        let Some(player) = ctx.player() else {
-            return Step::Failed("the body is not in the world".to_string());
-        };
-        if player.is_dead() {
-            return Step::Failed("the body died".to_string());
-        }
+        let player = ctx.player();
         if !self.gate.ready(ctx) {
             return idle();
         }
@@ -547,7 +534,7 @@ impl BranchMine {
 
     /// An ore in reach, open to the air, safe to break and harvested by a tool held.
     fn ore_in_reach(&self, ctx: &SkillCtx) -> Option<IVec3> {
-        let player = ctx.player()?;
+        let player = ctx.player();
         let chunks = &ctx.world_map.chunks;
         let here = feet_cell(player);
         let underfoot = support_cells(player);
@@ -568,12 +555,7 @@ impl Skill for BranchMine {
     }
 
     fn tick(&mut self, ctx: &SkillCtx) -> Step {
-        let Some(player) = ctx.player() else {
-            return Step::Failed("the body is not in the world".to_string());
-        };
-        if player.is_dead() {
-            return Step::Failed("the body died".to_string());
-        }
+        let player = ctx.player();
         if !self.gate.ready(ctx) {
             return idle();
         }
@@ -641,13 +623,7 @@ impl Skill for BranchMine {
             {
                 if let Some(slot) = slot_of(player, gives_light, |_| 0) {
                     self.torches.insert(behind);
-                    return match hold(slot) {
-                        Hold::Slot(slot) => Step::Orders(place_orders(player, behind, slot)),
-                        Hold::Bring(action) => {
-                            self.gate.sent();
-                            Step::Actions(vec![action])
-                        }
-                    };
+                    return place_held(player, &mut self.gate, behind, slot);
                 }
             }
             return idle();

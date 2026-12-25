@@ -24,7 +24,7 @@ use shared::claude::{ThreadId, MAIN_THREAD};
 use shared::messages::PlayerId;
 use shared::players::inventory::{grid_size, InventoryAction};
 use shared::players::{Player, PLAYER_HEIGHT};
-use shared::world::{recipes_for, BlockHitbox, ChunkMap, ItemId, MobId};
+use shared::world::{recipes_for, ChunkMap, ItemId, MobId};
 use shared::{HOTBAR_SLOTS, TICKS_PER_SECOND};
 
 use super::api::{self, error, ok};
@@ -34,11 +34,12 @@ use super::brain::instincts::{After, Doctrine, Posture};
 use super::brain::memory::{MemoryKind, WorldMemory};
 use super::brain::saved::{SavedQueues, SavedTask};
 use super::brain::skill::{Skill, SkillCtx, Step};
+use super::brain::skills::{centre, feet_cell, is_solid, WORK_REACH};
 use super::brain::{BodyEvent, Brain};
 use super::http::Reply;
 use super::shapes::ShapeOrder;
 use super::threads::MAX_AGENTS;
-use crate::bots::{self, BotOrders, BotStyle, BLOCK_REACH, STRIKE_REACH};
+use crate::bots::{self, BotOrders, BotStyle, STRIKE_REACH};
 use crate::world::data::ServerWorldMap;
 
 /// The longest `body_state` waits, in seconds.
@@ -68,9 +69,6 @@ const HOSTILE_NEAR: f32 = 6.0;
 const MEMORY_REACH: f32 = 64.0;
 /// The most things `body_memory` lists.
 const MEMORY_LISTED: usize = 40;
-/// How near to the eyes of a body a block must be for it to stop walking and work, in blocks:
-/// a little within its reach.
-const WORK_REACH: f32 = BLOCK_REACH - 0.5;
 /// The most inventory actions an order sends.
 const MOST_ACTIONS: usize = 64;
 /// How near the camera must turn to what it looks at for a `look` to be done, in radians.
@@ -456,9 +454,7 @@ impl Skill for OrderSkill {
         if let Some(actions) = self.actions.take().filter(|actions| !actions.is_empty()) {
             return Step::Actions(actions);
         }
-        let Some(player) = ctx.player() else {
-            return Step::Failed("the body left the world".to_string());
-        };
+        let player = ctx.player();
         if player.is_dead() {
             return Step::Failed("the body died".to_string());
         }
@@ -1552,20 +1548,12 @@ const MOST_NOTES: usize = 20;
 impl TeamBoard {
     /// The board saved in the folder `dir`, or an empty one.
     pub fn load(dir: &std::path::Path) -> Self {
-        std::fs::read_to_string(dir.join(TEAM_BOARD_FILE))
-            .ok()
-            .and_then(|text| serde_json::from_str(&text).ok())
-            .unwrap_or_default()
+        super::load_json(&dir.join(TEAM_BOARD_FILE))
     }
 
     /// Saves the board in the folder `dir`, through a file renamed over the last one.
     pub fn save(&self, dir: &std::path::Path) -> std::io::Result<()> {
-        std::fs::create_dir_all(dir)?;
-        let text = serde_json::to_string(self).map_err(std::io::Error::other)?;
-        let file = dir.join(TEAM_BOARD_FILE);
-        let partial = file.with_extension("partial");
-        std::fs::write(&partial, text)?;
-        std::fs::rename(partial, file)
+        super::save_json(&dir.join(TEAM_BOARD_FILE), self)
     }
 
     /// The board, the contents of the chest read from the world.
@@ -1657,9 +1645,7 @@ fn build_skill(
         .iter()
         .map(|(cell, block)| (*cell, block.map(|block| block.id)))
         .collect();
-    let feet = (player.position - Vec3::Y * player.height / 2.0 + Vec3::Y * 0.01)
-        .floor()
-        .as_ivec3();
+    let feet = feet_cell(player);
     let mut moves = build::compile_turned(&world_map.chunks, &cells, feet, &turns)?;
     let creative = player.game_mode.is_creative();
     // in survival, the scaffolding is of a cheap block of the inventory, not of the plan's
@@ -1858,23 +1844,10 @@ fn checked(
     Ok(skill)
 }
 
-fn centre(cell: IVec3) -> Vec3 {
-    cell.as_vec3() + Vec3::splat(0.5)
-}
-
-/// Whether `cell` holds a block one stands on, or breaks.
-fn is_solid(chunks: &ChunkMap, cell: IVec3) -> bool {
-    chunks
-        .get_block(cell)
-        .is_some_and(|block| !matches!(block.id.get_hitbox(), BlockHitbox::None))
-}
-
 /// Where the feet of a player spawned beside `player` go: a cell near it with room for a player
 /// and ground under it, beside it first, then around.
 fn spot_beside(chunks: &ChunkMap, player: &Player) -> Option<Vec3> {
-    let feet = (player.position - Vec3::Y * player.height / 2.0 + Vec3::Y * 0.01)
-        .floor()
-        .as_ivec3();
+    let feet = feet_cell(player);
     let right = player.camera_transform.right().as_vec3();
     let aside = if right.x.abs() > right.z.abs() {
         IVec3::new(right.x.signum() as i32, 0, 0)

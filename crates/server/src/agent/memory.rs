@@ -528,7 +528,7 @@ impl Store {
 
     /// Writes `memory` over the file.
     pub fn save(&self, memory: &Memory) -> std::io::Result<()> {
-        super::write_private(&self.file(), &memory.render(&self.world))
+        super::write_whole(&self.file(), &memory.render(&self.world), true)
     }
 
     /// Changes what is remembered as the file now reads, and writes it back: a file that cannot
@@ -561,7 +561,7 @@ impl Store {
         let mut fields = self.session_fields();
         fields.insert(field.to_string(), value);
         let text = Value::Object(fields).to_string();
-        super::write_private(&self.dir.join(SESSION_FILE), &text)
+        super::write_whole(&self.dir.join(SESSION_FILE), &text, true)
     }
 
     /// Keeps the conversation `session` of Claude, for the next time the world opens.
@@ -581,8 +581,7 @@ impl Store {
 
     /// The agents the closing of the world interrupted, not taken up again, the oldest first.
     pub fn interrupted(&self) -> Vec<Interrupted> {
-        let text = std::fs::read_to_string(self.dir.join(INTERRUPTED_FILE)).unwrap_or_default();
-        serde_json::from_str(&text).unwrap_or_default()
+        super::load_json(&self.dir.join(INTERRUPTED_FILE))
     }
 
     fn keep_interrupted(&self, agents: &[Interrupted]) -> std::io::Result<()> {
@@ -594,7 +593,7 @@ impl Store {
             };
         }
         let text = serde_json::to_string_pretty(agents).map_err(std::io::Error::other)?;
-        super::write_private(&file, &text)
+        super::write_whole(&file, &text, true)
     }
 
     /// Keeps the agents `agents`, interrupted, with those kept before, and writes a line of the

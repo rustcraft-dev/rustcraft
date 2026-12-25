@@ -289,10 +289,6 @@ impl Skill for Finish {
     }
 
     fn tick(&mut self, ctx: &SkillCtx) -> Step {
-        if ctx.player().is_none() {
-            self.end(GoalState::Impossible("the body left the world".to_string()));
-            return Step::Failed("the body is not in the world".to_string());
-        }
         let started = *self.started.get_or_insert(ctx.now);
         self.ticks = ctx.now.saturating_sub(started);
         let Some(stage) = self.stages.get(self.stage) else {

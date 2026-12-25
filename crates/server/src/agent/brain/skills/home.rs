@@ -14,8 +14,8 @@ use shared::MAX_INVENTORY_SLOTS;
 
 use super::stairs::Staircase;
 use super::{
-    block_at, break_orders, centre, feet, feet_cell, filler, go_orders, hold, idle, in_reach,
-    is_solid, place_orders, station_near, tool_for, walk_near, ActionGate, Hold, Ticks, ACROSS,
+    block_at, break_orders, centre, feet, feet_cell, filler, go_orders, idle, in_reach, is_solid,
+    place_held, station_near, tool_for, walk_near, ActionGate, Ticks, ACROSS,
 };
 use crate::agent::brain::memory::MemoryKind;
 use crate::agent::brain::needs::gives_light;
@@ -97,12 +97,7 @@ impl Skill for Shelter {
     }
 
     fn tick(&mut self, ctx: &SkillCtx) -> Step {
-        let Some(player) = ctx.player() else {
-            return Step::Failed("the body is not in the world".to_string());
-        };
-        if player.is_dead() {
-            return Step::Failed("the body died".to_string());
-        }
+        let player = ctx.player();
         if !self.gate.ready(ctx) {
             return idle();
         }
@@ -178,13 +173,7 @@ impl Skill for Shelter {
                         cell.x, cell.y, cell.z
                     ));
                 }
-                match hold(slot) {
-                    Hold::Slot(slot) => Step::Orders(place_orders(player, cell, slot)),
-                    Hold::Bring(action) => {
-                        self.gate.sent();
-                        Step::Actions(vec![action])
-                    }
-                }
+                place_held(player, &mut self.gate, cell, slot)
             }
             ShelterPhase::Wait => {
                 if let Some((at, _)) = self.cell.take() {
@@ -261,9 +250,7 @@ impl Skill for GoHome {
     }
 
     fn tick(&mut self, ctx: &SkillCtx) -> Step {
-        let Some(player) = ctx.player() else {
-            return Step::Failed("the body is not in the world".to_string());
-        };
+        let player = ctx.player();
         if player.is_dead() {
             return Step::Failed("the body died".to_string());
         }
@@ -335,9 +322,7 @@ impl Skill for Store {
     }
 
     fn tick(&mut self, ctx: &SkillCtx) -> Step {
-        let Some(player) = ctx.player() else {
-            return Step::Failed("the body is not in the world".to_string());
-        };
+        let player = ctx.player();
         if !self.gate.ready(ctx) {
             return idle();
         }
@@ -450,9 +435,7 @@ impl Skill for Loot {
     }
 
     fn tick(&mut self, ctx: &SkillCtx) -> Step {
-        let Some(player) = ctx.player() else {
-            return Step::Failed("the body is not in the world".to_string());
-        };
+        let player = ctx.player();
         if !self.gate.ready(ctx) {
             return idle();
         }
@@ -525,12 +508,7 @@ impl Skill for Sleep {
         if let Some(shelter) = &mut self.fallback {
             return shelter.tick(ctx);
         }
-        let Some(player) = ctx.player() else {
-            return Step::Failed("the body is not in the world".to_string());
-        };
-        if player.is_dead() {
-            return Step::Failed("the body died".to_string());
-        }
+        let player = ctx.player();
         if player.sleeping.is_some() {
             self.slept = true;
             return idle();

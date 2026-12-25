@@ -13,9 +13,9 @@ use shared::world::{furnace::COOK_TICKS, BlockId, ItemId, ItemType};
 use shared::MAX_INVENTORY_SLOTS;
 
 use super::{
-    block_at, break_orders, centre, count, feet_cell, go_orders, hold, idle, in_reach, is_liquid,
-    is_solid, niche_beside, overlaps, place_orders, slot_of, spot_beside, station_near,
-    support_cells, tool_for, walk_near, ActionGate, Hold, Ticks, ACROSS,
+    block_at, break_orders, centre, count, feet_cell, go_orders, idle, in_reach, is_liquid,
+    is_solid, niche_beside, overlaps, place_held, slot_of, spot_beside, station_near,
+    support_cells, tool_for, walk_near, ActionGate, Ticks, ACROSS,
 };
 use crate::agent::brain::memory::MemoryKind;
 use crate::agent::brain::planner::recipe_view;
@@ -75,9 +75,7 @@ pub(super) fn get_station(
     usable: impl Fn(BlockId, IVec3) -> bool,
     item: ItemId,
 ) -> Result<Station, Step> {
-    let Some(player) = ctx.player() else {
-        return Err(Step::Failed("the body is not in the world".to_string()));
-    };
+    let player = ctx.player();
     let chunks = &ctx.world_map.chunks;
     if let Some(cell) = search.laying {
         if block_at(chunks, cell).is_some_and(|block| usable(block, cell)) {
@@ -133,13 +131,7 @@ pub(super) fn get_station(
                         floor_beside(chunks, player, &search.refused),
                         floor_block(player),
                     ) {
-                        return Err(match hold(slot) {
-                            Hold::Slot(slot) => Step::Orders(place_orders(player, floor, slot)),
-                            Hold::Bring(action) => {
-                                gate.sent();
-                                Step::Actions(vec![action])
-                            }
-                        });
+                        return Err(place_held(player, gate, floor, slot));
                     }
                     // hung on a vine or a thread over a drop: off it first, onto the ground
                     let feet = feet_cell(player);
@@ -167,13 +159,7 @@ pub(super) fn get_station(
             }
         }
     };
-    Err(match hold(slot) {
-        Hold::Slot(slot) => Step::Orders(place_orders(player, cell, slot)),
-        Hold::Bring(action) => {
-            gate.sent();
-            Step::Actions(vec![action])
-        }
-    })
+    Err(place_held(player, gate, cell, slot))
 }
 
 /// A cell of air under a cell of air beside the feet of the body, against the block it stands
@@ -286,7 +272,7 @@ pub(super) fn pick_up(ctx: &SkillCtx, station: Station, ticks: &mut Ticks) -> Op
     if !station.laid {
         return None;
     }
-    let player = ctx.player()?;
+    let player = ctx.player();
     let block = block_at(&ctx.world_map.chunks, station.at);
     let elapsed = ticks.tick();
     match block {
@@ -364,12 +350,7 @@ impl Skill for Craft {
     }
 
     fn tick(&mut self, ctx: &SkillCtx) -> Step {
-        let Some(player) = ctx.player() else {
-            return Step::Failed("the body is not in the world".to_string());
-        };
-        if player.is_dead() {
-            return Step::Failed("the body died".to_string());
-        }
+        let player = ctx.player();
         let Some(output) = self.output() else {
             return Step::Failed("the recipe is no longer in the content".to_string());
         };
@@ -550,12 +531,7 @@ impl Skill for Smelt {
     }
 
     fn tick(&mut self, ctx: &SkillCtx) -> Step {
-        let Some(player) = ctx.player() else {
-            return Step::Failed("the body is not in the world".to_string());
-        };
-        if player.is_dead() {
-            return Step::Failed("the body died".to_string());
-        }
+        let player = ctx.player();
         if !self.gate.ready(ctx) {
             return idle();
         }

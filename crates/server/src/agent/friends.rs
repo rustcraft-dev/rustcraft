@@ -142,11 +142,7 @@ impl Friends {
         if file == self.file {
             return;
         }
-        let kept: Vec<Kept> = file
-            .as_ref()
-            .and_then(|file| std::fs::read_to_string(file).ok())
-            .and_then(|text| serde_json::from_str(&text).ok())
-            .unwrap_or_default();
+        let kept: Vec<Kept> = file.as_deref().map(super::load_json).unwrap_or_default();
         self.friends = kept
             .into_iter()
             .map(|mut kept| {
@@ -172,7 +168,7 @@ impl Friends {
                 if let Some(dir) = file.parent() {
                     std::fs::create_dir_all(dir).map_err(|err| err.to_string())?;
                 }
-                super::write_private(file, &text).map_err(|err| err.to_string())
+                super::write_whole(file, &text, true).map_err(|err| err.to_string())
             });
         if let Err(err) = written {
             bevy::log::warn!("{}: {err}", file.display());

@@ -164,20 +164,12 @@ pub struct SavedQueues {
 impl SavedQueues {
     /// The queues saved in the folder `dir`, or none.
     pub fn load(dir: &Path) -> Self {
-        std::fs::read_to_string(dir.join(SAVED_QUEUES_FILE))
-            .ok()
-            .and_then(|text| serde_json::from_str(&text).ok())
-            .unwrap_or_default()
+        crate::agent::load_json(&dir.join(SAVED_QUEUES_FILE))
     }
 
     /// Saves the queues in the folder `dir`, through a file renamed over the last one.
     pub fn save(&self, dir: &Path) -> std::io::Result<()> {
-        std::fs::create_dir_all(dir)?;
-        let text = serde_json::to_string(self).map_err(std::io::Error::other)?;
-        let file = dir.join(SAVED_QUEUES_FILE);
-        let partial = file.with_extension("partial");
-        std::fs::write(&partial, text)?;
-        std::fs::rename(partial, file)
+        crate::agent::save_json(&dir.join(SAVED_QUEUES_FILE), self)
     }
 
     /// Sets the queue of `body`: an empty one is forgotten.

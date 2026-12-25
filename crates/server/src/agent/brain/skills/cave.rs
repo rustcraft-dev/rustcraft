@@ -91,9 +91,7 @@ impl Skill for ExploreCave {
     }
 
     fn tick(&mut self, ctx: &SkillCtx) -> Step {
-        let Some(player) = ctx.player() else {
-            return Step::Failed("the body is not in the world".to_string());
-        };
+        let player = ctx.player();
         if player.is_dead() {
             return Step::Failed("the body died".to_string());
         }

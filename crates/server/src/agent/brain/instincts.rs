@@ -330,9 +330,7 @@ impl Instincts {
         progress: Option<String>,
         events: &mut Vec<BodyEvent>,
     ) -> Reaction {
-        let Some(player) = ctx.player() else {
-            return Reaction::Nothing;
-        };
+        let player = ctx.player();
         if player.is_dead() {
             self.fight = None;
             self.eating = None;

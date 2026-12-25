@@ -196,8 +196,7 @@ impl Brain {
     pub fn play(&mut self, ctx: &SkillCtx) -> Played {
         // a dead body plays nothing; its queue waits for it to come back, and then plays on, or
         // waits for Claude (`After::Ask`)
-        let dead = ctx.player().is_some_and(|player| player.is_dead());
-        if dead {
+        if ctx.player().is_dead() {
             if !self.dead && self.is_busy() && self.doctrine.after == After::Ask {
                 self.instincts.held = true;
                 self.emit(BodyEvent::NeedsChoice {
@@ -448,9 +447,7 @@ impl Brain {
 /// that it swims rather than wades (a swimmer outpaces what hunts it there; one that wades on
 /// the bottom runs out of air).
 fn swim(ctx: &SkillCtx, orders: &mut BotOrders) {
-    let Some(player) = ctx.player() else {
-        return;
-    };
+    let player = ctx.player();
     if orders.sneak || !super::instincts::swims(&ctx.world_map.chunks, player) {
         return;
     }

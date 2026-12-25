@@ -32,6 +32,7 @@ use shared::HOTBAR_SLOTS;
 
 use serde_json::json;
 
+use super::centre;
 use crate::agent::blackbox::{Note, Src};
 
 /// The most nodes one search expands.
@@ -877,10 +878,6 @@ pub struct Stride {
 }
 
 /// The middle of a cell.
-fn centre(cell: IVec3) -> Vec3 {
-    cell.as_vec3() + Vec3::splat(0.5)
-}
-
 /// The way across from `feet` to the middle of `cell`, none once there.
 fn toward(feet: Vec3, cell: IVec3, near: f32) -> Option<Vec2> {
     let to = centre(cell);

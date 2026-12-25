@@ -102,7 +102,7 @@ impl Desk<'_> {
     fn write_mcp_config(&self, id: ThreadId, kit: Kit) -> std::io::Result<()> {
         let url = format!("{}{}/{id}{}", self.url, http::MCP_PATH, kit.suffix());
         let config = super::mcp_config(&url, self.token).to_string();
-        super::write_private(&mcp_config_of(self.dir, id), &config)
+        super::write_whole(&mcp_config_of(self.dir, id), &config, true)
     }
 }
 

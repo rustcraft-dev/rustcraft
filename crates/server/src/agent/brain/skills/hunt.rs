@@ -8,7 +8,8 @@ use shared::players::hunger::{EAT_MS, MAX_FOOD};
 use shared::world::{hostiles::line_of_sight, ItemId, MobId, MobKind};
 
 use super::{
-    count, feet, go_orders, hold, idle, slot_of, weapon, ActionGate, Hold, Ticks, ACROSS, SIGHT,
+    count, feet, go_orders, hold, idle, in_hand, slot_of, weapon, ActionGate, Hold, Ticks, ACROSS,
+    SIGHT,
 };
 use crate::agent::brain::skill::{Skill, SkillCtx, Step};
 use crate::bots::{BotOrders, STRIKE_REACH};
@@ -26,7 +27,7 @@ const EAT_TICKS: u32 = EAT_MS / 50 + 10;
 
 /// The nearest mob of `kind` the body sees (in sight, `SIGHT` around), grown for an animal.
 fn nearest_mob(ctx: &SkillCtx, kind: MobKind, grown: bool) -> Option<MobId> {
-    let player = ctx.player()?;
+    let player = ctx.player();
     let eyes = player.standing_eyes();
     ctx.world_map
         .mobs
@@ -44,7 +45,7 @@ fn nearest_mob(ctx: &SkillCtx, kind: MobKind, grown: bool) -> Option<MobId> {
 
 /// The orders that strike `mob`, walking to it when out of reach.
 fn strike_orders(ctx: &SkillCtx, mob: MobId, slot: Option<u32>) -> Option<BotOrders> {
-    let player = ctx.player()?;
+    let player = ctx.player();
     let mob = ctx.world_map.mobs.get(&mob)?;
     let eyes = player.standing_eyes();
     let mob_feet = mob.position - Vec3::Y * mob.height / 2.0;
@@ -60,15 +61,8 @@ fn strike_orders(ctx: &SkillCtx, mob: MobId, slot: Option<u32>) -> Option<BotOrd
 /// The slot of the best weapon, held: the step that brings it to the hotbar if it is in the
 /// backpack.
 fn armed(ctx: &SkillCtx, gate: &mut ActionGate) -> Result<Option<u32>, Step> {
-    let player = ctx.player().ok_or(Step::Failed("no body".to_string()))?;
-    match weapon(player).map(hold) {
-        Some(Hold::Slot(slot)) => Ok(Some(slot)),
-        Some(Hold::Bring(action)) => {
-            gate.sent();
-            Err(Step::Actions(vec![action]))
-        }
-        None => Ok(None),
-    }
+    let player = ctx.player();
+    weapon(player).map(|slot| in_hand(gate, slot)).transpose()
 }
 
 /// Hunts animals of `mob` until `count` more of `item` are held.
@@ -111,12 +105,7 @@ impl Skill for Hunt {
     }
 
     fn tick(&mut self, ctx: &SkillCtx) -> Step {
-        let Some(player) = ctx.player() else {
-            return Step::Failed("the body is not in the world".to_string());
-        };
-        if player.is_dead() {
-            return Step::Failed("the body died".to_string());
-        }
+        let player = ctx.player();
         if !self.gate.ready(ctx) {
             return idle();
         }
@@ -231,12 +220,6 @@ impl Skill for Fight {
     }
 
     fn tick(&mut self, ctx: &SkillCtx) -> Step {
-        let Some(player) = ctx.player() else {
-            return Step::Failed("the body is not in the world".to_string());
-        };
-        if player.is_dead() {
-            return Step::Failed("the body died".to_string());
-        }
         if !self.gate.ready(ctx) {
             return idle();
         }
@@ -299,9 +282,7 @@ impl Skill for Eat {
     }
 
     fn tick(&mut self, ctx: &SkillCtx) -> Step {
-        let Some(player) = ctx.player() else {
-            return Step::Failed("the body is not in the world".to_string());
-        };
+        let player = ctx.player();
         if player.is_dead() {
             return Step::Failed("the body died".to_string());
         }

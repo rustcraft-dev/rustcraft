@@ -11,7 +11,9 @@ use serde::{Deserialize, Serialize};
 use shared::world::decor::BED_HEAD;
 use shared::world::items::ItemCategory;
 use shared::world::raycast::raycast_colliding_face;
-use shared::world::{global_block_to_chunk_pos, BlockHitbox, BlockId, ChunkMap};
+use shared::world::{global_block_to_chunk_pos, BlockId, ChunkMap};
+
+use crate::bots::is_solid;
 
 /// The file of the memory of the bodies, in the folder of what Claude remembers of the world
 /// (`super::super::memory::MEMORY_DIR`).
@@ -273,20 +275,12 @@ impl WorldMemory {
 
     /// The memory saved in the folder `dir`, or an empty one.
     pub fn load(dir: &Path) -> Self {
-        std::fs::read_to_string(dir.join(WORLD_MEMORY_FILE))
-            .ok()
-            .and_then(|text| serde_json::from_str(&text).ok())
-            .unwrap_or_default()
+        crate::agent::load_json(&dir.join(WORLD_MEMORY_FILE))
     }
 
     /// Saves the memory in the folder `dir`, through a file renamed over the last one.
     pub fn save(&self, dir: &Path) -> std::io::Result<()> {
-        std::fs::create_dir_all(dir)?;
-        let text = serde_json::to_string(self).map_err(std::io::Error::other)?;
-        let file = dir.join(WORLD_MEMORY_FILE);
-        let partial = file.with_extension("partial");
-        std::fs::write(&partial, text)?;
-        std::fs::rename(partial, file)
+        crate::agent::save_json(&dir.join(WORLD_MEMORY_FILE), self)
     }
 
     pub fn len(&self) -> usize {
@@ -341,11 +335,7 @@ fn kind_of(chunks: &ChunkMap, cell: IVec3) -> Option<(MemoryKind, String)> {
 /// three deep, with room to stand (an empty cell above, a solid one under) and open air on
 /// two sides at least.
 fn is_cave_mouth(chunks: &ChunkMap, cell: IVec3) -> bool {
-    let solid = |cell: IVec3| {
-        chunks
-            .get_block(cell)
-            .is_some_and(|block| !matches!(block.id.get_hitbox(), BlockHitbox::None))
-    };
+    let solid = |cell: IVec3| is_solid(chunks, cell);
     let empty = |cell: IVec3| chunks.get_block(cell).is_none();
     if !empty(cell + IVec3::Y) || !solid(cell - IVec3::Y) {
         return false;

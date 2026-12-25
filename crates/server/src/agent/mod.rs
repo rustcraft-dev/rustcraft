@@ -76,6 +76,8 @@ use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
 use bevy_renet::RenetServer;
 use rand::Rng;
+use serde::de::DeserializeOwned;
+use serde::Serialize;
 use serde_json::{json, Value};
 use shared::claude::{
     ActivityKind, ClaudeNews, ClaudeOrder, FriendRight, Selection, ThreadId, MAIN_THREAD,
@@ -344,9 +346,9 @@ fn mcp_config(url: &str, token: &str) -> Value {
     })
 }
 
-/// Writes `text` to `file`, readable by its owner only, through a file beside it renamed over
-/// it: an agent never reads half a session.
-fn write_private(file: &Path, text: &str) -> std::io::Result<()> {
+/// Writes `bytes` to `file`, readable by its owner only if `private`, through a file beside it
+/// renamed over it: it is never read half written.
+fn write_whole(file: &Path, bytes: impl AsRef<[u8]>, private: bool) -> std::io::Result<()> {
     use std::io::Write;
     if let Some(dir) = file.parent() {
         std::fs::create_dir_all(dir)?;
@@ -355,9 +357,27 @@ fn write_private(file: &Path, text: &str) -> std::io::Result<()> {
     let mut options = std::fs::OpenOptions::new();
     options.write(true).create(true).truncate(true);
     #[cfg(unix)]
-    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
-    options.open(&partial)?.write_all(text.as_bytes())?;
+    if private {
+        std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    }
+    #[cfg(not(unix))]
+    let _ = private;
+    options.open(&partial)?.write_all(bytes.as_ref())?;
     std::fs::rename(&partial, file)
+}
+
+/// What the JSON of `file` holds, the default if it is missing or unreadable.
+fn load_json<T: DeserializeOwned + Default>(file: &Path) -> T {
+    std::fs::read_to_string(file)
+        .ok()
+        .and_then(|text| serde_json::from_str(&text).ok())
+        .unwrap_or_default()
+}
+
+/// Saves `value` in `file` as JSON (`write_whole`).
+fn save_json(file: &Path, value: &impl Serialize) -> std::io::Result<()> {
+    let text = serde_json::to_string(value).map_err(std::io::Error::other)?;
+    write_whole(file, text, false)
 }
 
 impl Link {
@@ -384,7 +404,8 @@ impl Link {
             "pid": std::process::id(),
         })
         .to_string();
-        write_private(&session, &text).map_err(|err| format!("{}: {err}", session.display()))?;
+        write_whole(&session, &text, true)
+            .map_err(|err| format!("{}: {err}", session.display()))?;
         let mcp_file = mcp_config_file(game_folder);
         let mcp = mcp_config(&format!("{url}{}", http::MCP_PATH), &token).to_string();
         let link = Self {
@@ -399,7 +420,8 @@ impl Link {
                 .ok()
                 .map(|dir| memory::Store::new(memory::dir_of(&dir), world)),
         };
-        write_private(&mcp_file, &mcp).map_err(|err| format!("{}: {err}", mcp_file.display()))?;
+        write_whole(&mcp_file, &mcp, true)
+            .map_err(|err| format!("{}: {err}", mcp_file.display()))?;
         Ok(link)
     }
 
@@ -2776,9 +2798,7 @@ pub fn agent_replies_system(
             .zip(host.and_then(|host| bridge_ref.bodies.player_of(body, host).ok()))
             .and_then(|(kind, id)| Some((kind, world_map.players.get(&id)?)));
         if let Some((kind, player)) = incident.filter(|_| blackbox.is_open()) {
-            let feet = (player.position - Vec3::Y * player.height / 2.0 + Vec3::Y * 0.01)
-                .floor()
-                .as_ivec3();
+            let feet = brain::skills::feet_cell(player);
             let held = player
                 .inventory
                 .inner

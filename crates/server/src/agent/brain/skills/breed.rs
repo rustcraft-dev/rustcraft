@@ -6,7 +6,7 @@
 use bevy::math::Vec3;
 use shared::world::{ItemId, MobId, MobKind, ServerMob};
 
-use super::{count, hold, idle, slot_of, ActionGate, Hold, Ticks, SIGHT};
+use super::{count, idle, in_hand, slot_of, ActionGate, Ticks, SIGHT};
 use crate::agent::brain::skill::{Skill, SkillCtx, Step};
 use crate::bots::BotOrders;
 
@@ -74,9 +74,7 @@ impl Skill for Breed {
     }
 
     fn tick(&mut self, ctx: &SkillCtx) -> Step {
-        let Some(player) = ctx.player() else {
-            return Step::Failed("the body is not in the world".to_string());
-        };
+        let player = ctx.player();
         if player.is_dead() {
             return Step::Failed("the body died".to_string());
         }
@@ -140,12 +138,9 @@ impl Skill for Breed {
         let Some(slot) = slot_of(player, |item| item == self.food, |_| 0) else {
             return idle();
         };
-        let slot = match hold(slot) {
-            Hold::Slot(slot) => slot,
-            Hold::Bring(action) => {
-                self.gate.sent();
-                return Step::Actions(vec![action]);
-            }
+        let slot = match in_hand(&mut self.gate, slot) {
+            Ok(slot) => slot,
+            Err(step) => return step,
         };
         let eyes = player.standing_eyes();
         let near = eyes.distance(mob.position) <= FEED_REACH;

@@ -221,13 +221,7 @@ pub fn save(memory_dir: &Path, id: &str, record: &Record) -> std::io::Result<()>
         cells,
     };
     let bytes = shared::codec::encode_stored(&file);
-    let path = file_of(memory_dir, id);
-    if let Some(dir) = path.parent() {
-        std::fs::create_dir_all(dir)?;
-    }
-    let partial = path.with_extension("partial");
-    std::fs::write(&partial, bytes)?;
-    std::fs::rename(&partial, &path)
+    super::write_whole(&file_of(memory_dir, id), bytes, false)
 }
 
 /// Reads back the build `id`: none when it has no file, or one the game cannot read.

@@ -745,12 +745,12 @@ pub fn remove(world_map: &mut ServerWorldMap, id: PlayerId) -> bool {
 }
 
 /// The point in the middle of the cell `cell`.
-fn centre(cell: IVec3) -> Vec3 {
+pub(crate) fn centre(cell: IVec3) -> Vec3 {
     cell.as_vec3() + Vec3::splat(0.5)
 }
 
 /// Whether the block of `cell` is one to stand on, or to lay a block against.
-fn is_solid(chunks: &ChunkMap, cell: IVec3) -> bool {
+pub(crate) fn is_solid(chunks: &ChunkMap, cell: IVec3) -> bool {
     chunks
         .get_block(cell)
         .is_some_and(|block| !matches!(block.id.get_hitbox(), BlockHitbox::None))

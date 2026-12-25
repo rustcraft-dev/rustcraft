@@ -33,7 +33,8 @@ use shared::players::Player;
 use shared::world::{BlockHitbox, BlockId, BlockTransparency, ChunkMap, ItemId, ItemType};
 use shared::HOTBAR_SLOTS;
 
-use super::skill::SkillCtx;
+use super::skill::{SkillCtx, Step};
+pub(crate) use crate::bots::{centre, is_solid};
 use crate::bots::{BotOrders, BLOCK_REACH};
 
 /// How near to the eyes a block must be for a body to stop walking and work on it: a little
@@ -45,11 +46,6 @@ pub const SIGHT: i32 = 24;
 pub use shared::world::SIX_OFFSETS as FACES;
 /// The four directions along the ground.
 pub const ACROSS: [IVec3; 4] = [IVec3::X, IVec3::Z, IVec3::NEG_X, IVec3::NEG_Z];
-
-/// The middle of a cell.
-pub fn centre(cell: IVec3) -> Vec3 {
-    cell.as_vec3() + Vec3::splat(0.5)
-}
 
 /// The feet of a player.
 pub fn feet(player: &Player) -> Vec3 {
@@ -79,13 +75,6 @@ pub fn support_cells(player: &Player) -> Vec<IVec3> {
 /// The block in `cell`, if any.
 pub fn block_at(chunks: &ChunkMap, cell: IVec3) -> Option<BlockId> {
     chunks.get_block(cell).map(|block| block.id)
-}
-
-/// Whether the block of `cell` is one to stand on, or to lay a block against.
-pub fn is_solid(chunks: &ChunkMap, cell: IVec3) -> bool {
-    chunks
-        .get_block(cell)
-        .is_some_and(|block| !matches!(block.id.get_hitbox(), BlockHitbox::None))
 }
 
 /// Whether `cell` holds a liquid: water, lava, any block the content draws as one.
@@ -172,6 +161,17 @@ pub fn hold(slot: u32) -> Hold {
             slot,
             hotbar: HOTBAR_SLOTS - 1,
         })
+    }
+}
+
+/// The hotbar slot of the item of `slot`, or the step that brings it to the hotbar.
+pub fn in_hand(gate: &mut ActionGate, slot: u32) -> Result<u32, Step> {
+    match hold(slot) {
+        Hold::Slot(slot) => Ok(slot),
+        Hold::Bring(action) => {
+            gate.sent();
+            Err(Step::Actions(vec![action]))
+        }
     }
 }
 
@@ -272,6 +272,14 @@ pub fn place_orders(player: &Player, cell: IVec3, slot: u32) -> BotOrders {
     }
 }
 
+/// The step that lays the block of `slot` in `cell`, brought to the hotbar first.
+pub fn place_held(player: &Player, gate: &mut ActionGate, cell: IVec3, slot: u32) -> Step {
+    match in_hand(gate, slot) {
+        Ok(slot) => Step::Orders(place_orders(player, cell, slot)),
+        Err(step) => step,
+    }
+}
+
 /// Where to walk to work on `cell`: beside it when it is out of reach, nowhere otherwise.
 pub fn walk_near(player: &Player, cell: IVec3) -> Option<Vec3> {
     let at = centre(cell);
@@ -363,7 +371,7 @@ pub fn niche_beside(chunks: &ChunkMap, player: &Player, refused: &[IVec3]) -> Op
 /// The nearest block of `block` within `radius` of the body, open or not: a station laid by a
 /// body, which it knows of.
 pub fn station_near(ctx: &SkillCtx, block: impl Fn(BlockId) -> bool, radius: i32) -> Option<IVec3> {
-    let player = ctx.player()?;
+    let player = ctx.player();
     let from = feet_cell(player);
     seen_blocks(&ctx.world_map.chunks, from, radius, block)
         .into_iter()

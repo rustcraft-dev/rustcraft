@@ -251,11 +251,7 @@ impl Watcher {
         if file == self.file {
             return;
         }
-        self.kept = file
-            .as_ref()
-            .and_then(|file| std::fs::read_to_string(file).ok())
-            .and_then(|text| serde_json::from_str(&text).ok())
-            .unwrap_or_default();
+        self.kept = file.as_deref().map(super::load_json).unwrap_or_default();
         self.file = file;
     }
 
@@ -264,7 +260,7 @@ impl Watcher {
             return Err("this world keeps no memory".into());
         };
         let text = serde_json::to_string_pretty(&self.kept).map_err(|err| err.to_string())?;
-        super::write_private(file, &text).map_err(|err| err.to_string())
+        super::write_whole(file, &text, true).map_err(|err| err.to_string())
     }
 
     /// The routines the player asked for.

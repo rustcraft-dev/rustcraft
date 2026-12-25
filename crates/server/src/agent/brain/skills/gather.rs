@@ -16,9 +16,9 @@ use shared::world::{ores::ORES, BlockId, ItemId, ItemType};
 use super::cave::ExploreCave;
 use super::stairs::BranchMine;
 use super::{
-    block_at, break_orders, centre, count, feet, feet_cell, go_orders, hold, idle, is_solid,
-    opens_onto_danger, place_orders, seen_blocks, slot_of, support_cells, tool_for, ActionGate,
-    Hold, Ticks, ACROSS, SIGHT,
+    block_at, break_orders, centre, count, feet, feet_cell, go_orders, idle, in_hand, is_solid,
+    opens_onto_danger, place_held, seen_blocks, slot_of, support_cells, tool_for, ActionGate,
+    Ticks, ACROSS, SIGHT,
 };
 use serde_json::json;
 
@@ -164,7 +164,7 @@ impl Gather {
             .map(|thing| thing.pos())
             .filter(|cell| block_at(chunks, *cell) == Some(self.block));
         let seen = seen_blocks(chunks, from, SIGHT, |block| block == self.block);
-        let underfoot = ctx.player().map(support_cells).unwrap_or_default();
+        let underfoot = support_cells(ctx.player());
         // a block open to the water only (the sea floor, its banks) is out of reach of a body
         // afloat: one face at least onto the air
         let drowned = |cell: &IVec3| {
@@ -218,7 +218,7 @@ impl Gather {
     /// Plants the sapling at the foot of the trunk felled, if one is held: `None` once done.
     fn plant(&mut self, ctx: &SkillCtx) -> Option<Step> {
         let foot = self.trunk_foot?;
-        let player = ctx.player()?;
+        let player = ctx.player();
         let sapling = self.sapling()?;
         let chunks = &ctx.world_map.chunks;
         let soil = block_at(chunks, foot - IVec3::Y);
@@ -232,13 +232,7 @@ impl Gather {
             return None;
         }
         let slot = slot_of(player, |item| item == sapling, |_| 0)?;
-        match hold(slot) {
-            Hold::Slot(slot) => Some(Step::Orders(place_orders(player, foot, slot))),
-            Hold::Bring(action) => {
-                self.gate.sent();
-                Some(Step::Actions(vec![action]))
-            }
-        }
+        Some(place_held(player, &mut self.gate, foot, slot))
     }
 }
 
@@ -248,12 +242,7 @@ impl Skill for Gather {
     }
 
     fn tick(&mut self, ctx: &SkillCtx) -> Step {
-        let Some(player) = ctx.player() else {
-            return Step::Failed("the body is not in the world".to_string());
-        };
-        if player.is_dead() {
-            return Step::Failed("the body died".to_string());
-        }
+        let player = ctx.player();
         if !self.gate.ready(ctx) {
             return idle();
         }
@@ -306,12 +295,9 @@ impl Skill for Gather {
         }
 
         let slot = match tool_for(player, self.block) {
-            Ok(Some(slot)) => match hold(slot) {
-                Hold::Slot(slot) => Some(slot),
-                Hold::Bring(action) => {
-                    self.gate.sent();
-                    return Step::Actions(vec![action]);
-                }
+            Ok(Some(slot)) => match in_hand(&mut self.gate, slot) {
+                Ok(slot) => Some(slot),
+                Err(step) => return step,
             },
             Ok(None) => None,
             Err(why) => return Step::Failed(why),
