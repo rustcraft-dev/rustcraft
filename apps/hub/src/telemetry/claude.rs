@@ -782,9 +782,10 @@ async fn whole(db: &PgPool, id: i64) -> Result<Whole, AppError> {
 /// The text of a bench case (`agent/bench/cases.ron`) to replay a request, proposed from what the
 /// hub knows: its checks are to be written.
 fn case_of(whole: &Whole) -> String {
-    let seed = whole.seed.as_deref().unwrap_or("0");
+    let seed =
+        (whole.seed.as_deref()).map_or(String::new(), |seed| format!("\n seed: Some({seed}),"));
     format!(
-        "(id: \"request-{}\", request: {:?},\n world: Seed(seed: {seed}),\n checks: [], minutes: 5)",
+        "(id: \"request-{}\", prompt: {:?},{seed}\n checks: [], minutes: 5)",
         whole.row.id, whole.row.message
     )
 }

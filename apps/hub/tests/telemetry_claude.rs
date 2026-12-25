@@ -427,7 +427,10 @@ async fn the_admin_reads_the_requests_their_tools_and_incidents() {
     let id = plays[0]["id"].as_i64().unwrap();
     let whole = admin_json(&hub, &format!("/v1/admin/claude/requests/{id}"), &admin).await;
     assert_eq!(whole["session"]["seed"], "2640073401");
-    assert!(whole["case"].as_str().unwrap().contains("2640073401"));
+    assert!(whole["case"]
+        .as_str()
+        .unwrap()
+        .contains("seed: Some(2640073401)"));
     let well_id = admin_json(&hub, "/v1/admin/claude/requests?kind=build", &admin).await;
     let well_id = well_id["requests"][0]["id"].as_i64().unwrap();
     let picture = admin_get(
