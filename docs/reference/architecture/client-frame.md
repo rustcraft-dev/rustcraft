@@ -161,14 +161,11 @@ with an atmosphere it finds (`AtmosphereProbeTextures`), and `TextureCache::get`
 textures of a descriptor to the cameras in the order they ask. So a portal camera gets its
 atmosphere a frame after the map is made, and tables one texel wider (`portal_atmosphere`):
 otherwise the player's sky could be drawn with a portal camera's tables, the ground of the
-planet over the horizon. Switched off, the sky goes from the cameras a frame after its
-atmosphere (Bevy's `extract_atmosphere` otherwise keeps it extracted, its medium gone, and
-panics), the map is put aside (`put_the_sky_map_aside_while_off`), and its tables are taken
-from the camera's render entity (`forget_the_sky_tables_while_off`, by the private name), so
-that on again Bevy takes the camera's new ones; once off, the sky is shown again only after
-every camera lost its atmosphere (`settle_the_sky`), however short the switch. The name needs
-Bevy's `debug` feature, which `crates/client/Cargo.toml` asks of `bevy_utils`. A test fails once Bevy is another version
-(`the_sky_rests_on_the_internals_of_bevy_0_19_1`). Its image is in 16-bit floats at every quality, which hold
+planet over the horizon. Switched off, the sky goes from every camera in the same frame as its
+atmosphere, and Bevy drops the map and its tables. `skip_the_sky_map_draw` finds the bind
+groups of the map by their private name, which needs Bevy's `debug` feature, asked of
+`bevy_utils` in `crates/client/Cargo.toml`. A test fails once Bevy is another version
+(`the_sky_rests_on_the_internals_of_bevy_0_20_1`). Its image is in 16-bit floats at every quality, which hold
 the colours before tonemapping with the shaders, and after it without. It draws the god-ray
 haze, a layer 640 blocks wide of its own, centred under it (`follow_cameras_with_haze`): Bevy
 draws every fog volume in every view, and its shader, changed, leaves out a volume tagged as

@@ -181,9 +181,6 @@ fn horizon_direction(dir: vec3<f32>) -> vec3<f32> {
 // `horizon_direction` for a horizon `dip` (a sine) under the camera's horizontal: up the vault,
 // the sky is drawn from higher in its air, and the ground of the planet starts lower.
 fn horizon_direction_under(dir: vec3<f32>, dip: f32) -> vec3<f32> {
-    if dip <= 0.0 {
-        return horizon_direction(dir);
-    }
     let lowest = 0.03 - dip;
     let at = normalize(dir);
     if at.y >= lowest {

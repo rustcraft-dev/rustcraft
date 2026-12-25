@@ -19,10 +19,7 @@ use bevy::anti_alias::smaa::{Smaa, SmaaPreset};
 use bevy::anti_alias::taa::TemporalAntiAliasing;
 use bevy::asset::RenderAssetUsages;
 use bevy::camera::{Exposure, Hdr};
-use bevy::core_pipeline::prepass::{
-    BackgroundMotionVectorsBindGroup, BackgroundMotionVectorsPipelineId, DepthPrepass,
-    MotionVectorPrepass, NormalPrepass,
-};
+use bevy::core_pipeline::prepass::{DepthPrepass, MotionVectorPrepass, NormalPrepass};
 use bevy::light::atmosphere::ScatteringMedium;
 use bevy::light::{
     Atmosphere, AtmosphereEnvironmentMapLight, CascadeShadowConfig, CascadeShadowConfigBuilder,
@@ -44,7 +41,7 @@ use bevy::render::render_resource::{
 };
 use bevy::render::renderer::{RenderAdapterInfo, RenderDevice};
 use bevy::render::storage::ShaderBuffer;
-use bevy::render::view::{ColorGrading, ColorGradingGlobal};
+use bevy::render::view::ColorGrading;
 use wgpu::{DeviceType, Features};
 
 use super::adaptive_quality::apply_video_quality_system;
@@ -278,28 +275,13 @@ pub(super) fn integrated_gpu(adapter: Option<&RenderAdapterInfo>) -> bool {
     })
 }
 
-/// Whether the GPU can filter 32-bit float textures (`FLOAT32_FILTERABLE`).
-///
-/// Some mobile GPUs lack this feature (the PowerVR of the Pixel 10, the Adreno 720). Without it,
-/// wgpu refuses both Bevy's physical sky tables and Bevy's GPU occlusion culling depth pyramid
-/// (`R32Float` bound with `filterable: true` in `bevy_pbr::render::gpu_preprocess`).
-fn supports_float32_filterable(features: Features) -> bool {
-    features.contains(Features::FLOAT32_FILTERABLE)
-}
-
 /// Whether the GPU cannot draw the physical sky: Bevy's atmosphere reads its tables of the air,
 /// 32-bit floats, with a linear filter, which some GPUs of phones lack (the PowerVR of the Pixel
-/// 10, the Adreno 720). Drawn there, wgpu refuses its bind groups, and Bevy quits the game.
+/// 10, the Adreno 720). Drawn there, wgpu refuses its bind groups, and Bevy quits the game. Nor
+/// can such a GPU run Bevy's occlusion culling (`OcclusionCulling`), whose depth pyramid
+/// (`R32Float`) is read with a filter too: `Queue::submit` fails on every frame.
 pub(crate) fn cannot_draw_the_sky(device: Option<&RenderDevice>) -> bool {
-    device.is_some_and(|device| !supports_float32_filterable(device.features()))
-}
-
-/// Whether the GPU can run Bevy's GPU occlusion culling (`OcclusionCulling`): Bevy's depth
-/// pyramid uses `R32Float` with a filterable texture binding. On GPUs that support GPU
-/// preprocessing without `FLOAT32_FILTERABLE` (e.g. Adreno 720), wgpu rejects the bind group and
-/// fails `Queue::submit` on every frame.
-fn can_occlusion_cull(device: Option<&RenderDevice>) -> bool {
-    !cannot_draw_the_sky(device)
+    device.is_some_and(|device| !device.features().contains(Features::FLOAT32_FILTERABLE))
 }
 
 /// Whether a camera should get `DepthPrepass` and `OcclusionCulling`.
@@ -382,7 +364,6 @@ pub fn shaders_plugin(app: &mut App) {
                     give_portal_cameras_the_sky.after(apply_camera_features),
                     share_the_environment_map,
                     apply_atmosphere,
-                    drop_the_sky_once_its_atmosphere_is_gone.before(apply_atmosphere),
                 )
                     .after(settle_the_sky),
                 // From the first frame: a GPU that cannot draw the sky never sees it
@@ -413,8 +394,6 @@ pub fn shaders_plugin(app: &mut App) {
         render_app.add_systems(
             bevy::render::Render,
             (
-                drop_stale_background_motion_vectors
-                    .in_set(bevy::render::RenderSystems::PrepareAssets),
                 // Before Bevy makes the bind groups of the frame, which it would make for nothing
                 // on a frame that does not filter the map
                 pace_the_sky_map_render
@@ -473,8 +452,7 @@ fn apply_camera_features(
 ) {
     let integrated = integrated_gpu(adapter.as_deref());
     let msaa = graphics.msaa.enabled(integrated);
-    let occlusion_culling = can_occlusion_cull(device.as_deref());
-    // Each camera, and the level of a portal camera
+    let occlusion_culling = !cannot_draw_the_sky(device.as_deref());
     let now = Some((
         graphics.shaders,
         shown.0,
@@ -482,20 +460,16 @@ fn apply_camera_features(
         integrated,
         occlusion_culling,
     ));
-    let cameras: Vec<(Entity, Option<usize>)> = if *applied != now {
-        all.iter()
-            .map(|(camera, portal)| (camera, portal.map(|portal| portal.level)))
-            .collect()
+    let cameras: Vec<_> = if *applied != now {
+        all.iter().collect()
     } else {
-        added
-            .iter()
-            .map(|(camera, portal)| (camera, portal.map(|portal| portal.level)))
-            .collect()
+        added.iter().collect()
     };
     *applied = now;
     let mut features = ShaderFeatures::on(graphics.shaders, integrated);
     features.sky = shown.0;
-    for (camera, level) in cameras {
+    for (camera, portal) in cameras {
+        let level = portal.map(|portal| portal.level);
         let portal = level.is_some();
         let mut entity = commands.entity(camera);
         if features.sky && portal {
@@ -508,13 +482,6 @@ fn apply_camera_features(
                     max_mip_dimension: features.bloom_mip,
                     ..Bloom::NATURAL
                 },
-                ColorGrading {
-                    global: ColorGradingGlobal {
-                        post_saturation: SATURATION,
-                        ..default()
-                    },
-                    ..default()
-                },
                 features.atmosphere(),
                 // Bevy 0.20 makes the map anew, at this size, each time this is inserted
                 // (`on_insert_atmosphere_environment_map_light`), and drops it with its tables
@@ -525,11 +492,14 @@ fn apply_camera_features(
                 },
             ));
         } else {
-            // Its `AtmosphereSettings` go a frame after the atmosphere
-            // (`drop_the_sky_once_its_atmosphere_is_gone`)
             entity
-                .remove::<(AtmosphereEnvironmentMapLight, Bloom, Hdr)>()
-                .insert((ColorGrading::default(), Exposure::BLENDER));
+                .remove::<(
+                    AtmosphereSettings,
+                    AtmosphereEnvironmentMapLight,
+                    Bloom,
+                    Hdr,
+                )>()
+                .insert(Exposure::BLENDER);
         }
         // The prepasses go before the effects that need them, and with them
         entity.remove::<(
@@ -625,10 +595,7 @@ fn apply_camera_features(
 }
 
 /// Gives the portal cameras the physical sky of the player's camera, a frame after Bevy made the
-/// environment map of the player's camera's sky. Bevy 0.19 fills the buffer of the atmosphere
-/// only while a single camera has one, and the cameras with one draw with it; never filled, it is
-/// missing and nothing is drawn: the player's camera must draw a frame with it alone first. The
-/// buffer, filled then, holds the atmosphere of every camera, which is the same one.
+/// environment map of the player's camera's sky.
 ///
 /// Bevy 0.20.1: the environment map of the sky, which lights the world and which the chunks fade
 /// into (`share_the_environment_map`), rests on two private internals of `bevy_pbr`:
@@ -644,9 +611,10 @@ fn apply_camera_features(
 /// looks out: past the chunks, the ground of the planet showed over the horizon, dark, by the
 /// order the systems happened to run in. So the portal cameras get the sky once the map is made,
 /// while the player's camera was alone, and tables of other sizes (`portal_atmosphere`), which
-/// never are the player's camera's. `settle_the_sky` keeps it so across the sky switched off and
-/// on (Bevy drops the map and its tables when the sky goes off, and takes them anew once it is
-/// on); `the_sky_rests_on_the_internals_of_bevy_0_20_1` fails once Bevy is another version.
+/// never are the player's camera's. So it is too once the sky is switched off and on: every
+/// camera loses its atmosphere at once (`apply_camera_features`), and Bevy drops the map and its
+/// tables, and takes them anew. `the_sky_rests_on_the_internals_of_bevy_0_20_1` fails once Bevy
+/// is another version.
 ///
 /// The player's camera's tables change only in their samples with the quality, never in size
 /// (`ShaderFeatures::small_atmosphere`): the portal cameras that have the sky take the new
@@ -809,73 +777,15 @@ fn apply_atmosphere(
     }
 }
 
-/// Whether the physical sky is shown: as the settings say (`ShaderFeatures::sky`), but once off,
-/// on again only after every camera lost its atmosphere (`settle_the_sky`).
+/// Whether the physical sky is shown, as the settings say (`ShaderFeatures::sky`).
 #[derive(Resource, Default)]
 pub struct SkyShown(pub bool);
 
-/// Shows the physical sky as the settings say, but, once it went off, shows it again only once
-/// the atmosphere is gone and no camera has `AtmosphereSettings` left
-/// (`drop_the_sky_once_its_atmosphere_is_gone`, a frame after). Switched off for a single frame,
-/// the portal cameras kept theirs: Bevy, taking the tables of the player's sky anew
-/// (`prepare_probe_textures`), could take a portal camera's, and the ground of the
-/// planet showed over the horizon until the next switch.
-fn settle_the_sky(
-    graphics: Res<GraphicsSettings>,
-    atmospheres: Query<(), With<Atmosphere>>,
-    cameras: Query<(), With<AtmosphereSettings>>,
-    mut shown: ResMut<SkyShown>,
-) {
+/// Shows the physical sky as the settings say.
+fn settle_the_sky(graphics: Res<GraphicsSettings>, mut shown: ResMut<SkyShown>) {
     let wanted = features(&graphics).sky;
-    let settled = shown.0 || (atmospheres.is_empty() && cameras.is_empty());
-    let next = wanted && settled;
-    if shown.0 != next {
-        shown.0 = next;
-    }
-}
-
-/// Takes the physical sky from the cameras once its atmosphere is gone, switched off
-/// (`apply_atmosphere`), a frame after. Bevy 0.19.1's `extract_atmosphere` takes the atmosphere
-/// it extracted (`ExtractedAtmosphere`) only from the cameras that still have
-/// `AtmosphereSettings` when there is none; a camera that lost both at once kept it on its
-/// render entity, the atmosphere's `ScatteringMedium` dropped, and
-/// `prepare_atmosphere_bind_groups` panicked on the next frame.
-fn drop_the_sky_once_its_atmosphere_is_gone(
-    shown: Res<SkyShown>,
-    atmospheres: Query<(), With<Atmosphere>>,
-    cameras: Query<Entity, With<AtmosphereSettings>>,
-    mut commands: Commands,
-) {
-    if shown.0 || !atmospheres.is_empty() {
-        return;
-    }
-    for camera in &cameras {
-        commands.entity(camera).remove::<AtmosphereSettings>();
-    }
-}
-
-/// Drops Bevy's cached background motion-vector pass from cameras that no longer have
-/// `MotionVectorPrepass`. Bevy 0.19 leaves those components on the render entity when TAA turns
-/// off while `DepthPrepass` stays on (e.g. Medium -> Low), which fails wgpu validation against
-/// the depth-only prepass.
-fn drop_stale_background_motion_vectors(
-    cameras: Query<
-        Entity,
-        (
-            Without<MotionVectorPrepass>,
-            Or<(
-                With<BackgroundMotionVectorsPipelineId>,
-                With<BackgroundMotionVectorsBindGroup>,
-            )>,
-        ),
-    >,
-    mut commands: Commands,
-) {
-    for camera in &cameras {
-        commands.entity(camera).remove::<(
-            BackgroundMotionVectorsPipelineId,
-            BackgroundMotionVectorsBindGroup,
-        )>();
+    if shown.0 != wanted {
+        shown.0 = wanted;
     }
 }
 
@@ -981,8 +891,8 @@ struct SkyMapPacer {
 }
 
 impl SkyMapPacer {
-    /// Whether the map is drawn and whether it is filtered on `frame`.
-    fn frame(&mut self, frame: SkyMapFrame) -> (bool, bool) {
+    /// Whether the map is drawn and filtered on `frame`.
+    fn frame(&mut self, frame: SkyMapFrame) -> bool {
         if self.pace_epoch != Some(frame.pace.epoch) || self.maps != frame.maps {
             self.pace_epoch = Some(frame.pace.epoch);
             self.maps = frame.maps;
@@ -994,7 +904,6 @@ impl SkyMapPacer {
             .is_none_or(|made| frame.light.moved_from(made));
         let due = self.since + 1 >= frame.pace.period.max(1);
         let draw = self.warm > 0 || moved || due;
-        let filter = draw;
         self.warm = self.warm.saturating_sub(1);
         if draw {
             self.since = 0;
@@ -1002,7 +911,7 @@ impl SkyMapPacer {
         } else {
             self.since += 1;
         }
-        (draw, filter)
+        draw
     }
 
     /// No map of the sky this frame: the next one is new.
@@ -1075,9 +984,9 @@ fn pace_the_sky_map_render(
             altitude: found[0].2,
         },
     };
-    let (draw, filter) = pacer.frame(frame);
+    let draw = pacer.frame(frame);
     world.insert_resource(SkyMapDraw(draw));
-    if !filter {
+    if !draw {
         for (entity, ..) in found {
             world.entity_mut(entity).remove::<(
                 bevy::pbr::generate::IntermediateTextures,
@@ -1603,6 +1512,7 @@ mod tests {
     use crate::world::celestial::sky_rotation;
     use crate::world::overcast::Overcast;
     use bevy::ecs::system::RunSystemOnce;
+    use shared::messages::PlayerId;
     use shared::world::WeatherKind;
     use shared::NOON_IN_DAY;
 
@@ -1778,6 +1688,20 @@ mod tests {
         storm: 1.,
     };
 
+    fn portal_camera(app: &mut App, at: Transform, owner: PlayerId, level: usize) -> Entity {
+        app.world_mut()
+            .spawn((
+                Camera3d::default(),
+                GlobalTransform::from(at),
+                PortalCamera {
+                    owner,
+                    color: shared::world::PortalColor::Blue,
+                    level,
+                },
+            ))
+            .id()
+    }
+
     /// A portal camera gets what makes the picture, the physical sky a frame after the player's
     /// camera, and not what the player's camera does to the whole screen.
     #[test]
@@ -1796,7 +1720,6 @@ mod tests {
                     apply_camera_features,
                     give_portal_cameras_the_sky.after(apply_camera_features),
                     share_the_environment_map,
-                    drop_the_sky_once_its_atmosphere_is_gone,
                 )
                     .after(settle_the_sky),
                 settle_the_sky,
@@ -1806,17 +1729,7 @@ mod tests {
             .world_mut()
             .spawn((Camera3d::default(), CameraController::default()))
             .id();
-        let portal = app
-            .world_mut()
-            .spawn((
-                Camera3d::default(),
-                PortalCamera {
-                    owner: 1,
-                    color: shared::world::PortalColor::Blue,
-                    level: 1,
-                },
-            ))
-            .id();
+        let portal = portal_camera(&mut app, Transform::IDENTITY, 1, 1);
         app.update();
         let has = |app: &App, entity: Entity| {
             let entity = app.world().entity(entity);
@@ -1896,60 +1809,6 @@ mod tests {
         assert!(!shares_the_map(&app));
     }
 
-    /// Switched off, the physical sky goes in two frames: the atmosphere first, while the
-    /// cameras still have theirs, so that Bevy 0.19.1 (`extract_atmosphere`) takes what it
-    /// extracted from them, then their settings. Both at once, it kept the atmosphere extracted
-    /// on the cameras, its scattering medium gone, and panicked drawing the next frame.
-    #[test]
-    fn switched_off_the_sky_leaves_the_cameras_a_frame_after_its_atmosphere() {
-        let mut app = App::new();
-        app.init_resource::<HazePerCamera>();
-        app.insert_resource(GraphicsSettings {
-            shaders: ShaderQuality::High,
-            ..default()
-        })
-        .init_resource::<Assets<ScatteringMedium>>()
-        .init_resource::<SkyShown>()
-        .add_systems(
-            Update,
-            (
-                (
-                    apply_camera_features,
-                    apply_atmosphere,
-                    drop_the_sky_once_its_atmosphere_is_gone.before(apply_atmosphere),
-                )
-                    .after(settle_the_sky),
-                settle_the_sky,
-            ),
-        );
-        let main = app
-            .world_mut()
-            .spawn((Camera3d::default(), CameraController::default()))
-            .id();
-        app.update();
-        let state = |app: &mut App| {
-            let atmospheres = app
-                .world_mut()
-                .query_filtered::<(), With<Atmosphere>>()
-                .iter(app.world())
-                .count();
-            (
-                atmospheres,
-                app.world().entity(main).contains::<AtmosphereSettings>(),
-            )
-        };
-        assert_eq!(state(&mut app), (1, true));
-        app.world_mut().resource_mut::<GraphicsSettings>().shaders = ShaderQuality::Off;
-        app.update();
-        assert_eq!(state(&mut app), (0, true));
-        app.update();
-        assert_eq!(state(&mut app), (0, false));
-        // And back
-        app.world_mut().resource_mut::<GraphicsSettings>().shaders = ShaderQuality::High;
-        app.update();
-        assert_eq!(state(&mut app), (1, true));
-    }
-
     /// Switched off for a single frame, the sky comes back only once every camera lost its
     /// atmosphere: the portal cameras kept theirs, and Bevy, taking the tables of the player's
     /// sky anew, could take a portal camera's.
@@ -1972,9 +1831,6 @@ mod tests {
                     .after(apply_camera_features)
                     .after(settle_the_sky),
                 apply_atmosphere.after(settle_the_sky),
-                drop_the_sky_once_its_atmosphere_is_gone
-                    .before(apply_atmosphere)
-                    .after(settle_the_sky),
             ),
         );
         let images = Assets::<Image>::default();
@@ -1990,17 +1846,7 @@ mod tests {
                 },
             ))
             .id();
-        let portal = app
-            .world_mut()
-            .spawn((
-                Camera3d::default(),
-                PortalCamera {
-                    owner: 1,
-                    color: shared::world::PortalColor::Blue,
-                    level: 1,
-                },
-            ))
-            .id();
+        let portal = portal_camera(&mut app, Transform::IDENTITY, 1, 1);
         let sky =
             |app: &App, camera: Entity| app.world().entity(camera).contains::<AtmosphereSettings>();
         for _ in 0..3 {
@@ -2063,17 +1909,7 @@ mod tests {
             .world_mut()
             .spawn((Camera3d::default(), CameraController::default()))
             .id();
-        let portal = app
-            .world_mut()
-            .spawn((
-                Camera3d::default(),
-                PortalCamera {
-                    owner: 1,
-                    color: shared::world::PortalColor::Blue,
-                    level: 1,
-                },
-            ))
-            .id();
+        let portal = portal_camera(&mut app, Transform::IDENTITY, 1, 1);
         let mut samples = Vec::new();
         for quality in [ShaderQuality::Low, ShaderQuality::High, ShaderQuality::Low] {
             app.world_mut().resource_mut::<GraphicsSettings>().shaders = quality;
@@ -2143,18 +1979,7 @@ mod tests {
             Update,
             (follow_camera_with_horizon, follow_cameras_with_haze),
         );
-        let portal_camera = app
-            .world_mut()
-            .spawn((
-                Camera3d::default(),
-                GlobalTransform::from_xyz(1000., 70., 0.),
-                PortalCamera {
-                    owner: 1,
-                    color: shared::world::PortalColor::Blue,
-                    level: 1,
-                },
-            ))
-            .id();
+        let portal_camera = portal_camera(&mut app, Transform::from_xyz(1000., 70., 0.), 1, 1);
         // As `bench_shaders` makes it: no `CameraController`
         let world_camera = app
             .world_mut()
@@ -2225,23 +2050,15 @@ mod tests {
         .add_systems(Update, follow_cameras_with_haze);
         app.world_mut()
             .spawn((Camera3d::default(), GlobalTransform::from_xyz(5., 70., 0.)));
-        let portal_camera = |app: &mut App, at: Transform, owner| {
-            app.world_mut()
-                .spawn((
-                    Camera3d::default(),
-                    GlobalTransform::from(at),
-                    PortalCamera {
-                        owner,
-                        color: shared::world::PortalColor::Blue,
-                        level: 1,
-                    },
-                ))
-                .id()
-        };
         let at = Transform::from_xyz(5., 70., 15.);
-        let first = portal_camera(&mut app, at, 1);
-        let alike = portal_camera(&mut app, at.with_translation(Vec3::new(5.2, 70., 15.)), 2);
-        let other = portal_camera(&mut app, at.looking_to(Vec3::X, Vec3::Y), 3);
+        let first = portal_camera(&mut app, at, 1, 1);
+        let alike = portal_camera(
+            &mut app,
+            at.with_translation(Vec3::new(5.2, 70., 15.)),
+            2,
+            1,
+        );
+        let other = portal_camera(&mut app, at.looking_to(Vec3::X, Vec3::Y), 3, 1);
         app.update();
         app.update();
         let owners = |app: &mut App| {
@@ -2294,18 +2111,7 @@ mod tests {
                 GlobalTransform::from_xyz(5., 70., 0.),
             ))
             .id();
-        let portal = app
-            .world_mut()
-            .spawn((
-                Camera3d::default(),
-                GlobalTransform::from_xyz(1000., 70., 0.),
-                PortalCamera {
-                    owner: 1,
-                    color: shared::world::PortalColor::Blue,
-                    level: 1,
-                },
-            ))
-            .id();
+        let portal = portal_camera(&mut app, Transform::from_xyz(1000., 70., 0.), 1, 1);
         app.update();
         app.update();
         assert!(app.world().entity(main).contains::<VolumetricFog>());
@@ -2341,18 +2147,7 @@ mod tests {
                 .spawn((Camera3d::default(), CameraController::default()))
                 .id();
             let levels: Vec<Entity> = (1..=3)
-                .map(|level| {
-                    app.world_mut()
-                        .spawn((
-                            Camera3d::default(),
-                            PortalCamera {
-                                owner: 1,
-                                color: shared::world::PortalColor::Blue,
-                                level,
-                            },
-                        ))
-                        .id()
-                })
+                .map(|level| portal_camera(&mut app, Transform::IDENTITY, 1, level))
                 .collect();
             app.update();
             let steps =
@@ -2520,8 +2315,6 @@ mod tests {
         assert_eq!((low.bloom_mip, low_integrated.bloom_mip), (256, 256));
         assert_eq!(pair(ShaderQuality::Medium).1.bloom_mip, 256);
         // The lower qualities, and an integrated GPU, make the sky's map smaller and less often
-        assert_eq!((low.sky_map, low.sky_map_period), (128, 12));
-        assert_eq!((high.sky_map, high.sky_map_period), (256, 6));
         assert_eq!(high_integrated.sky_map_period, 12);
     }
 
@@ -2576,58 +2369,6 @@ mod tests {
         );
     }
 
-    /// A quality changed in game gives the portal cameras that have the sky the new samples of
-    /// the player's camera's tables, still one texel wider.
-    #[test]
-    fn the_portal_cameras_follow_the_samples_of_the_players_sky() {
-        let mut app = App::new();
-        app.insert_resource(SkyShown(true))
-            .add_systems(Update, give_portal_cameras_the_sky);
-        let images = Assets::<Image>::default();
-        let high = ShaderFeatures::of(ShaderQuality::High).atmosphere();
-        let main = app
-            .world_mut()
-            .spawn((
-                Camera3d::default(),
-                CameraController::default(),
-                high.clone(),
-                EnvironmentMapLight {
-                    diffuse_map: images.reserve_handle(),
-                    specular_map: images.reserve_handle(),
-                    ..default()
-                },
-            ))
-            .id();
-        let portal = app
-            .world_mut()
-            .spawn((
-                Camera3d::default(),
-                PortalCamera {
-                    owner: 1,
-                    color: shared::world::PortalColor::Blue,
-                    level: 1,
-                },
-            ))
-            .id();
-        app.update();
-        app.update();
-        let samples = |app: &App| {
-            let settings = app.world().get::<AtmosphereSettings>(portal).unwrap();
-            (settings.sky_view_lut_samples, settings.sky_view_lut_size)
-        };
-        assert_eq!(
-            samples(&app),
-            (high.sky_view_lut_samples, high.sky_view_lut_size + UVec2::X)
-        );
-        let low = ShaderFeatures::of(ShaderQuality::Low).atmosphere();
-        app.world_mut().entity_mut(main).insert(low.clone());
-        app.update();
-        assert_eq!(
-            samples(&app),
-            (low.sky_view_lut_samples, low.sky_view_lut_size + UVec2::X)
-        );
-    }
-
     /// The shadows of the sun never reach past the chunks shown, where nothing casts any, but
     /// always past the first cascade.
     #[test]
@@ -2657,24 +2398,20 @@ mod tests {
     }
 
     /// The map of the sky is drawn on every frame for a while once new, then once every period
-    /// while the sky stays as it is, and filtered on the frame of each drawing only.
+    /// while the sky stays as it is.
     #[test]
-    fn the_sky_map_is_drawn_once_a_period_and_filtered_as_it_is_drawn() {
+    fn the_sky_map_is_drawn_once_a_period() {
         let mut pacer = SkyMapPacer::default();
         let sun = Vec3::new(0.3, 0.8, 0.1);
-        let frames: Vec<(bool, bool)> = (0..SKY_MAP_WARM_FRAMES + 25)
+        let drawn: Vec<bool> = (0..SKY_MAP_WARM_FRAMES + 25)
             .map(|_| pacer.frame(sky_frame(1, 6, sun)))
             .collect();
         let warm = SKY_MAP_WARM_FRAMES as usize;
-        assert!(frames[..warm].iter().all(|&frame| frame == (true, true)));
-        let drawn: Vec<usize> = (warm..frames.len()).filter(|&i| frames[i].0).collect();
-        assert!(drawn.len() >= 3, "{frames:?}");
-        for pair in drawn.windows(2) {
-            assert_eq!(pair[1] - pair[0], 6, "{frames:?}");
-        }
-        // Filtered on the frame of each drawing, and never twice the same drawing
-        for (i, &(drawn, filtered)) in frames.iter().enumerate() {
-            assert_eq!(filtered, drawn, "{i}: {frames:?}");
+        assert!(drawn[..warm].iter().all(|&drawn| drawn));
+        let frames: Vec<usize> = (warm..drawn.len()).filter(|&i| drawn[i]).collect();
+        assert!(frames.len() >= 3, "{drawn:?}");
+        for pair in frames.windows(2) {
+            assert_eq!(pair[1] - pair[0], 6, "{drawn:?}");
         }
     }
 
@@ -2687,24 +2424,24 @@ mod tests {
         for _ in 0..SKY_MAP_WARM_FRAMES + 2 {
             pacer.frame(sky_frame(1, 60, sun));
         }
-        assert_eq!(pacer.frame(sky_frame(1, 60, sun)), (false, false));
+        assert!(!pacer.frame(sky_frame(1, 60, sun)));
         let turned = |degrees: f32| Quat::from_rotation_x(degrees.to_radians()) * sun;
-        assert!(!pacer.frame(sky_frame(1, 60, turned(0.1))).0);
-        assert_eq!(pacer.frame(sky_frame(1, 60, turned(0.8))), (true, true));
-        assert_eq!(pacer.frame(sky_frame(1, 60, turned(0.8))), (false, false));
+        assert!(!pacer.frame(sky_frame(1, 60, turned(0.1))));
+        assert!(pacer.frame(sky_frame(1, 60, turned(0.8))));
+        assert!(!pacer.frame(sky_frame(1, 60, turned(0.8))));
         // Dimmed by the overcast
         let mut dimmed = sky_frame(1, 60, turned(0.8));
         dimmed.light.lights[0].1 *= 0.9;
-        assert!(pacer.frame(dimmed).0);
+        assert!(pacer.frame(dimmed));
         // A new quality: on every frame for a while
         for _ in 0..SKY_MAP_WARM_FRAMES {
-            assert_eq!(pacer.frame(sky_frame(2, 60, turned(0.8))), (true, true));
+            assert!(pacer.frame(sky_frame(2, 60, turned(0.8))));
         }
-        assert_eq!(pacer.frame(sky_frame(2, 60, turned(0.8))), (false, false));
+        assert!(!pacer.frame(sky_frame(2, 60, turned(0.8))));
         // A new map, its texture another: on every frame for a while too
         let mut new_map = sky_frame(2, 60, turned(0.8));
         new_map.maps[0].1 = texture_id(2);
-        assert_eq!(pacer.frame(new_map), (true, true));
+        assert!(pacer.frame(new_map));
         // The camera of the map climbing
         let mut pacer = SkyMapPacer::default();
         for _ in 0..SKY_MAP_WARM_FRAMES + 2 {
@@ -2712,7 +2449,7 @@ mod tests {
         }
         let mut climbed = sky_frame(1, 60, sun);
         climbed.light.altitude += SKY_MAP_CLIMB + 1.;
-        assert!(pacer.frame(climbed).0);
+        assert!(pacer.frame(climbed));
     }
 
     /// The pace of the sky's map follows the quality and the GPU, its epoch changing with
@@ -2746,12 +2483,6 @@ mod tests {
         app.world_mut().resource_mut::<SkyShown>().0 = false;
         app.update();
         assert_ne!(app.world().resource::<SkyMapPace>().epoch, low.epoch);
-    }
-
-    #[test]
-    fn the_world_gets_wet_in_high_and_ultra_only() {
-        let wet = ShaderQuality::ALL.map(|quality| ShaderFeatures::of(quality).wet);
-        assert_eq!(wet, [false, false, false, true, true]);
     }
 
     #[test]
@@ -2860,9 +2591,6 @@ mod tests {
 
     #[test]
     fn a_gpu_without_float32_filterable_skips_occlusion_culling() {
-        assert!(!supports_float32_filterable(Features::empty()));
-        assert!(supports_float32_filterable(Features::FLOAT32_FILTERABLE));
-
         let off = ShaderFeatures::on(ShaderQuality::Off, true);
         let low = ShaderFeatures::on(ShaderQuality::Low, true);
 

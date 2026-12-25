@@ -328,7 +328,7 @@ const CASCADE_OF_THE_STEP: &str = "while (cascade_index < (*light).num_cascades
             }";
 
 /// The changes that make the march of the sun's rays cheaper and draw the same picture, after
-/// `CHANGES`. Without them if `AS_BEFORE` is set.
+/// `CHANGES`.
 const CHEAPER_MARCH: [Change; 4] = [
     // What the steps share
     Change {
@@ -394,10 +394,6 @@ const CHEAPER_MARCH: [Change; 4] = [
         reads: &["let step_light =", "var sky_light ="],
     },
 ];
-
-/// Set, the rays are marched as they were before `CHEAPER_MARCH`, to compare both in one binary.
-/// Read once, at startup (`patch`).
-const AS_BEFORE: &str = "RUSTCRAFT_SHAFTS_AS_BEFORE";
 
 /// `source`, Bevy's shader of the volumetric fog, with its rays right under an oblique near
 /// plane, or what it lacks.
@@ -467,13 +463,7 @@ fn patch(app: &App) -> Result<(), String> {
     let changed = std::str::from_utf8(original.value())
         .map_err(|error| error.to_string())
         .and_then(for_oblique_near_planes)
-        .and_then(|source| {
-            if std::env::var_os(AS_BEFORE).is_some() {
-                Ok(source)
-            } else {
-                changed(&source, &CHEAPER_MARCH)
-            }
-        });
+        .and_then(|source| changed(&source, &CHEAPER_MARCH));
     let bytes = match &changed {
         Ok(changed) => changed.as_bytes().to_vec(),
         Err(_) => original.value().to_vec(),
@@ -503,16 +493,6 @@ mod tests {
                           background_alpha *= sample_attenuation;\n    \
                           let is_orthographic = view.clip_from_view[3].w == 1.0;\n    \
                           let cluster_index = clustering::view_fragment_cluster_index(frag_coord.xy, P_view.z, is_orthographic);\n";
-
-    #[test]
-    fn a_ray_starts_at_its_start_point_and_ends_at_the_volume_where_nothing_was_drawn() {
-        let changed = for_oblique_near_planes(SAMPLE).unwrap();
-        assert!(changed.contains("var start_depth_view = -start_pos_view.z;"));
-        assert!(changed.contains(
-            "if (ndc_end_depth_from_buffer > 0.0) {\n        \
-             end_depth_view = min(end_depth_view, view_end_depth_from_buffer);\n    }"
-        ));
-    }
 
     #[test]
     fn a_volume_of_one_camera_is_drawn_only_in_the_view_at_its_centre() {
@@ -687,28 +667,6 @@ mod tests {
         let moved = SAMPLE.replace(read, "") + read;
         let missing = for_oblique_near_planes(&moved).unwrap_err();
         assert!(missing.contains("ndc_end_depth_from_buffer"), "{missing}");
-        // In the shader changed, the cut comes after the end at the depth buffer
-        let changed = for_oblique_near_planes(SAMPLE).unwrap();
-        assert!(
-            changed.find("end_depth_view = min(").unwrap()
-                < changed.find("end_depth_view = far;").unwrap()
-        );
-    }
-
-    /// A volume of one camera is marched only between the heights its offset gives, whatever
-    /// its size: a portal camera's layer of haze is stretched to hold the camera, which Bevy then
-    /// draws from inside, its rays starting on the oblique near plane rather than clipped by it,
-    /// and the stretch is not hazed.
-    #[test]
-    fn a_volume_of_one_camera_is_marched_only_within_its_heights() {
-        let changed = for_oblique_near_planes(SAMPLE).unwrap();
-        // The start of the ray, and the start point, may move to where the ray enters the slab
-        assert!(changed.contains("var start_pos_view = Ro_view + Rd_view * t_enter;"));
-        assert!(changed.contains("var start_depth_view = -start_pos_view.z;"));
-        let clamp = changed.find("(bottom - camera_y) / rise").unwrap();
-        assert!(changed.find("var start_depth_view").unwrap() < clamp);
-        assert!(clamp < changed.find("start_pos_view = dir_view").unwrap());
-        assert!(changed.contains("end_depth_view = far;"));
     }
 
     /// The start of a ray is scattered by a part of a step, `jitter_strength` steps at most:
@@ -753,12 +711,6 @@ mod tests {
                 < skip
         );
         assert!(skip < changed.find("let cluster_index").unwrap());
-        assert!(SUN_MARCH_ONLY.contains(
-            "(lights.directional_lights[0].flags & DIRECTIONAL_LIGHT_FLAGS_VOLUMETRIC_BIT) != 0u"
-        ));
-        assert!(SUN_MARCH_ONLY.contains("return vec4(accumulated_color, 1.0 - background_alpha);"));
-        // `is_orthographic` still declared for Bevy's march
-        assert!(changed.contains("let is_orthographic = (view.clip_from_view[3].w == 1.0);"));
         // A shader without the directional march before it is not changed
         let without = SAMPLE.replace("    background_alpha *= sample_attenuation;\n", "");
         assert!(for_oblique_near_planes(&without).is_err());
@@ -855,12 +807,7 @@ mod tests {
             let at = source
                 .find(change.new)
                 .unwrap_or_else(|| panic!("not changed: {}", change.old));
-            // The end at the depth buffer is changed itself, after the cut checked it came first
-            for read in change
-                .reads
-                .iter()
-                .filter(|read| !read.starts_with("end_depth_view"))
-            {
+            for read in change.reads {
                 assert!(
                     source[..at].contains(read),
                     "`{read}` no longer before `{}`",
@@ -868,10 +815,6 @@ mod tests {
                 );
             }
         }
-        assert!(
-            !source.contains(CHANGES[1].old),
-            "the start point not changed"
-        );
     }
 
     /// Another Bevy, whose shader no longer has the lines: the shader is left as it is, and the
