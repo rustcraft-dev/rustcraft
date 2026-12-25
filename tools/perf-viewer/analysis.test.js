@@ -7,11 +7,6 @@ const A = require('./analysis.js');
 
 const COLUMNS = ['t', 'frame', 'main', 'first', 'fixed', 'update', 'post', 'last', 'wait render', 'extract', 'other', 'render'];
 
-function stats(values) {
-  const s = A.stats(values);
-  return s && { n: s.n, mean: s.mean, p50: s.p50, p95: s.p95, p99: s.p99, max: s.max };
-}
-
 function hitch(t, frame, main, wait, systems, mainZones = []) {
   return {
     t, kind: 'hitch', frame, main, phases: [1, 0, 2, main - 3, 0], outside: [wait, 1, 0], render: frame,
@@ -37,7 +32,7 @@ function report(overrides = {}) {
     }
     seconds.push({
       t: s, state: s <= 2 ? 'Menu' : 'Game', ui: 'Closed', in_game: s > 2,
-      frame: stats(values), main: stats(values.map(() => 8)), phases: [1, 0, 2, 4, 1], outside: [7, 1, 0.5],
+      frame: A.stats(values), main: A.stats(values.map(() => 8)), phases: [1, 0, 2, 4, 1], outside: [7, 1, 0.5],
       zones: [[0, 30, 60, s === 13 ? 180 : 1]], systems: [[1, 500, 60, s === 13 ? 190 : 9], [2, 100, 60, 2], [3, 900, 60, 15]],
       hitches: s > 2 ? 1 : 0, backlog: s === 13 ? 9000 : 0, chunks_received: 10, meshes_shown: 5,
       rss_mib: 1000, cpu_busy: 50, cpu_game: 20, server: { tick: { max: 12 } },
@@ -73,7 +68,6 @@ test('the verdict counts the frames of play only, and the other programs share o
   assert.equal(v.frames.p50, 16.7);
   assert.equal(v.frames.max, 200);
   assert.equal(v.hitches, 20);
-  assert.equal(v.marks, 1);
   assert.equal(v.cpuOther, 30);
   assert.equal(v.worst.t, 12.6);
 });

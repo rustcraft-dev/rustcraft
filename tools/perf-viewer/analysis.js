@@ -52,8 +52,8 @@
     };
   }
 
-  /// The index of the first second that ends after `t`: the second a moment belongs to.
-  function secondIndexAt(rec, t) {
+  /// The first second that ends after `t`: the second a moment belongs to.
+  function secondAt(rec, t) {
     let lo = 0;
     let hi = rec.seconds.length;
     while (lo < hi) {
@@ -61,11 +61,7 @@
       if (rec.seconds[mid].t <= t) lo = mid + 1;
       else hi = mid;
     }
-    return lo;
-  }
-
-  function secondAt(rec, t) {
-    return rec.seconds[secondIndexAt(rec, t)] || null;
+    return rec.seconds[lo] || null;
   }
 
   /// The frames of seconds of play, as the text's verdict counts them.
@@ -88,10 +84,7 @@
       frames: stats(frames),
       gameSeconds: game.length,
       hitches: rec.hitchEvents.length,
-      marks: rec.events.filter((e) => e.kind === 'mark').length,
       worst,
-      cpuBusy: mean((s) => s.cpu_busy),
-      cpuGame: mean((s) => s.cpu_game),
       cpuOther: mean((s) => s.cpu_busy - s.cpu_game),
     };
   }
@@ -240,15 +233,12 @@
       t: s.t,
       state: s.state,
       ui: s.ui,
-      inGame: s.in_game,
       fmax: s.frame ? s.frame.max : null,
       f50: s.frame ? s.frame.p50 : null,
       main50: s.main ? s.main.p50 : null,
       wait: s.outside[0],
       backlog: s.backlog,
       received: s.chunks_received,
-      hitches: s.hitches,
-      rss: s.rss_mib,
       serverTick: s.server && s.server.tick ? s.server.tick.max : null,
     }));
   }
@@ -337,7 +327,7 @@
   }
 
   const api = {
-    FORMAT, VERSION, BUDGET, HITCH, load, stats, secondAt, secondIndexAt, verdict, worstHitches,
+    FORMAT, VERSION, BUDGET, HITCH, load, stats, secondAt, verdict, worstHitches,
     cause, culprit, isWrapper, shortName, phases, totals, placeGroup, timeline, framesBetween, agentText, compare,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

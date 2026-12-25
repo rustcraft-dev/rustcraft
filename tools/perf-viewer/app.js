@@ -289,12 +289,17 @@
       (items || '<div class="sub">None.</div>') + '</div>';
   }
 
+  /// The worst hitches of the cause picked, and the one shown: the worst of all when none has it.
+  function shownHitch() {
+    const all = A.worstHitches(state.rec, 20);
+    const list = all.filter((h) => state.cause === 'all' || A.cause(h) === state.cause);
+    return { all, list, shown: list[clamp(state.hitch, 0, list.length - 1)] || all[0] };
+  }
+
   function hitches() {
     const rec = state.rec;
-    const all = A.worstHitches(rec, 20);
-    const list = all.filter((h) => state.cause === 'all' || A.cause(h) === state.cause);
-    if (!all.length) return '<section class="panel"><h2>No hitch in this report</h2></section>';
-    const h = list[clamp(state.hitch, 0, list.length - 1)] || all[0];
+    const { all, list, shown: h } = shownHitch();
+    if (!h) return '<section class="panel"><h2>No hitch in this report</h2></section>';
     const items = list.map((x, i) => '<button class="item" data-hitch="' + i + '" aria-pressed="' + (x === h) + '">' +
       '<span class="mono" style="width:56px;color:var(--mute);font-size:12px">t=' + n1(x.t) + '</span>' +
       '<span class="mono" style="width:56px;font-weight:600">' + n1(x.frame) + '</span>' +
@@ -397,18 +402,16 @@
     const c = A.compare(state.rec, state.recB);
     const fa = c.a.frames;
     const fb = c.b.frames;
-    const arrow = (a, b, lowerBetter) => {
+    const arrow = (a, b) => {
       if (a == null || b == null) return '';
-      const better = lowerBetter ? b < a * 0.97 : b > a * 1.03;
-      const worse = lowerBetter ? b > a * 1.03 : b < a * 0.97;
-      return better ? 'var(--good)' : worse ? 'var(--bad)' : 'var(--ink)';
+      return b < a * 0.97 ? 'var(--good)' : b > a * 1.03 ? 'var(--bad)' : 'var(--ink)';
     };
-    const delta = (label, a, b, fmt, lowerBetter = true) => '<div class="tile"><div class="v" style="font-size:18px">' + fmt(a) + ' → <span style="color:' + arrow(a, b, lowerBetter) + '">' + fmt(b) + '</span></div><div class="l">' + label + '</div></div>';
+    const delta = (label, a, b, fmt) => '<div class="tile"><div class="v" style="font-size:18px">' + fmt(a) + ' → <span style="color:' + arrow(a, b) + '">' + fmt(b) + '</span></div><div class="l">' + label + '</div></div>';
     const max = Math.max(1, ...c.rows.map((r) => Math.max(r.a || 0, r.b || 0)));
     const rows = c.rows.map((r) => {
       const a = r.a == null ? 0 : r.a;
       const b = r.b == null ? 0 : r.b;
-      const color = r.b == null ? 'var(--good)' : r.a == null ? 'var(--bad)' : arrow(a, b, true);
+      const color = r.b == null ? 'var(--good)' : r.a == null ? 'var(--bad)' : arrow(a, b);
       const lo = (Math.min(a, b) / max) * 100;
       return '<div class="dumb"><span class="mono" style="font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="' + esc(r.name) + '">' + esc(A.shortName(r.name)) + '</span>' +
         '<div class="track"><div class="ln" style="left:0;right:0;background:var(--field)"></div><div class="ln" style="left:' + lo + '%;width:' + (Math.abs(a - b) / max) * 100 + '%;background:' + color + ';opacity:.6"></div>' +
@@ -459,8 +462,7 @@
     view.querySelectorAll('[data-cause]').forEach((b) => b.addEventListener('click', () => { state.cause = b.dataset.cause; state.hitch = 0; render(); }));
     view.querySelectorAll('[data-goto]').forEach((b) => b.addEventListener('click', () => { state.cause = 'all'; state.hitch = Number(b.dataset.goto); render(); }));
     view.querySelectorAll('[data-act=copy]').forEach((b) => b.addEventListener('click', async () => {
-      const all = A.worstHitches(state.rec, 20).filter((h) => state.cause === 'all' || A.cause(h) === state.cause);
-      const h = all[clamp(state.hitch, 0, all.length - 1)];
+      const h = shownHitch().shown;
       try { await navigator.clipboard.writeText(A.agentText(state.rec, h)); b.textContent = 'Copied'; } catch (_) { b.textContent = 'Copy failed'; }
     }));
     view.querySelectorAll('[data-group]').forEach((b) => b.addEventListener('click', () => { state.group = b.dataset.group; render(); }));
@@ -484,6 +486,8 @@
     if (fileB) fileB.addEventListener('change', (e) => e.target.files[0] && readFile(e.target.files[0], 'B'));
     view.querySelectorAll('[data-act=swap]').forEach((b) => b.addEventListener('click', () => {
       [state.rec, state.recB, state.nameA, state.nameB] = [state.recB, state.rec, state.nameB, state.nameA];
+      state.second = null;
+      state.hitch = 0;
       render();
     }));
     view.querySelectorAll('[data-act=clearB]').forEach((b) => b.addEventListener('click', () => { state.recB = null; render(); }));

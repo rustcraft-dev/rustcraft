@@ -39,14 +39,12 @@ def list_reports(folders):
     reports = []
     for i, folder in enumerate(folders):
         for path in folder.glob("*.json"):
-            stat = path.stat()
             reports.append(
                 {
                     "name": path.stem,
                     "folder": str(folder.parent.name if folder.name == "perf-reports" else folder),
                     "path": f"{i}/{path.name}",
-                    "size": stat.st_size,
-                    "mtime": stat.st_mtime,
+                    "mtime": path.stat().st_mtime,
                 }
             )
     reports.sort(key=lambda r: r["mtime"], reverse=True)
