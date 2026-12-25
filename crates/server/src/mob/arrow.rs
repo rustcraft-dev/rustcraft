@@ -21,7 +21,7 @@ use shared::{
         shield::Parry,
     },
     world::{
-        alchemy, crystals::body_pull, hostiles::is_prey, ArrowFlight, BlockHitbox,
+        alchemy, crystals::body_pull, hostiles::is_prey, stack, ArrowFlight, BlockHitbox,
         BlockTransparency, ChunkMap, DroppedItem, ItemId, ItemStack, MobAction, MobKind, ServerMob,
     },
     TICKS_PER_SECOND,
@@ -232,11 +232,7 @@ fn step(
 
 /// What flew, as an item of one.
 fn ammo_stack(ammo: ItemId) -> ItemStack {
-    ItemStack {
-        item_id: ammo,
-        item_type: ammo.get_default_type(),
-        nb: 1,
-    }
+    stack(ammo, 1)
 }
 
 /// Whether what flies falls back as itself where it ends, rather than sticking: a throwing
@@ -817,16 +813,9 @@ mod tests {
     #[test]
     fn a_shield_raised_toward_an_arrow_parries_it_and_it_falls_off() {
         use shared::players::shield::RAISE_MS;
-        use shared::world::ItemStack;
+        use shared::world::stack;
         let mut target = player_at(2, 6.5);
-        target.inventory.inner.insert(
-            0,
-            ItemStack {
-                item_id: ItemId::Shield,
-                item_type: ItemId::Shield.get_default_type(),
-                nb: 1,
-            },
-        );
+        target.inventory.inner.insert(0, stack(ItemId::Shield, 1));
         target.shield_ms = RAISE_MS;
         target.camera_transform = Transform::default().looking_to(Vec3::NEG_X, Vec3::Y);
         let mut w = world(Some(target));

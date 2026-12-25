@@ -15,7 +15,7 @@ use server::mods::{testing, ModEvent, ModLimits, Mods, NetworkHandle, NetworkIns
 use server::{PendingTransfers, ServerWorldMap, WorldGenerator};
 use shared::content::{install, Content};
 use shared::players::{Player, PLAYER_HEIGHT};
-use shared::world::{Biomes, BlockId, ItemId, ItemStack, WorldGenSettings, WorldPreset};
+use shared::world::{stack, Biomes, BlockId, ItemId, WorldGenSettings, WorldPreset};
 
 pub use super::WAIT_TIMEOUT;
 pub use rustcraft_protocol::api::GameResult;
@@ -212,11 +212,7 @@ pub fn stand(world_map: &mut ServerWorldMap, player: u64, feet: Vec3) {
 
 /// Puts `nb` of `item` in the inventory of `player`, which has room for them.
 pub fn give(world_map: &mut ServerWorldMap, player: u64, item: ItemId, nb: u32) {
-    let stack = ItemStack {
-        item_id: item,
-        item_type: item.get_default_type(),
-        nb,
-    };
+    let stack = stack(item, nb);
     let inventory = &mut world_map.players.get_mut(&player).unwrap().inventory;
     let left = inventory.add_item_to_inventory(stack);
     assert_eq!(left, 0, "room in the inventory");

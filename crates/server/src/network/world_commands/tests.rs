@@ -336,11 +336,7 @@ fn effects_and_healing_go_to_their_author_or_to_the_player_named() {
 #[test]
 fn clear_takes_one_item_or_the_whole_inventory() {
     let mut world = World::new();
-    let stack = |item_id: ItemId| shared::world::ItemStack {
-        item_id,
-        item_type: item_id.get_default_type(),
-        nb: 3,
-    };
+    let stack = |item_id: ItemId| shared::world::stack(item_id, 3);
     world.ada().inventory.inner.insert(0, stack(ItemId::Dirt));
     world.ada().inventory.inner.insert(9, stack(ItemId::OakLog));
     world.run("clear dirt").unwrap();
@@ -366,11 +362,7 @@ fn enchant_works_the_item_in_hand_up_to_the_highest_level() {
     let before = world.run(&format!("enchant {name}")).unwrap();
     assert!(!before.is_empty(), "an empty hand is told");
     let slot = world.ada().hotbar_slot;
-    let stack = shared::world::ItemStack {
-        item_id: item,
-        item_type: item.get_default_type(),
-        nb: 1,
-    };
+    let stack = shared::world::stack(item, 1);
     world.ada().inventory.inner.insert(slot, stack);
     world.run(&format!("enchant {name} 99")).unwrap();
     let held = &world.ada().inventory.inner[&slot];

@@ -15,7 +15,7 @@ use server::testing::{load_chunks, on_one_thread, push_inputs, tick_app_with_mod
 use server::{ServerWorldMap, WorldGenerator};
 use shared::messages::{NetworkAction, PlayerFrameInput};
 use shared::players::Player;
-use shared::world::{hostiles::Difficulty, ItemId, ItemStack, MobKind, ServerMob};
+use shared::world::{hostiles::Difficulty, stack, ItemId, MobKind, ServerMob};
 use shared::{dice, fixed_step_ms, CHUNK_SIZE, TICKS_PER_SECOND, WORLD_TICK_RATIO};
 
 const SEED: u32 = 147;
@@ -78,11 +78,7 @@ fn night() -> App {
     for id in 1..=2u64 {
         let at = spawn + Vec3::X * id as f32;
         let mut player = Player::new(id, format!("p{id}"), at, Transform::default());
-        let pickaxe = ItemStack {
-            item_id: ItemId::IronPickaxe,
-            item_type: ItemId::IronPickaxe.get_default_type(),
-            nb: 1,
-        };
+        let pickaxe = stack(ItemId::IronPickaxe, 1);
         player.inventory.inner.insert(0, pickaxe);
         map.players.insert(id, player);
     }

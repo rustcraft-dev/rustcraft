@@ -13,7 +13,7 @@ use shared::players::game_mode::{DamageSource, GameMode, MAX_HEALTH, REGENERATIO
 use shared::players::riding::Riding;
 use shared::players::{Player, PLAYER_HEIGHT};
 use shared::world::{
-    BlockId, ChunkMap, HorseTraits, ItemId, ItemStack, MobId, MobKind, ServerMob, WeatherKind,
+    stack, BlockId, ChunkMap, HorseTraits, ItemId, MobId, MobKind, ServerMob, WeatherKind,
     WorldRules,
 };
 use shared::DAY_DURATION_IN_TICKS;
@@ -115,14 +115,10 @@ fn a_player_in_adventure_breaks_nothing_and_places_nothing() {
 
         // dirt in the hand, against the side of the floor block next to the player's
         let mut app = app_with(world(BlockId::Dirt, mode), WorldRules::default());
-        player_mut(&mut app).inventory.inner.insert(
-            0,
-            ItemStack {
-                item_id: ItemId::Dirt,
-                item_type: ItemId::Dirt.get_default_type(),
-                nb: 8,
-            },
-        );
+        player_mut(&mut app)
+            .inventory
+            .inner
+            .insert(0, stack(ItemId::Dirt, 8));
         // the player stands on (0, 0, 0): looking down, it places against the top of it, which
         // is under itself; from a step aside, it places on (1, 1, 0)
         player_mut(&mut app).position = Vec3::new(1.5, 1.0 + PLAYER_HEIGHT / 2.0, 3.5);
@@ -252,11 +248,7 @@ fn without_item_drops_nothing_falls_and_the_dead_keep_their_inventory() {
         );
 
         let mut app = app_with(world(BlockId::Stone, GameMode::Survival), rules);
-        let dirt = ItemStack {
-            item_id: ItemId::Dirt,
-            item_type: ItemId::Dirt.get_default_type(),
-            nb: 3,
-        };
+        let dirt = stack(ItemId::Dirt, 3);
         player_mut(&mut app).inventory.inner.insert(4, dirt);
         player_mut(&mut app).hurt(MAX_HEALTH, DamageSource::Void);
         app.update();
@@ -281,11 +273,7 @@ fn with_keep_inventory_the_dead_keep_their_inventory_and_the_blocks_still_drop()
         assert!(dropped + picked > 0, "{dropped} items, {picked} picked");
 
         let mut app = app_with(world(BlockId::Stone, GameMode::Survival), rules);
-        let dirt = ItemStack {
-            item_id: ItemId::Dirt,
-            item_type: ItemId::Dirt.get_default_type(),
-            nb: 3,
-        };
+        let dirt = stack(ItemId::Dirt, 3);
         player_mut(&mut app).inventory.inner.insert(4, dirt);
         player_mut(&mut app).experience.level = 5;
         player_mut(&mut app).hurt(MAX_HEALTH, DamageSource::Void);

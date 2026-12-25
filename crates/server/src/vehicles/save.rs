@@ -654,11 +654,7 @@ mod tests {
             ),
         ];
         let mut vehicle = Vehicle::from_blocks(blocks, VehiclePose::default());
-        let iron = |nb| shared::world::ItemStack {
-            item_id: ItemId::IronIngot,
-            item_type: ItemId::IronIngot.get_default_type(),
-            nb,
-        };
+        let iron = |nb| shared::world::stack(ItemId::IronIngot, nb);
         let stores = cargo::stores(&vehicle);
         for (k, cell) in stores.iter().enumerate() {
             let held = cargo::contents_mut(&mut vehicle.grid, *cell).expect("a container");

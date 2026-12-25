@@ -9,8 +9,8 @@ use shared::messages::SIGN_LINES;
 use shared::players::blocks::switch_block;
 use shared::world::logistics::insert;
 use shared::world::{
-    global_block_to_chunk_pos, large_chest, BlockData, BlockId, ChunkMap, Container, DecorKind,
-    Furnace, ItemId, ItemStack, Shown,
+    global_block_to_chunk_pos, large_chest, stack, BlockData, BlockId, ChunkMap, Container,
+    DecorKind, Furnace, ItemId, ItemStack, Shown,
 };
 
 use super::api::{error, ok, stack_name};
@@ -140,11 +140,7 @@ fn stacks_of(goods: &Goods) -> Result<Vec<ItemStack>, String> {
     if full > MOST_STACKS {
         return Err(format!("at most {MOST_STACKS} stacks at once"));
     }
-    let stack = |nb| ItemStack {
-        item_id,
-        item_type: item_id.get_default_type(),
-        nb,
-    };
+    let stack = |nb| stack(item_id, nb);
     let rest = goods.count % most;
     let mut stacks = vec![stack(most); full];
     if rest > 0 {

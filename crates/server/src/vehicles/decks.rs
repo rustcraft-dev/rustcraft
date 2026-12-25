@@ -189,7 +189,7 @@ mod tests {
     use bevy::math::Vec3;
     use shared::vehicles::parts::facing_block;
     use shared::vehicles::{Vehicle, VehiclePose};
-    use shared::world::{BlockData, BlockDirection, Container, ItemId, ItemStack};
+    use shared::world::{stack, BlockData, BlockDirection, Container, ItemId};
 
     /// The bug caught: a crane that stays busy for good after a lift, or one set free before
     /// the client drew its lift.
@@ -217,11 +217,7 @@ mod tests {
         let shore = IVec3::new(6, 0, 1);
         chunks.set_block(shore, BlockData::new(BlockId::Chest, BlockDirection::Front));
         let mut contents = Container::default();
-        contents.slots[0] = Some(ItemStack {
-            item_id: ItemId::Stone,
-            item_type: ItemId::Stone.get_default_type(),
-            nb: 12,
-        });
+        contents.slots[0] = Some(stack(ItemId::Stone, 12));
         chunks.insert_container(shore, contents);
         let used = ShipUse {
             vehicle: id,

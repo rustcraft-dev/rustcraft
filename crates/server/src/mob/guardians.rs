@@ -1087,11 +1087,7 @@ mod tests {
         let mut player = player_at(1, Vec3::ZERO);
         crate::world::simulation::wear_charm(&mut player, charm, EffectKind::FireResistance);
         assert!(!player.resists_fire(), "not carried");
-        let stack = shared::world::ItemStack {
-            item_id: charm,
-            item_type: charm.get_default_type(),
-            nb: 1,
-        };
+        let stack = shared::world::stack(charm, 1);
         player.inventory.inner.insert(20, stack);
         for _ in 0..200 {
             crate::world::simulation::wear_charm(&mut player, charm, EffectKind::FireResistance);

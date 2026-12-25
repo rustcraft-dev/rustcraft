@@ -1255,7 +1255,7 @@ fn breaking_an_egg_sends_la_vieille_at_the_breaker() {
 /// owner at the reins and another player behind.
 #[test]
 fn a_wyvern_fed_three_lantern_fruits_is_tamed_and_ridden() {
-    use shared::world::{ItemStack, ServerMob};
+    use shared::world::{stack, ServerMob};
     let (_tmp, _paths, mut mods, mut world_map, centre) = abyss_world();
     let at = centre.as_vec3() + Vec3::new(0.5, 40.0, 0.5);
     put_creative(&mut world_map, 1, at);
@@ -1263,11 +1263,7 @@ fn a_wyvern_fed_three_lantern_fruits_is_tamed_and_ridden() {
     let fruit = content()
         .item_named("abyss_lantern_fruit")
         .expect("the fruit");
-    let stack = ItemStack {
-        item_id: fruit,
-        item_type: fruit.get_default_type(),
-        nb: 4,
-    };
+    let stack = stack(fruit, 4);
     let feeder = world_map.players.get_mut(&1).unwrap();
     assert_eq!(feeder.inventory.add_item_to_inventory(stack), 0);
     let kind = content().mob_named("abyss_wyvern").unwrap();
@@ -1711,7 +1707,7 @@ fn veil_world() -> (
 #[test]
 fn mist_snatchers_drag_down_who_holds_no_light_at_night_and_go_by_day() {
     use shared::players::inventory::OFFHAND_SLOT;
-    use shared::world::ItemStack;
+    use shared::world::stack;
     let (_tmp, _paths, mut mods, mut world_map, centre) = veil_world();
     let player = centre.as_vec3() + Vec3::new(40.5, -60.0, 0.5);
     put_in(&mut world_map, 1, player);
@@ -1732,11 +1728,7 @@ fn mist_snatchers_drag_down_who_holds_no_light_at_night_and_go_by_day() {
     let intent = |world_map: &ServerWorldMap| world_map.mobs[&near].intent;
     // a torch in the off hand: it circles the player 8 away
     let torch = content().item_named("torch").expect("the torch");
-    let stack = ItemStack {
-        item_id: torch,
-        item_type: torch.get_default_type(),
-        nb: 1,
-    };
+    let stack = stack(torch, 1);
     let hands = &mut world_map.players.get_mut(&1).unwrap().inventory;
     hands.inner.insert(OFFHAND_SLOT, stack);
     let now = NIGHT + 100;
@@ -1825,7 +1817,7 @@ fn fall(mods: &mut Mods, world_map: &mut ServerWorldMap, id: u64, from: Vec3, no
 /// told up over the Veil's top.
 #[test]
 fn the_veil_serpent_is_fed_and_catches_a_trusted_faller_once_a_day() {
-    use shared::world::ItemStack;
+    use shared::world::stack;
     let (_tmp, paths, mut mods, mut world_map, centre) = serpent_world();
     let over = centre.as_vec3() + Vec3::new(60.5, -25.0, 20.5);
     put_in(&mut world_map, 1, over);
@@ -1849,11 +1841,7 @@ fn the_veil_serpent_is_fed_and_catches_a_trusted_faller_once_a_day() {
     let fruit = content()
         .item_named("abyss_lantern_fruit")
         .expect("the fruit");
-    let stack = ItemStack {
-        item_id: fruit,
-        item_type: fruit.get_default_type(),
-        nb: 7,
-    };
+    let stack = stack(fruit, 7);
     let feeder = world_map.players.get_mut(&1).unwrap();
     assert_eq!(feeder.inventory.add_item_to_inventory(stack), 0);
     let id = creature_ids(&world_map, "abyss_serpent")[0];

@@ -2458,11 +2458,7 @@ mod tests {
 
     fn diamonds(nb: u32) -> shared::world::ItemStack {
         let item_id = shared::world::ItemId::Diamond;
-        shared::world::ItemStack {
-            item_id,
-            item_type: item_id.get_default_type(),
-            nb,
-        }
+        shared::world::stack(item_id, nb)
     }
 
     /// `channels::MAX_MEMORY`, which renet's channels start with.

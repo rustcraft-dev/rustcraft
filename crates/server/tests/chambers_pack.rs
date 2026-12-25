@@ -23,7 +23,7 @@ use shared::players::game_mode::GameMode;
 use shared::players::simulation::simulate_player_actions;
 use shared::players::{Player, PLAYER_HEIGHT};
 use shared::world::{
-    BlockId, ChunkMap, FaceDirection, FaceDirectionExt, ItemId, ItemStack, Portal, PortalColor,
+    stack, BlockId, ChunkMap, FaceDirection, FaceDirectionExt, ItemId, Portal, PortalColor,
     WorldRules,
 };
 
@@ -200,14 +200,10 @@ fn every_chamber_is_crossed_with_portals_shot_and_flown_through() {
 
     let mut player = Player::new(1, "runner".into(), Vec3::ZERO, Transform::default());
     player.game_mode = GameMode::Survival;
-    player.inventory.inner.insert(
-        0,
-        ItemStack {
-            item_id: ItemId::PortalGun,
-            item_type: ItemId::PortalGun.get_default_type(),
-            nb: 1,
-        },
-    );
+    player
+        .inventory
+        .inner
+        .insert(0, stack(ItemId::PortalGun, 1));
     for forbidden in [
         &mut player.forbidden_moves.sliding,
         &mut player.forbidden_moves.mantling,

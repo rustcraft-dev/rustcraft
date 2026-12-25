@@ -18,8 +18,8 @@ use shared::{
             SNAG_WEAR,
         },
         hostiles::is_night,
-        BlockHitbox, BlockId, ChunkMap, DroppedItem, Enchantment, ItemId, ItemStack, MobAction,
-        MobId, MobKind, ServerMob,
+        stack, BlockHitbox, BlockId, ChunkMap, DroppedItem, Enchantment, ItemId, MobAction, MobId,
+        MobKind, ServerMob,
     },
 };
 
@@ -128,11 +128,7 @@ fn draw_in(
     };
     if bobber.in_water && float.action == MobAction::Attack {
         let (item_id, nb) = catch(bobber.night, bobber.luck, rng);
-        let stack = ItemStack {
-            item_id,
-            item_type: item_id.get_default_type(),
-            nb,
-        };
+        let stack = stack(item_id, nb);
         items.spawn(DroppedItem {
             pickup_delay_ticks: 0,
             ..DroppedItem::new(stack, player.position, Vec3::ZERO)
@@ -394,14 +390,10 @@ mod tests {
         );
         // Standing on a wall to its east, the head to the west
         player.gravity = Gravity::East;
-        player.inventory.inner.insert(
-            0,
-            ItemStack {
-                item_id: ItemId::FishingRod,
-                item_type: ItemId::FishingRod.get_default_type(),
-                nb: 1,
-            },
-        );
+        player
+            .inventory
+            .inner
+            .insert(0, shared::world::stack(ItemId::FishingRod, 1));
         let input = PlayerFrameInput {
             inputs: [NetworkAction::RightClick].into(),
             camera: Transform::default().looking_to(Vec3::NEG_Z, Vec3::NEG_X),

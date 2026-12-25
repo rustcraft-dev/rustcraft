@@ -857,7 +857,7 @@ mod hands {
     use shared::players::armour::ArmourPiece;
     use shared::players::inventory::InventoryAction;
     use shared::players::Player;
-    use shared::world::{BlockData, BlockDirection, BlockId, ChunkMap, ItemId, ItemStack};
+    use shared::world::{stack, BlockData, BlockDirection, BlockId, ChunkMap, ItemId};
     use shared::{CHUNK_SIZE, MAX_INVENTORY_ACTIONS_PER_INPUT, REALTIME_TICKS_PER_SECOND};
 
     use super::super::api::{act_answer, slots_of};
@@ -1111,14 +1111,7 @@ mod hands {
                     .is_some_and(|armour| armour.piece == ArmourPiece::Helmet)
             })
             .expect("a helmet");
-        player.inventory.inner.insert(
-            9,
-            ItemStack {
-                item_id: helmet,
-                item_type: helmet.get_default_type(),
-                nb: 1,
-            },
-        );
+        player.inventory.inner.insert(9, stack(helmet, 1));
         let before = slots_of(player);
         let stack = player.inventory.inner.remove(&9).unwrap();
         player
@@ -2891,14 +2884,10 @@ mod bodies {
     fn put_stack(desk: &mut Desk, id: u64, slot: u32, item: shared::world::ItemId, nb: u32) {
         let mut world_map = desk.app.world_mut().resource_mut::<ServerWorldMap>();
         let player = world_map.players.get_mut(&id).unwrap();
-        player.inventory.inner.insert(
-            slot,
-            shared::world::ItemStack {
-                item_id: item,
-                item_type: item.get_default_type(),
-                nb,
-            },
-        );
+        player
+            .inventory
+            .inner
+            .insert(slot, shared::world::stack(item, nb));
     }
 
     /// The bug caught: in survival, the scaffolding of a build was made of the blocks of the

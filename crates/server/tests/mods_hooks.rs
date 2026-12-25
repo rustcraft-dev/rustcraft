@@ -1046,11 +1046,7 @@ fn a_mod_lends_a_loadout_and_the_players_own_accessories_come_back() {
     };
     let (_tmp, mut mods, mut world_map) = probe_and_world();
     let n = |item: ItemId| item.index().to_string();
-    let one = |item: ItemId| shared::world::ItemStack {
-        item_id: item,
-        item_type: item.get_default_type(),
-        nb: 1,
-    };
+    let one = |item: ItemId| shared::world::stack(item, 1);
     // Its own: the Veil Wings, and the ice axes
     {
         let inventory = &mut world_map.players.get_mut(&1).unwrap().inventory;
@@ -1241,11 +1237,7 @@ fn a_mod_reads_and_changes_the_players() {
         .get_mut(&1)
         .unwrap()
         .inventory
-        .add_item_to_inventory(shared::world::ItemStack {
-            item_id: ItemId::Stone,
-            item_type: ItemId::Stone.get_default_type(),
-            nb: 5,
-        });
+        .add_item_to_inventory(shared::world::stack(ItemId::Stone, 5));
     assert_eq!(probe(&mut mods, &mut world_map, "clear"), "ok");
     assert!(world_map.players[&1].inventory.inner.is_empty());
 
@@ -2328,14 +2320,10 @@ fn enchant_puts_an_enchantment_on_every_stack_that_can_carry_it() {
     let dirt = ItemId::from_name("dirt").unwrap();
     let player = world_map.players.get_mut(&1).unwrap();
     for (slot, item) in [(0, sword), (5, sword), (6, dirt)] {
-        player.inventory.inner.insert(
-            slot,
-            shared::world::ItemStack {
-                item_id: item,
-                item_type: item.get_default_type(),
-                nb: 1,
-            },
-        );
+        player
+            .inventory
+            .inner
+            .insert(slot, shared::world::stack(item, 1));
     }
     let mut probe = |line: &str| {
         mods.run_command(&format!("probe {line}"), 1, &mut world_map)

@@ -11,9 +11,9 @@ use shared::world::rails::RailShape;
 use shared::world::trade::OwnOffer;
 use shared::world::zipline::{self, LinkRefusal};
 use shared::world::{
-    global_block_to_chunk_pos, to_local_pos, BlockData, BlockDirection, BlockId, Chunk, ChunkMap,
-    DroppedItem, FaceDirectionExt, ItemId, ItemOrigin, ItemStack, ItemType, MobId, PortalColor,
-    ServerMob, SEA_LEVEL, SIX_OFFSETS,
+    global_block_to_chunk_pos, stack, to_local_pos, BlockData, BlockDirection, BlockId, Chunk,
+    ChunkMap, DroppedItem, FaceDirectionExt, ItemId, ItemOrigin, ItemStack, ItemType, MobId,
+    PortalColor, ServerMob, SEA_LEVEL, SIX_OFFSETS,
 };
 use shared::{CHUNK_SIZE, HOTBAR_SLOTS, MAX_INVENTORY_SLOTS};
 
@@ -471,11 +471,7 @@ fn stacks(item: ItemId, count: u32) -> impl Iterator<Item = ItemStack> {
         }
         let nb = left.min(max_stack);
         left -= nb;
-        Some(ItemStack {
-            item_id: item,
-            item_type: item.get_default_type(),
-            nb,
-        })
+        Some(stack(item, nb))
     })
 }
 
@@ -1358,11 +1354,7 @@ impl players::Host for HostState {
         else {
             return;
         };
-        let left = player.inventory.add_item_to_inventory(ItemStack {
-            item_id: item,
-            item_type: item.get_default_type(),
-            nb: count,
-        });
+        let left = player.inventory.add_item_to_inventory(stack(item, count));
         for stack in stacks(item, left) {
             if !self.spent.spend(Quota::DroppedStacks) {
                 return;
@@ -1562,14 +1554,7 @@ impl players::Host for HostState {
             (None, None) => return false,
         };
         let lent = AccessorySlot::of(slot).is_some() && inventory.accessories_locked();
-        let worn = player.inventory.inner.insert(
-            slot,
-            ItemStack {
-                item_id: item,
-                item_type: item.get_default_type(),
-                nb: 1,
-            },
-        );
+        let worn = player.inventory.inner.insert(slot, stack(item, 1));
         // A lent accessory replaced was the game's
         if let Some(worn) = worn.filter(|_| !lent) {
             put_back_worn(player, worn, &mut self.spent, &mut self.world.dropped_items);
@@ -1705,11 +1690,7 @@ impl players::Host for HostState {
         if count == 0 {
             player.inventory.inner.remove(&slot);
         } else {
-            let stack = ItemStack {
-                item_id: item,
-                item_type: item.get_default_type(),
-                nb: count.min(item.get_max_stack().max(1)),
-            };
+            let stack = stack(item, count.min(item.get_max_stack().max(1)));
             player.inventory.inner.insert(slot, stack);
         }
         true
@@ -3114,14 +3095,10 @@ mod tests {
         let mut state = state();
         let mut player = Player::new(1, "steve".into(), Vec3::ZERO, Default::default());
         for (slot, nb) in [(0, 5), (4, 3)] {
-            player.inventory.inner.insert(
-                slot,
-                ItemStack {
-                    item_id: ItemId::Stone,
-                    item_type: ItemId::Stone.get_default_type(),
-                    nb,
-                },
-            );
+            player
+                .inventory
+                .inner
+                .insert(slot, shared::world::stack(ItemId::Stone, nb));
         }
         state.world.players.insert(1, player);
         let stone = ItemId::Stone.index() as u16;
@@ -3442,11 +3419,7 @@ mod tests {
         for slot in 0..MAX_INVENTORY_SLOTS {
             player.inventory.inner.insert(
                 slot,
-                ItemStack {
-                    item_id: ItemId::Dirt,
-                    item_type: ItemId::Dirt.get_default_type(),
-                    nb: ItemId::Dirt.get_max_stack(),
-                },
+                shared::world::stack(ItemId::Dirt, ItemId::Dirt.get_max_stack()),
             );
         }
         state.world.players.insert(1, player);

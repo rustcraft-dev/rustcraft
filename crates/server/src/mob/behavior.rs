@@ -240,11 +240,7 @@ pub fn mob_behavior_system(mut world_map: ResMut<ServerWorldMap>, rules: Option<
         &mut shared::dice::rng(),
     ) {
         dropped_items.spawn(shared::world::DroppedItem::new(
-            shared::world::ItemStack {
-                item_id: shared::world::ItemId::Egg,
-                item_type: shared::world::ItemId::Egg.get_default_type(),
-                nb: 1,
-            },
+            shared::world::stack(shared::world::ItemId::Egg, 1),
             at,
             Vec3::ZERO,
         ));

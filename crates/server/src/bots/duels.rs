@@ -8,7 +8,7 @@ use crate::mob::rewind::record_boxes_system;
 use crate::world::simulation::{handle_player_inputs_system, tick_damage_timers_system};
 use shared::players::game_mode::{GameMode, MAX_HEALTH};
 use shared::players::inventory::ARMOUR_SLOT_START;
-use shared::world::{BlockId, ItemId, ItemStack, WorldSeed};
+use shared::world::{stack, BlockId, ItemId, ItemStack, WorldSeed};
 
 const PREY: PlayerId = 5;
 
@@ -201,11 +201,7 @@ fn duel(style: BotStyle, prey: Prey, seed: u64, seconds: u64) -> Score {
 
 fn named(name: &str) -> ItemStack {
     let item_id = ItemId::from_name(name).unwrap_or_else(|| panic!("the content has {name}"));
-    ItemStack {
-        item_id,
-        item_type: item_id.get_default_type(),
-        nb: 1,
-    }
+    stack(item_id, 1)
 }
 
 fn map_of(app: &mut App) -> Mut<'_, ServerWorldMap> {

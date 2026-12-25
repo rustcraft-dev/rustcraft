@@ -579,7 +579,7 @@ mod tests {
     use crate::vehicles::command::prefab_blocks as prefab;
     use shared::players::game_mode::GameMode;
     use shared::players::Player;
-    use shared::world::{BlockDirection, ItemStack};
+    use shared::world::{stack, BlockDirection};
 
     const AT: IVec3 = IVec3::new(0, 0, 0);
 
@@ -683,11 +683,7 @@ mod tests {
         // a part in the hand, then one in the chest, each time the one it waits for
         for turn in 0..4 {
             let item = item_of(&work.left.last().unwrap().1).unwrap();
-            let stack = ItemStack {
-                item_id: item,
-                item_type: item.get_default_type(),
-                nb: 1,
-            };
+            let stack = stack(item, 1);
             if turn % 2 == 0 {
                 let player = map.players.get_mut(&1).unwrap();
                 player.inventory.inner.insert(3, stack);
@@ -729,11 +725,7 @@ mod tests {
         ship.set_block(frame, Some(iron)).unwrap();
 
         let item = item_of(&core.1).unwrap();
-        let stack = ItemStack {
-            item_id: item,
-            item_type: item.get_default_type(),
-            nb: 1,
-        };
+        let stack = stack(item, 1);
         let player = map.players.get_mut(&1).unwrap();
         player.game_mode = GameMode::Survival;
         player.inventory.inner.insert(3, stack);
@@ -801,11 +793,7 @@ mod tests {
         let slots = &mut map.chunks.container_mut(chest).unwrap().slots;
         assert!(needed.len() <= slots.len(), "the chest holds them all");
         for (slot, (item, nb)) in slots.iter_mut().zip(needed) {
-            *slot = Some(ItemStack {
-                item_id: item,
-                item_type: item.get_default_type(),
-                nb,
-            });
+            *slot = Some(stack(item, nb));
         }
         let parts = work.left.len();
         for _ in 0..=parts {
@@ -878,11 +866,8 @@ mod tests {
             .into_iter()
             .flat_map(|(item, count)| {
                 let most = item.get_max_stack().max(1);
-                (0..count.div_ceil(most)).map(move |stack| ItemStack {
-                    item_id: item,
-                    item_type: item.get_default_type(),
-                    nb: (count - stack * most).min(most),
-                })
+                (0..count.div_ceil(most))
+                    .map(move |stack| shared::world::stack(item, (count - stack * most).min(most)))
             })
             .collect::<Vec<_>>();
         let chests = [IVec3::NEG_X, IVec3::X, IVec3::NEG_Y, IVec3::Y].map(|side| at + side);

@@ -12,7 +12,7 @@ use shared::players::{Player, PLAYER_HEIGHT};
 use shared::world::globe::Globes;
 use shared::world::hostiles::Difficulty;
 use shared::world::local_time::local_tick;
-use shared::world::{ItemId, ItemStack, WeatherKind};
+use shared::world::{stack, ItemId, ItemStack, WeatherKind};
 use shared::ActiveFeatures;
 use shared::{DAY_DURATION_IN_TICKS, MAX_INVENTORY_SLOTS, MIDNIGHT_IN_DAY, TICKS_PER_SECOND};
 
@@ -654,22 +654,14 @@ pub fn run_command(
             format!("{hours} hours go by")
         }
         Command::Give { item, count, .. } => {
-            let lost = player.inventory.add_item_to_inventory(ItemStack {
-                item_id: item,
-                item_type: item.get_default_type(),
-                nb: count,
-            });
+            let lost = player.inventory.add_item_to_inventory(stack(item, count));
             // What does not fit falls at the feet of the player, a backpack of it at most
             let max_stack = item.get_max_stack();
             let dropped = lost.min(max_stack * MAX_INVENTORY_SLOTS);
             let mut left = dropped;
             while left > 0 {
                 let nb = left.min(max_stack);
-                overflow.push(ItemStack {
-                    item_id: item,
-                    item_type: item.get_default_type(),
-                    nb,
-                });
+                overflow.push(stack(item, nb));
                 left -= nb;
             }
             let given = count - lost + dropped;

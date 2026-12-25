@@ -1801,7 +1801,7 @@ mod tests {
     #[test]
     fn a_bot_flies_to_a_point_where_nothing_weighs_by_its_jetpack() {
         use shared::players::accessories::{BACK_SLOT, BUCKLES};
-        use shared::world::{ItemId, ItemStack, Zone, ZoneGravity, Zones};
+        use shared::world::{stack, ItemId, Zone, ZoneGravity, Zones};
         for (jetpack, exact) in [(true, true), (true, false), (false, true)] {
             let mut app = app();
             let bot = {
@@ -1823,14 +1823,7 @@ mod tests {
                 inventory.buckles = BUCKLES.to_vec();
                 if jetpack {
                     let item_id = ItemId::from_name("jetpack").expect("the content has a jetpack");
-                    inventory.inner.insert(
-                        BACK_SLOT,
-                        ItemStack {
-                            item_id,
-                            item_type: item_id.get_default_type(),
-                            nb: 1,
-                        },
-                    );
+                    inventory.inner.insert(BACK_SLOT, stack(item_id, 1));
                 }
                 bot
             };
@@ -2006,7 +1999,7 @@ mod tests {
     /// next to lay a block, with no order between the two, lets go and lays it.
     #[test]
     fn a_bot_lays_a_block_right_after_it_used_an_item() {
-        use shared::world::{ItemId, ItemStack};
+        use shared::world::{stack, ItemId};
         for exact in [true, false] {
             let mut app = app();
             let bot = spawn(&mut map(&mut app), "Ann", Vec3::new(0.5, 1.0, 0.5)).unwrap();
@@ -2020,14 +2013,7 @@ mod tests {
                 map.mod_events.items = vec![thrown];
                 let inventory = &mut map.players.get_mut(&bot).unwrap().inventory.inner;
                 for (slot, item_id) in [(0, thrown), (1, block)] {
-                    inventory.insert(
-                        slot,
-                        ItemStack {
-                            item_id,
-                            item_type: item_id.get_default_type(),
-                            nb: 4,
-                        },
-                    );
+                    inventory.insert(slot, stack(item_id, 4));
                 }
             }
             let cell = IVec3::new(2, 1, 0);

@@ -2053,11 +2053,7 @@ mod tests {
             ItemId::SpaceBoots,
         ] {
             let slot = item_id.worn_piece().unwrap().slot();
-            let stack = shared::world::ItemStack {
-                item_id,
-                item_type: item_id.get_default_type(),
-                nb: 1,
-            };
+            let stack = shared::world::stack(item_id, 1);
             suited.inventory.inner.insert(slot, stack);
         }
         world_map.players.insert(4, suited);
@@ -2998,11 +2994,7 @@ mod tests {
         std::fs::create_dir_all(&containers_dir).unwrap();
         write_chunk(&chunks_dir, IVec3::ZERO, &saved).unwrap();
         let mut held = Container::default();
-        held.slots[3] = Some(shared::world::ItemStack {
-            item_id: shared::world::ItemId::Dirt,
-            item_type: shared::world::ItemId::Dirt.get_default_type(),
-            nb: 5,
-        });
+        held.slots[3] = Some(shared::world::stack(shared::world::ItemId::Dirt, 5));
         write_containers(
             &containers_dir,
             IVec3::ZERO,

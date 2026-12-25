@@ -21,7 +21,7 @@ use shared::players::constants::EYE_HEIGHT;
 use shared::players::game_mode::MAX_HEALTH;
 use shared::players::melee::REACH;
 use shared::players::{Player, PLAYER_HEIGHT};
-use shared::world::{aabb_ray_hit, BlockId, ChunkMap, ItemId, ItemStack, WorldRules};
+use shared::world::{aabb_ray_hit, stack, BlockId, ChunkMap, ItemId, WorldRules};
 
 const STRIKER: u64 = 1;
 const TARGET: u64 = 2;
@@ -65,14 +65,10 @@ fn arena() -> App {
         standing(0.5, 0.5),
         Transform::default(),
     );
-    striker.inventory.inner.insert(
-        0,
-        ItemStack {
-            item_id: ItemId::IronSword,
-            item_type: ItemId::IronSword.get_default_type(),
-            nb: 1,
-        },
-    );
+    striker
+        .inventory
+        .inner
+        .insert(0, stack(ItemId::IronSword, 1));
     let target = Player::new(
         TARGET,
         "target".into(),

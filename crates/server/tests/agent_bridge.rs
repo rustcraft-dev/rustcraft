@@ -27,7 +27,7 @@ use shared::features::FeatureCodec;
 use shared::messages::{ChatConversation, PlayerFrameInput, ServerToClientMessage};
 use shared::players::armour::ArmourPiece;
 use shared::players::{Player, PLAYER_HEIGHT};
-use shared::world::{BlockId, ChunkMap, ItemId, ItemStack};
+use shared::world::{stack, BlockId, ChunkMap, ItemId};
 use shared::{GameFolderPaths, GameServerConfig, SoloHost, HOTBAR_SLOTS};
 
 const HOST: u64 = 1;
@@ -264,11 +264,7 @@ fn host_input(app: &mut App, time_ms: u64) {
 }
 
 fn give(app: &mut App, slot: u32, item_id: ItemId, nb: u32) {
-    let stack = ItemStack {
-        item_id,
-        item_type: item_id.get_default_type(),
-        nb,
-    };
+    let stack = stack(item_id, nb);
     let mut world_map = app.world_mut().resource_mut::<ServerWorldMap>();
     let player = world_map.players.get_mut(&HOST).unwrap();
     player.inventory.inner.insert(slot, stack);

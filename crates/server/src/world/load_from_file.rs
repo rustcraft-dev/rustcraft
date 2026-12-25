@@ -534,7 +534,7 @@ mod tests {
     use crate::world::legacy::encode_chunk_v1;
     use crate::world::save::save_player_data;
     use shared::world::hostiles::Difficulty;
-    use shared::world::{ItemId, ItemStack, WorldGenSettings, WorldPreset};
+    use shared::world::{stack, ItemId, ItemStack, WorldGenSettings, WorldPreset};
 
     const WORLD: &str = "world";
     const SPAWN: Vec3 = Vec3::new(0.5, 66.0, 0.5);
@@ -556,11 +556,7 @@ mod tests {
     }
 
     fn dirt(nb: u32) -> ItemStack {
-        ItemStack {
-            item_id: ItemId::Dirt,
-            item_type: ItemId::Dirt.get_default_type(),
-            nb,
-        }
+        stack(ItemId::Dirt, nb)
     }
 
     #[test]
@@ -1273,11 +1269,7 @@ mod tests {
         let dir = world_dir_of(&tmp);
         write_meta(&dir, &WorldMeta::from(&saved)).unwrap();
         let mut container = Container::default();
-        container.slots[3] = Some(ItemStack {
-            item_id: ItemId::Stick,
-            item_type: ItemId::Stick.get_default_type(),
-            nb: 9,
-        });
+        container.slots[3] = Some(stack(ItemId::Stick, 9));
         fs::create_dir_all(dir.join(CONTAINERS_DIR)).unwrap();
         let containers = vec![(IVec3::new(1, 2, 3), container.clone())];
         write_containers(&dir.join(CONTAINERS_DIR), IVec3::new(-1, 4, 2), &containers).unwrap();

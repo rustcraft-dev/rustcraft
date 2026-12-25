@@ -1477,11 +1477,7 @@ mod tests {
         let mut players = HashMap::new();
         let mut alice = player(1, "Alice", Vec3::new(0.5, 65.9, 0.5));
         alice.health = 20;
-        let sword = shared::world::ItemStack {
-            item_id: ItemId::IronSword,
-            item_type: ItemId::IronSword.get_default_type(),
-            nb: 1,
-        };
+        let sword = shared::world::stack(ItemId::IronSword, 1);
         alice.inventory.inner.insert(0, sword);
         players.insert(1, alice);
         ghosts.record_last(&players[&1], 100);

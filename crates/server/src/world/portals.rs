@@ -176,7 +176,7 @@ mod tests {
     use shared::players::blocks::{simulate_player_block_interactions, CallerType};
     use shared::players::Player;
     use shared::world::{
-        BlockData, BlockDirection, BlockId, FaceDirection, Furnace, ItemId, ItemStack, Portal,
+        stack, BlockData, BlockDirection, BlockId, FaceDirection, Furnace, ItemId, Portal,
         PortalColor,
     };
 
@@ -254,11 +254,7 @@ mod tests {
         let camera = Transform::from_translation(position + Vec3::Y * 0.5)
             .looking_at(Vec3::new(1.5, 11.5, 1.0), Vec3::Y);
         let mut player = Player::new(1, "builder".to_string(), position, camera);
-        let stack = ItemStack {
-            item_id: item,
-            item_type: item.get_default_type(),
-            nb: 1,
-        };
+        let stack = stack(item, 1);
         player.inventory.inner.insert(0, stack);
         let input = PlayerFrameInput {
             delta_ms: 50,

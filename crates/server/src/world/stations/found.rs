@@ -364,7 +364,7 @@ mod tests {
     use super::*;
     use shared::players::Player;
     use shared::world::solar::{test_system, Frame};
-    use shared::world::{Bodies, ChunkMap, Container, ItemId, ItemStack};
+    use shared::world::{stack, Bodies, ChunkMap, Container, ItemId};
 
     /// A world of the solar system of the tests, nothing loaded.
     fn world() -> ServerWorldMap {
@@ -403,11 +403,7 @@ mod tests {
     fn contents() -> Container {
         let mut contents = Container::default();
         let item = ItemId::all().next().unwrap();
-        contents.slots[2] = Some(ItemStack {
-            item_id: item,
-            item_type: item.get_default_type(),
-            nb: 9,
-        });
+        contents.slots[2] = Some(stack(item, 9));
         contents
     }
 

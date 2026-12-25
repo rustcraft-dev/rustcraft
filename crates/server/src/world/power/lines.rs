@@ -10,7 +10,7 @@ use bevy_renet::RenetServer;
 use rand::Rng;
 use shared::messages::ServerToClientMessage;
 use shared::world::power::{PowerLine, PowerMsg};
-use shared::world::{global_block_to_chunk_pos, BlockId, ChunkMap, ItemId, ItemStack};
+use shared::world::{global_block_to_chunk_pos, stack, BlockId, ChunkMap, ItemId};
 use shared::HALF_BLOCK;
 
 use crate::network::extensions::{send_to_world, wrapped};
@@ -77,11 +77,7 @@ pub fn drop_loose_power_lines(chunks: &mut ChunkMap, loaded: &[IVec3]) {
 /// Drops a wire spool at the pole of each line of `cut`.
 pub fn drop_spools(cut: &[(PowerLine, IVec3)], items: &mut DroppedItems, rng: &mut impl Rng) {
     for (_, pole) in cut {
-        let stack = ItemStack {
-            item_id: ItemId::WireSpool,
-            item_type: ItemId::WireSpool.get_default_type(),
-            nb: 1,
-        };
+        let stack = stack(ItemId::WireSpool, 1);
         items.drop_at(stack, pole.as_vec3() + HALF_BLOCK, rng);
     }
 }

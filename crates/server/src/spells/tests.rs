@@ -337,11 +337,7 @@ fn a_wizard_tracing_in_a_thunderstorm_learns_the_storm() {
     let player = map.players.get_mut(&1).unwrap();
     player.inventory.inner.insert(
         0,
-        shared::world::ItemStack {
-            item_id: shared::world::ItemId::WizardStaff,
-            item_type: shared::world::ItemId::WizardStaff.get_default_type(),
-            nb: 1,
-        },
+        shared::world::stack(shared::world::ItemId::WizardStaff, 1),
     );
     player.in_storm = true;
     player.spellbook.tracing = true;

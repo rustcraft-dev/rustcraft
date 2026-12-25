@@ -1520,7 +1520,7 @@ impl Legs {
 mod tests {
     use super::*;
     use shared::players::game_mode::GameMode;
-    use shared::world::{BlockData, BlockDirection, ItemId, ItemStack};
+    use shared::world::{stack, BlockData, BlockDirection, ItemId};
 
     /// A floor of stone at y = 0 over x, z in -20..20, loaded around, and a body at the origin.
     fn floor() -> (ChunkMap, Player) {
@@ -1552,11 +1552,7 @@ mod tests {
     }
 
     fn give(player: &mut Player, item: ItemId, nb: u32) {
-        player.inventory.add_item_to_inventory(ItemStack {
-            item_id: item,
-            item_type: item.get_default_type(),
-            nb,
-        });
+        player.inventory.add_item_to_inventory(stack(item, nb));
     }
 
     fn put(chunks: &mut ChunkMap, at: IVec3, id: BlockId) {

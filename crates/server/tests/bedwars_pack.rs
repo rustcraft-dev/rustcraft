@@ -20,7 +20,7 @@ use shared::players::blocks::UsedItem;
 use shared::players::game_mode::{DamageSource, GameMode};
 use shared::players::PLAYER_HEIGHT;
 use shared::world::{
-    BlockData, BlockDirection, BlockId, Container, ItemId, ItemStack, MobId, MobIntent, MobKind,
+    stack, BlockData, BlockDirection, BlockId, Container, ItemId, MobId, MobIntent, MobKind,
 };
 
 use crate::pack_harness::{named as block, network::*};
@@ -505,11 +505,7 @@ fn a_duel_buys_bridges_breaks_a_bed_and_ends_with_a_final_kill() {
 fn holding_a_diamond() -> Container {
     let mut chest = Container::default();
     let diamond = item("diamond");
-    chest.slots[0] = Some(ItemStack {
-        item_id: diamond,
-        item_type: diamond.get_default_type(),
-        nb: 1,
-    });
+    chest.slots[0] = Some(stack(diamond, 1));
     chest
 }
 

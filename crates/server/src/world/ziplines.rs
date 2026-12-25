@@ -5,7 +5,7 @@ use bevy::prelude::*;
 use bevy_renet::RenetServer;
 use rand::Rng;
 use shared::messages::ServerToClientMessage;
-use shared::world::{BlockId, ChunkMap, ItemId, ItemStack, Zipline};
+use shared::world::{stack, BlockId, ChunkMap, ItemId, Zipline};
 use shared::HALF_BLOCK;
 
 use crate::network::extensions::send_to_world;
@@ -52,11 +52,7 @@ pub fn cut_ziplines_system(mut world_map: ResMut<ServerWorldMap>) {
 /// Drops a zipline cable at the post of each cable of `cut`.
 fn drop_cables(cut: &[(Zipline, IVec3)], items: &mut DroppedItems, rng: &mut impl Rng) {
     for (_, post) in cut {
-        let stack = ItemStack {
-            item_id: ItemId::ZiplineCable,
-            item_type: ItemId::ZiplineCable.get_default_type(),
-            nb: 1,
-        };
+        let stack = stack(ItemId::ZiplineCable, 1);
         items.drop_at(stack, post.as_vec3() + HALF_BLOCK, rng);
     }
 }

@@ -23,9 +23,9 @@ use shared::{
         Player, ViewMode,
     },
     world::{
-        aabb_ray_hit, depths::DepthTier, CombatStyle, DroppedItem, Enchantment, FaceDirectionExt,
-        ItemId, ItemStack, Leash, MobAction, MobId, MobKind, MobTarget, ServerMob,
-        KNOCKBACK_PER_LEVEL, LIFE_STEAL_PER_LEVEL, PLUNDER_PER_LEVEL,
+        aabb_ray_hit, depths::DepthTier, stack, CombatStyle, DroppedItem, Enchantment,
+        FaceDirectionExt, ItemId, ItemStack, Leash, MobAction, MobId, MobKind, MobTarget,
+        ServerMob, KNOCKBACK_PER_LEVEL, LIFE_STEAL_PER_LEVEL, PLUNDER_PER_LEVEL,
     },
 };
 
@@ -1281,11 +1281,7 @@ fn stoke(mob: &mut ServerMob, from: Vec3, fuel: ItemId) {
 }
 
 fn give(player: &mut Player, item: ItemId, drops: &mut Vec<(ItemId, u32)>) {
-    let stack = ItemStack {
-        item_id: item,
-        item_type: item.get_default_type(),
-        nb: 1,
-    };
+    let stack = stack(item, 1);
     if player.inventory.add_item_to_inventory(stack) > 0 {
         drops.push((item, 1));
     }
@@ -1763,11 +1759,7 @@ pub fn drop_loot(items: &mut DroppedItems, drops: Vec<(ItemId, u32)>, position: 
         return;
     }
     for (item_id, nb) in drops {
-        let stack = ItemStack {
-            item_id,
-            item_type: item_id.get_default_type(),
-            nb,
-        };
+        let stack = stack(item_id, nb);
         items.spawn(DroppedItem::new(stack, position, Vec3::Y * KNOCK_SPEED));
     }
 }
@@ -1984,11 +1976,7 @@ mod tests {
         let camera = Transform::from_translation(Vec3::splat(0.5));
         let mut player = Player::new(id, "tester".into(), Vec3::splat(0.5), camera);
         if let Some(item_id) = held {
-            let stack = ItemStack {
-                item_id,
-                item_type: item_id.get_default_type(),
-                nb: 1,
-            };
+            let stack = shared::world::stack(item_id, 1);
             player.inventory.inner.insert(0, stack);
         }
         player
@@ -2592,11 +2580,7 @@ mod tests {
 
         // A shield raised toward the striker takes the blow
         let mut duel = Duel::new(Some(ItemId::IronSword));
-        let shield = ItemStack {
-            item_id: ItemId::Shield,
-            item_type: ItemId::Shield.get_default_type(),
-            nb: 1,
-        };
+        let shield = shared::world::stack(ItemId::Shield, 1);
         duel.target.inventory.inner.insert(0, shield);
         duel.target.camera_transform = Transform::default().looking_to(Vec3::Z, Vec3::Y);
         duel.target.shield_ms = shared::players::shield::RAISE_MS;
@@ -3169,11 +3153,7 @@ mod tests {
         map.mobs.insert(2, mob_at(-3.0, 0.0));
         map.mobs.insert(3, mob_at(8.0, 0.0));
         map.mobs.insert(4, mob_at(3.0, 4.0));
-        let stack = ItemStack {
-            item_id: ItemId::Dirt,
-            item_type: ItemId::Dirt.get_default_type(),
-            nb: 1,
-        };
+        let stack = shared::world::stack(ItemId::Dirt, 1);
         let near = map.dropped_items.spawn(DroppedItem::new(
             stack,
             Vec3::new(4.0, 0.2, 0.5),

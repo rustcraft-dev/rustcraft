@@ -7,7 +7,7 @@ use shared::content::Content;
 use shared::messages::PlayerFrameInput;
 use shared::players::inventory::InventoryAction;
 use shared::players::Inventory;
-use shared::world::{recipes_for, smelting_result, ItemId, ItemStack};
+use shared::world::{recipes_for, smelting_result, stack, ItemId};
 
 use crate::pack_harness::{plain_folder, serve, solo_config, write_content_files, TestClient};
 
@@ -86,13 +86,6 @@ fn a_recipe_and_a_smelting_edited_in_the_files_of_a_running_server_apply_after_a
     };
     act(&mut client, fill);
     let crafted = act(&mut client, InventoryAction::TakeCraftResult);
-    assert_eq!(
-        crafted.floating,
-        Some(ItemStack {
-            item_id: ItemId::OakPlanks,
-            item_type: ItemId::OakPlanks.get_default_type(),
-            nb: 2,
-        })
-    );
+    assert_eq!(crafted.floating, Some(stack(ItemId::OakPlanks, 2)));
     client.exit(server);
 }

@@ -19,7 +19,7 @@ use shared::vehicles::mooring::{
 };
 use shared::vehicles::msg::ShipMsg;
 use shared::vehicles::{aboard, building, Vehicle, VehicleId, VehiclePose};
-use shared::world::{ChunkMap, ItemId, ItemStack};
+use shared::world::{stack, ChunkMap, ItemId};
 
 use crate::world::data::ServerWorldMap;
 use crate::world::dropped_items::DroppedItems;
@@ -95,11 +95,7 @@ fn give_back(player: &mut Player, items: &mut DroppedItems, lines: u32) {
     if player.game_mode.is_creative() || lines == 0 {
         return;
     }
-    let stack = ItemStack {
-        item_id: ItemId::MooringLine,
-        item_type: ItemId::MooringLine.get_default_type(),
-        nb: lines,
-    };
+    let stack = stack(ItemId::MooringLine, lines);
     let left = player.inventory.add_item_to_inventory(stack);
     if left > 0 {
         let drops = vec![(ItemId::MooringLine, left)];
@@ -584,14 +580,10 @@ mod tests {
     fn ann(lines: u32) -> Player {
         let mut player = Player::new(1, "Ann".into(), Vec3::ZERO, Transform::default());
         player.game_mode = GameMode::Survival;
-        player.inventory.inner.insert(
-            0,
-            ItemStack {
-                item_id: ItemId::MooringLine,
-                item_type: ItemId::MooringLine.get_default_type(),
-                nb: lines,
-            },
-        );
+        player
+            .inventory
+            .inner
+            .insert(0, shared::world::stack(ItemId::MooringLine, lines));
         player
     }
 

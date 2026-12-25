@@ -998,11 +998,7 @@ fn a_bot_of_bed_wars_leaves_its_teammate_her_blocks_her_way_and_her_share() {
         let ann = world_map.players.get_mut(&ANN).unwrap();
         let left = ann
             .inventory
-            .add_item_to_inventory(shared::world::ItemStack {
-                item_id: stone,
-                item_type: stone.get_default_type(),
-                nb: 16,
-            });
+            .add_item_to_inventory(shared::world::stack(stone, 16));
         assert_eq!(left, 0);
         let held = ann.inventory.inner.iter();
         let slot = held

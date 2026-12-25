@@ -286,7 +286,7 @@ fn read_chunk_containers<T: Stored>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use shared::world::{ItemId, ItemStack};
+    use shared::world::{stack, ItemId};
 
     #[test]
     fn loaded_chests_get_their_contents_or_empty_ones_and_stray_contents_are_dropped() {
@@ -365,11 +365,7 @@ mod tests {
 
     fn burning(item_id: ItemId, nb: u32) -> Furnace {
         Furnace {
-            input: Some(ItemStack {
-                item_id,
-                item_type: item_id.get_default_type(),
-                nb,
-            }),
+            input: Some(stack(item_id, nb)),
             burn_left: 1200,
             burn_total: 1600,
             cook: 40,
@@ -423,11 +419,7 @@ mod tests {
 
     #[test]
     fn a_furnace_in_every_cell_fits_the_limits() {
-        let full = ItemStack {
-            item_id: ItemId::Chest,
-            item_type: ItemId::Chest.get_default_type(),
-            nb: u32::MAX,
-        };
+        let full = stack(ItemId::Chest, u32::MAX);
         let furnace = Furnace {
             input: Some(full),
             fuel: Some(full),
@@ -454,11 +446,7 @@ mod tests {
 
     fn holding(item_id: ItemId, nb: u32) -> Container {
         let mut container = Container::default();
-        container.slots[CHEST_SLOTS as usize - 1] = Some(ItemStack {
-            item_id,
-            item_type: item_id.get_default_type(),
-            nb,
-        });
+        container.slots[CHEST_SLOTS as usize - 1] = Some(stack(item_id, nb));
         container
     }
 
@@ -529,11 +517,7 @@ mod tests {
     fn a_chest_in_every_cell_fits_the_limits() {
         let mut full = Container::default();
         for (slot, stack) in full.slots.iter_mut().enumerate() {
-            *stack = Some(ItemStack {
-                item_id: ItemId::Chest,
-                item_type: ItemId::Chest.get_default_type(),
-                nb: u32::MAX - slot as u32,
-            });
+            *stack = Some(shared::world::stack(ItemId::Chest, u32::MAX - slot as u32));
         }
         let containers: ChunkContainers = (0..CHUNK_SIZE)
             .flat_map(|x| {

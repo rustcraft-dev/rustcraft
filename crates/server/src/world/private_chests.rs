@@ -140,7 +140,7 @@ pub fn guard_chests<'a>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use shared::world::{BlockData, BlockDirection, ItemId, ItemStack};
+    use shared::world::{stack, BlockData, BlockDirection, ItemId};
 
     fn world_with(block: BlockId, at: IVec3) -> ChunkMap {
         let mut chunks =
@@ -175,11 +175,7 @@ mod tests {
 
         // Ann puts a diamond in hers
         assert!(lend_ender(&ann, &open, &ender_chests, &mut chunks));
-        chunks.packs.get_mut(&ENDER_CHEST_PACK).unwrap().slots[0] = Some(ItemStack {
-            item_id: ItemId::Diamond,
-            item_type: ItemId::Diamond.get_default_type(),
-            nb: 1,
-        });
+        chunks.packs.get_mut(&ENDER_CHEST_PACK).unwrap().slots[0] = Some(stack(ItemId::Diamond, 1));
         take_back_ender(true, ann.id, &mut ender_chests, &mut chunks);
         assert!(chunks.packs.is_empty(), "taken back");
 

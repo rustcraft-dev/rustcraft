@@ -5,7 +5,7 @@ use shared::world::solar::station::dock::{DOCK, RECEIVED_SLOTS, SEND_SLOTS};
 use shared::world::solar::station::{alcove_cell, End, OrbitKind};
 use shared::world::solar::test_system;
 use shared::world::{
-    BlockData, BlockDirection, BlockId, Bodies, ChunkMap, Container, ItemId, ItemStack,
+    stack, BlockData, BlockDirection, BlockId, Bodies, ChunkMap, Container, ItemId, ItemStack,
 };
 
 use super::*;
@@ -15,11 +15,7 @@ use crate::world::stations::found_station;
 const GROUND: IVec3 = IVec3::new(37, 70, -21);
 
 fn dirt(nb: u32) -> ItemStack {
-    ItemStack {
-        item_id: ItemId::Dirt,
-        item_type: ItemId::Dirt.get_default_type(),
-        nb,
-    }
+    stack(ItemId::Dirt, nb)
 }
 
 /// A world kept in `dir` with a fixed station over `GROUND`, its thread linked, a dock laid on
@@ -115,11 +111,8 @@ fn cargo_waits_while_the_far_dock_is_full_or_missing() {
     let dir = tempfile::tempdir().unwrap();
     let (mut world_map, down, up) = world(dir.path());
     for slot in RECEIVED_SLOTS {
-        world_map.chunks.container_mut(up).unwrap().slots[slot] = Some(ItemStack {
-            item_id: ItemId::Cobblestone,
-            item_type: ItemId::Cobblestone.get_default_type(),
-            nb: 64,
-        });
+        world_map.chunks.container_mut(up).unwrap().slots[slot] =
+            Some(stack(ItemId::Cobblestone, 64));
     }
     world_map.chunks.container_mut(down).unwrap().slots[0] = Some(dirt(10));
     assert_eq!(ship_along_threads(&mut world_map, None), 0);

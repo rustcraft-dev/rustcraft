@@ -91,11 +91,7 @@ pub fn block_ticks_system(
         &mut shared::dice::rng(),
     );
     for pos in fallen {
-        let apple = shared::world::ItemStack {
-            item_id: shared::world::ItemId::Apple,
-            item_type: shared::world::ItemId::Apple.get_default_type(),
-            nb: 1,
-        };
+        let apple = shared::world::stack(shared::world::ItemId::Apple, 1);
         dropped_items.spawn(shared::world::DroppedItem::new(
             apple,
             pos.as_vec3() + Vec3::new(0.5, -0.3, 0.5),
@@ -868,7 +864,7 @@ mod tests {
     #[test]
     fn rye_grows_in_a_pressurised_greenhouse_in_the_void_and_not_beside_it() {
         use crate::world::rooms::{breathable_at, tick_rooms};
-        use shared::world::{Furnace, ItemId, ItemStack, Vault};
+        use shared::world::{stack, Furnace, ItemId, Vault};
         // the whole floor up in the void: its open air cannot be breathed
         let mut world_map = ServerWorldMap {
             chunks: floor(),
@@ -909,11 +905,7 @@ mod tests {
         world_map.chunks.insert_furnace(
             generator,
             Furnace {
-                fuel: Some(ItemStack {
-                    item_id: ItemId::Ice,
-                    item_type: ItemId::Ice.get_default_type(),
-                    nb: 16,
-                }),
+                fuel: Some(stack(ItemId::Ice, 16)),
                 ..Default::default()
             },
         );

@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 
 use bevy::prelude::*;
-use shared::world::{BlockData, BlockDirection, Chunk, Container, ItemStack, CHEST_SLOTS};
+use shared::world::{stack, BlockData, BlockDirection, Chunk, Container, CHEST_SLOTS};
 use shared::CHUNK_SIZE;
 
 use super::PositionRandom;
@@ -102,11 +102,7 @@ pub fn fill_container(seed: u32, pos: IVec3, table: &[LootEntry]) -> Container {
             .map(|k| (start + k) % slots)
             .find(|&slot| container.slots[slot].is_none())
         {
-            container.slots[slot] = Some(ItemStack {
-                item_id: item,
-                item_type: item.get_default_type(),
-                nb,
-            });
+            container.slots[slot] = Some(stack(item, nb));
         }
     }
     container

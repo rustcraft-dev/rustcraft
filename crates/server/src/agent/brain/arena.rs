@@ -26,7 +26,7 @@ use bevy::prelude::App;
 use shared::messages::PlayerId;
 use shared::players::game_mode::GameMode;
 use shared::world::hostiles::Difficulty;
-use shared::world::{BlockId, ChunkMap, ItemId, ItemStack, ToolKind, WorldSeed};
+use shared::world::{stack, BlockId, ChunkMap, ItemId, ToolKind, WorldSeed};
 use shared::{CHUNK_SIZE, DAY_DURATION_IN_TICKS};
 
 use super::goal::{lock, GoalState, Pursue, SharedBoard};
@@ -242,11 +242,7 @@ fn arena(saved: &Saved) -> (App, PlayerId) {
 
 /// Puts `count` of `item` in `inventory`: a piece of armour on, if its slot is free.
 fn hold(inventory: &mut shared::players::Inventory, item: ItemId, count: u32) {
-    let stack = |nb| ItemStack {
-        item_id: item,
-        item_type: item.get_default_type(),
-        nb,
-    };
+    let stack = |nb| stack(item, nb);
     let mut left = count;
     if let Some(piece) = item.worn_piece() {
         if left > 0 && !inventory.inner.contains_key(&piece.slot()) {

@@ -1143,7 +1143,7 @@ fn bench_mob_broadcast() {
 #[ignore = "benchmark: run it in release with --ignored"]
 fn bench_dropped_items() {
     use super::dropped_items::{dropped_items_update, DroppedItems};
-    use shared::world::{DroppedItem, ItemId, ItemStack, PICKUP_DELAY_TICKS};
+    use shared::world::{stack, DroppedItem, ItemId, PICKUP_DELAY_TICKS};
     const ITEMS: usize = 2000;
     const PLAYERS: u64 = 20;
     let mut chunks = ChunkMap::with_loaded_region(IVec3::new(-32, 48, -32), IVec3::new(31, 79, 31));
@@ -1165,11 +1165,7 @@ fn bench_dropped_items() {
             let x = (i as f32 * 0.618_034).fract() * 64.0 - 32.0;
             let z = (i as f32 * 0.754_878).fract() * 64.0 - 32.0;
             let item_id = kinds[i % kinds.len()];
-            let stack = ItemStack {
-                item_id,
-                item_type: item_id.get_default_type(),
-                nb: 40,
-            };
+            let stack = stack(item_id, 40);
             items.spawn(DroppedItem {
                 on_ground: true,
                 age_ticks: PICKUP_DELAY_TICKS,
@@ -1188,14 +1184,10 @@ fn bench_dropped_items() {
         );
         let mut player = Player::new(id, format!("p{id}"), at, Transform::default());
         for slot in 0..shared::MAX_INVENTORY_SLOTS {
-            player.inventory.inner.insert(
-                slot,
-                ItemStack {
-                    item_id: ItemId::Gravel,
-                    item_type: ItemId::Gravel.get_default_type(),
-                    nb: 64,
-                },
-            );
+            player
+                .inventory
+                .inner
+                .insert(slot, shared::world::stack(ItemId::Gravel, 64));
         }
         players.insert(id, player);
     }

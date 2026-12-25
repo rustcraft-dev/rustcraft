@@ -27,8 +27,8 @@ use shared::world::depths::DepthTier;
 use shared::world::hostiles::{distance_to_box, is_prey};
 use shared::world::lair::{heart, holds, HEALTH_PER_PLAYER, LAKE, MOST_CALLED, REACH};
 use shared::world::{
-    global_block_to_chunk_pos, BlockData, BlockDirection, BlockHitbox, BlockId, ChunkMap, ItemId,
-    ItemStack, MobAction, MobId, MobKind, MobTarget, ServerMob,
+    global_block_to_chunk_pos, stack, BlockData, BlockDirection, BlockHitbox, BlockId, ChunkMap,
+    ItemId, MobAction, MobId, MobKind, MobTarget, ServerMob,
 };
 use shared::CHUNK_SIZE;
 
@@ -167,11 +167,7 @@ fn hatch(
     }
     let egg = ItemId::all().find(|item| item.spawned_mob() == Some(MobKind::EmberMother))?;
     let player_state = map.players.get_mut(&player)?;
-    let stack = ItemStack {
-        item_id: egg,
-        item_type: egg.get_default_type(),
-        nb: 1,
-    };
+    let stack = stack(egg, 1);
     if player_state.inventory.add_item_to_inventory(stack) > 0 {
         map.dropped_items.drop_from_player(stack, player_state);
     }

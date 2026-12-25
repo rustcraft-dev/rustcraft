@@ -4,7 +4,7 @@
 
 use bevy::prelude::*;
 use shared::world::signal::state;
-use shared::world::{BlockDirection, BlockId, Container, ItemId, ItemStack, MobKind};
+use shared::world::{BlockDirection, BlockId, Container, ItemId, MobKind};
 
 use super::super::PositionRandom;
 use super::DungeonKind;
@@ -56,11 +56,7 @@ impl Arming {
             Arming::Empty => None,
         };
         if let Some((item, nb)) = stack {
-            container.slots[0] = Some(ItemStack {
-                item_id: item,
-                item_type: item.get_default_type(),
-                nb,
-            });
+            container.slots[0] = Some(shared::world::stack(item, nb));
         }
         container
     }

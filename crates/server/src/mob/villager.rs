@@ -563,7 +563,7 @@ mod tests {
     use super::super::behavior::apply_gravity;
     use super::*;
     use rand::{rngs::StdRng, SeedableRng};
-    use shared::world::{BlockData, BlockDirection, ItemId, ItemStack, MobKind, Villager};
+    use shared::world::{stack, BlockData, BlockDirection, ItemId, MobKind, Villager};
 
     fn set(chunks: &mut ChunkMap, at: IVec3, id: BlockId) {
         chunks.set_block(at, BlockData::new(id, BlockDirection::Front));
@@ -633,11 +633,7 @@ mod tests {
         let at = ServerMob::standing_at(MobKind::Farmer, 0.5, 1.0, 0.5);
         world.mobs.insert(7, ServerMob::new(MobKind::Farmer, at));
         let mut player = Player::new(1, "buyer".into(), at + Vec3::X * 2.0, Transform::default());
-        let rye = ItemStack {
-            item_id: ItemId::Rye,
-            item_type: ItemId::Rye.get_default_type(),
-            nb: 24,
-        };
+        let rye = stack(ItemId::Rye, 24);
         player.inventory.inner.insert(0, rye);
         world.players.insert(1, player);
         // Not trading yet
@@ -667,11 +663,7 @@ mod tests {
         let at = ServerMob::standing_at(MobKind::Sheep, 0.5, 1.0, 0.5);
         world.mobs.insert(7, ServerMob::new(MobKind::Sheep, at));
         let mut player = Player::new(1, "buyer".into(), at + Vec3::X * 2.0, Transform::default());
-        let iron = ItemStack {
-            item_id: ItemId::IronIngot,
-            item_type: ItemId::IronIngot.get_default_type(),
-            nb: 9,
-        };
+        let iron = stack(ItemId::IronIngot, 9);
         player.inventory.inner.insert(0, iron);
         world.players.insert(1, player);
         let wool = OwnOffer {

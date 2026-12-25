@@ -219,7 +219,7 @@ pub fn restore(chunks: &mut ChunkMap, record: ChunkRecord) -> ChunkRecord {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use shared::world::{BlockDirection, BlockId, Chunk, ItemId, ItemStack};
+    use shared::world::{stack, BlockDirection, BlockId, Chunk, ItemId};
 
     fn block(name: &str) -> BlockData {
         BlockData::new(BlockId::from_name(name).unwrap(), BlockDirection::Front)
@@ -315,11 +315,7 @@ mod tests {
         chunks.set_block(at, BlockData::new(chest, BlockDirection::Front));
         let mut contents = Container::default();
         let item = ItemId::all().next().unwrap();
-        contents.slots[3] = Some(ItemStack {
-            item_id: item,
-            item_type: item.get_default_type(),
-            nb: 5,
-        });
+        contents.slots[3] = Some(stack(item, 5));
         chunks.insert_container(at, contents.clone());
 
         let record = apply_box(&mut chunks, at, at, |_, _| Some(None));
@@ -368,11 +364,7 @@ mod tests {
         chunks.set_block(cell_at, BlockData::new(battery, BlockDirection::Front));
         let mut contents = Container::default();
         let item = ItemId::all().next().unwrap();
-        contents.slots[1] = Some(ItemStack {
-            item_id: item,
-            item_type: item.get_default_type(),
-            nb: 7,
-        });
+        contents.slots[1] = Some(stack(item, 7));
         chunks.insert_container(box_at, contents.clone());
         let cell = PowerCell {
             energy: 999,

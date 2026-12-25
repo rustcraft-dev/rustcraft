@@ -764,11 +764,7 @@ mod tests {
     }
 
     fn iron(nb: u32) -> ItemStack {
-        ItemStack {
-            item_id: ItemId::IronIngot,
-            item_type: ItemId::IronIngot.get_default_type(),
-            nb,
-        }
+        shared::world::stack(ItemId::IronIngot, nb)
     }
 
     /// The bug caught: a connector that locks by itself, that the throttle undoes once locked, or
@@ -879,11 +875,8 @@ mod tests {
         let tank = VehicleId(BASE.0 + 10);
         let base = run.chunks.vehicles_mut().get_mut(tank).unwrap();
         base.set_ergol(300.0);
-        run.chunks.container_mut(chest(0)).unwrap().slots[0] = Some(ItemStack {
-            item_id: ItemId::Ergol,
-            item_type: ItemId::Ergol.get_default_type(),
-            nb: 2,
-        });
+        run.chunks.container_mut(chest(0)).unwrap().slots[0] =
+            Some(shared::world::stack(ItemId::Ergol, 2));
         run.lock();
         run.ticks(200);
         let poured = 300.0 + 2.0 * ERGOL_PER_ITEM;

@@ -397,12 +397,8 @@ mod tests {
 
     #[test]
     fn the_dropped_items_are_saved_and_read_back_and_default_to_none() {
-        use shared::world::{DroppedItem, ItemId, ItemStack};
-        let dirt = ItemStack {
-            item_id: ItemId::Dirt,
-            item_type: ItemId::Dirt.get_default_type(),
-            nb: 3,
-        };
+        use shared::world::{stack, DroppedItem, ItemId};
+        let dirt = stack(ItemId::Dirt, 3);
         let item = DroppedItem::new(
             dirt,
             bevy::math::Vec3::new(1.0, 64.5, 2.0),

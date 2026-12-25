@@ -246,7 +246,7 @@ mod tests {
     use shared::messages::{NetworkAction, PlayerFrameInput};
     use shared::players::{bow::BowShot, game_mode::MAX_HEALTH, riding::Riding};
     use shared::world::{
-        rails, BlockData, BlockDirection, BlockId, DroppedItem, HorseTraits, ItemId, ItemStack,
+        rails, stack, BlockData, BlockDirection, BlockId, DroppedItem, HorseTraits, ItemId,
         MobKind, WorldRules,
     };
     use shared::TICKS_PER_SECOND;
@@ -336,11 +336,7 @@ mod tests {
             } = &mut *map;
             let globes = chunks.globes();
             let at = globes.point(foot(cell + out)) + Vec3::Y * 0.3;
-            let stack = ItemStack {
-                item_id: ItemId::Arrow,
-                item_type: ItemId::Arrow.get_default_type(),
-                nb: 1,
-            };
+            let stack = stack(ItemId::Arrow, 1);
             dropped_items.spawn(DroppedItem {
                 pickup_delay_ticks: 0,
                 ..DroppedItem::new(stack, at, Vec3::ZERO)

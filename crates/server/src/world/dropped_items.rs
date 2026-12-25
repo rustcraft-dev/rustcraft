@@ -16,7 +16,7 @@ use shared::{
     world::{
         hostiles::line_of_sight,
         logistics::{conveyor_under, working_funnel},
-        step_dropped_item, void_y, world_position_to_chunk_position, BlockId, ChunkMap,
+        stack, step_dropped_item, void_y, world_position_to_chunk_position, BlockId, ChunkMap,
         DroppedItem, DroppedItemId, Globes, ItemId, ItemOrigin, ItemStack, DROPPED_ITEM_SIZE,
         LIFETIME_TICKS, MERGE_RADIUS, THROWN_PICKUP_DELAY_TICKS,
     },
@@ -277,11 +277,7 @@ impl DroppedItems {
             .block
             .get_drops(nb_drops)
             .into_iter()
-            .map(|(item_id, nb)| ItemStack {
-                item_id,
-                item_type: item_id.get_default_type(),
-                nb,
-            });
+            .map(|(item_id, nb)| stack(item_id, nb));
         let contents = broken
             .contents
             .iter()
@@ -292,11 +288,7 @@ impl DroppedItems {
             .block
             .sapling()
             .filter(|_| broken.harvested && rng.gen_ratio(1, 12))
-            .map(|item_id| ItemStack {
-                item_id,
-                item_type: item_id.get_default_type(),
-                nb: 1,
-            });
+            .map(|item_id| stack(item_id, 1));
         // An apple tree's leaves hold an apple now and then, and an oak's, rarely, the sapling
         // of an apple tree
         let fruit = match broken.block {
@@ -305,11 +297,7 @@ impl DroppedItems {
             _ => None,
         }
         .filter(|_| broken.harvested)
-        .map(|item_id| ItemStack {
-            item_id,
-            item_type: item_id.get_default_type(),
-            nb: 1,
-        });
+        .map(|item_id| stack(item_id, 1));
         if broken.harvested {
             self.drop_orb(broken.block.experience(), centre, rng);
         }

@@ -913,14 +913,10 @@ mod tests {
 
         /// The player 7, holding `nb` diamonds.
         fn holding(nb: u32) -> Player {
-            use shared::world::{ItemId, ItemStack};
+            use shared::world::{stack, ItemId};
             let mut player = Player::new(7, "Ann".into(), Vec3::Y, Transform::default());
             if nb > 0 {
-                let diamonds = ItemStack {
-                    item_id: ItemId::Diamond,
-                    item_type: ItemId::Diamond.get_default_type(),
-                    nb,
-                };
+                let diamonds = stack(ItemId::Diamond, nb);
                 player.inventory.inner.insert(0, diamonds);
             }
             player

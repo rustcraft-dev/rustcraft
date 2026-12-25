@@ -1375,15 +1375,11 @@ mod tests {
 
     #[test]
     fn a_respawn_in_the_tick_of_the_death_keeps_nothing() {
-        use shared::world::{ItemId, ItemStack};
+        use shared::world::{stack, ItemId};
         let mut world_map = world_with_a_bedroll();
         let player = world_map.players.get_mut(&1).unwrap();
         player.experience.gain(100);
-        let stack = ItemStack {
-            item_id: ItemId::Diamond,
-            item_type: ItemId::Diamond.get_default_type(),
-            nb: 3,
-        };
+        let stack = stack(ItemId::Diamond, 3);
         player.inventory.inner.insert(0, stack);
         respawn(1, &mut world_map);
         let player = &world_map.players[&1];

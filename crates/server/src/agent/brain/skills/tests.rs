@@ -10,7 +10,7 @@ use shared::messages::PlayerId;
 use shared::players::game_mode::GameMode;
 use shared::players::hunger::MAX_FOOD;
 use shared::world::hostiles::Difficulty;
-use shared::world::{BlockId, ChunkMap, ItemId, ItemStack, ItemType};
+use shared::world::{BlockId, ChunkMap, ItemId, ItemType};
 
 use super::craft::{Craft, Smelt};
 use super::gather::Gather;
@@ -63,11 +63,9 @@ pub(crate) fn give(app: &mut App, id: PlayerId, item: ItemId, nb: u32) {
     let mut left = nb;
     while left > 0 {
         let stack = left.min(item.get_max_stack());
-        player.inventory.add_item_to_inventory(ItemStack {
-            item_id: item,
-            item_type: item.get_default_type(),
-            nb: stack,
-        });
+        player
+            .inventory
+            .add_item_to_inventory(shared::world::stack(item, stack));
         left -= stack;
     }
 }

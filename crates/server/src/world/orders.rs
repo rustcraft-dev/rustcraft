@@ -11,7 +11,7 @@ use shared::world::orders::{
     posted, Order, TakeRefusal, Task, BOARD_REACH, MOST_TAKEN, ORDER_BOARD,
 };
 use shared::world::trade::{held_count, market_day};
-use shared::world::{BlockId, ChunkMap, ItemId, ItemStack};
+use shared::world::{stack, BlockId, ChunkMap, ItemId, ItemStack};
 
 use super::data::ServerWorldMap;
 use crate::content::server_chat;
@@ -89,11 +89,7 @@ pub fn use_board(
     let mut lines = Vec::new();
     let handed = player.village.hand_in(board, &mut player.inventory);
     for order in &handed {
-        let coins = ItemStack {
-            item_id: ItemId::Coin,
-            item_type: ItemId::Coin.get_default_type(),
-            nb: order.coins,
-        };
+        let coins = stack(ItemId::Coin, order.coins);
         let left = player.inventory.add_item_to_inventory(coins);
         if left > 0 {
             dropped_items.drop_from_player(ItemStack { nb: left, ..coins }, player);
@@ -297,11 +293,7 @@ mod tests {
         let Task::Deliver { item, count } = order.task else {
             panic!("the first order is a delivery");
         };
-        let goods = ItemStack {
-            item_id: item,
-            item_type: item.get_default_type(),
-            nb: count,
-        };
+        let goods = shared::world::stack(item, count);
         let player = world.players.get_mut(&1).unwrap();
         player.inventory.add_item_to_inventory(goods);
         let lines = use_board(&mut world, 1, board, 3);

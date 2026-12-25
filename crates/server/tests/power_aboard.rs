@@ -17,7 +17,7 @@ use shared::messages::ServerToClientMessage;
 use shared::players::blocks::INTERACTION_DISTANCE;
 use shared::vehicles::{Vehicle, VehicleId, VehiclePose};
 use shared::world::power::{PowerCell, PowerKind, PowerMsg, PowerReading, PowerStatus};
-use shared::world::{BlockData, BlockDirection, BlockId, ItemId, ItemStack};
+use shared::world::{stack, BlockData, BlockDirection, BlockId, ItemId};
 
 use crate::power::{energy, map, put, ticks, world};
 
@@ -88,11 +88,7 @@ fn a_vehicles_network_never_joins_the_worlds_even_when_their_cables_touch() {
     let chunks = &mut world_map.chunks;
     let generator = IVec3::new(0, 1, 6);
     put(chunks, generator, BlockId::CombustionGenerator);
-    chunks.furnace_mut(generator).unwrap().fuel = Some(ItemStack {
-        item_id: ItemId::Coal,
-        item_type: ItemId::Coal.get_default_type(),
-        nb: 4,
-    });
+    chunks.furnace_mut(generator).unwrap().fuel = Some(stack(ItemId::Coal, 4));
     put(chunks, generator + IVec3::X, BlockId::PowerCable);
     // the ship's cable against the world's, its battery behind it
     let at = generator + IVec3::X * 2;

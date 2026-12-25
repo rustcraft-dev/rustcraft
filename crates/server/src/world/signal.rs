@@ -14,7 +14,7 @@ use shared::{
         growth::reaped,
         logistics::insert,
         signal::{daylight, Ejection, Harvest, SignalContext, SignalEffects, SignalSim},
-        BlockData, BlockId, ChunkMap, DroppedItem, ItemId, ItemStack, ItemType, ServerMob,
+        stack, BlockData, BlockId, ChunkMap, DroppedItem, ItemId, ItemType, ServerMob,
     },
 };
 
@@ -237,11 +237,7 @@ fn gather(map: &mut ServerWorldMap, harvest: Harvest) {
         if nb == 0 {
             continue;
         }
-        let stack = ItemStack {
-            item_id: item,
-            item_type: item.get_default_type(),
-            nb,
-        };
+        let stack = stack(item, nb);
         if let Some(left) = insert(&mut map.chunks, harvest.behind, stack, false) {
             map.dropped_items
                 .spawn(DroppedItem::new(left, at, Vec3::Y * 2.0));
@@ -366,11 +362,7 @@ mod tests {
         let ejection = |item: ItemId| Ejection {
             from: Vec3::new(1.1, 1.5, 0.5),
             toward: IVec3::X,
-            stack: ItemStack {
-                item_id: item,
-                item_type: item.get_default_type(),
-                nb: 1,
-            },
+            stack: shared::world::stack(item, 1),
             shot: false,
         };
         let mut rng = shared::dice::rng();

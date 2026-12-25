@@ -92,7 +92,7 @@ mod tests {
     use bevy::ecs::system::RunSystemOnce;
     use rand::{rngs::StdRng, SeedableRng};
     use shared::players::{bow::BowShot, riding::Riding};
-    use shared::world::{Container, ItemId, ItemStack, WorldRules};
+    use shared::world::{stack, Container, ItemId, ItemStack, WorldRules};
 
     #[test]
     fn a_pack_is_lent_to_its_owner_near_it_and_taken_back_with_what_it_put_in() {
@@ -114,11 +114,7 @@ mod tests {
         let lent = lend(&ann, &input, &mobs, &mut chunks);
         assert_eq!(lent, Some(9));
         let mut held = Container::default();
-        held.slots[0] = Some(ItemStack {
-            item_id: ItemId::Stone,
-            item_type: ItemId::Stone.get_default_type(),
-            nb: 3,
-        });
+        held.slots[0] = Some(stack(ItemId::Stone, 3));
         chunks.packs.insert(9, held.clone());
         let mut changed = HashSet::new();
         take_back(lent, &mut mobs, &mut changed, &mut chunks);
@@ -136,11 +132,7 @@ mod tests {
     fn dying_donkey() -> ServerWorldMap {
         let mut donkey = ServerMob::new(MobKind::Donkey, Vec3::ZERO);
         let mut pack = Container::default();
-        pack.slots[5] = Some(ItemStack {
-            item_id: ItemId::Diamond,
-            item_type: ItemId::Diamond.get_default_type(),
-            nb: 3,
-        });
+        pack.slots[5] = Some(stack(ItemId::Diamond, 3));
         donkey.pack = Some(Box::new(pack));
         donkey.damage = donkey.max_health() - 1;
         let mut map = ServerWorldMap {

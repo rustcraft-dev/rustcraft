@@ -508,11 +508,7 @@ fn a_round_of_the_skyway_with_its_kit_from_the_start_to_the_finish() {
         .get_mut(&2)
         .unwrap()
         .inventory
-        .add_item_to_inventory(shared::world::ItemStack {
-            item_id: grapple,
-            item_type: grapple.get_default_type(),
-            nb: 1,
-        });
+        .add_item_to_inventory(shared::world::stack(grapple, 1));
     game.tick(1, 1);
     assert_eq!(game.kit(2), (vec![], None, None));
 
