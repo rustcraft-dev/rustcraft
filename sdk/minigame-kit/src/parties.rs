@@ -50,9 +50,7 @@ pub fn deal(parties: &[Option<String>], usual: &[usize]) -> Vec<usize> {
             let most = (0..room.len())
                 .filter(|&team| room[team] > 0)
                 .max_by_key(|&team| (room[team], Reverse(team)));
-            let Some(team) = fits.or(most) else {
-                break;
-            };
+            let team = fits.or(most).expect("a place for each player");
             let taken = left.len().min(room[team]);
             for &index in &left[..taken] {
                 teams[index] = Some(team);
@@ -74,17 +72,13 @@ pub fn deal(parties: &[Option<String>], usual: &[usize]) -> Vec<usize> {
         }
     }
     for index in bumped {
-        let team = (0..room.len()).find(|&team| room[team] > 0).unwrap_or(0);
-        if let Some(left) = room.get_mut(team) {
-            *left = left.saturating_sub(1);
-        }
+        let team = (0..room.len())
+            .find(|&team| room[team] > 0)
+            .expect("a place for each player");
+        room[team] -= 1;
         teams[index] = Some(team);
     }
-    teams
-        .into_iter()
-        .enumerate()
-        .map(|(index, team)| team.unwrap_or(usual[index]))
-        .collect()
+    teams.into_iter().flatten().collect()
 }
 
 /// The group of each of `players`, none for a bot of the kit (a habitant included).

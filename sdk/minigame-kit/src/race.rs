@@ -7,7 +7,7 @@
 //!
 //! - each runner's progress, its time once it finished, and the medal of its time ([`Medals`]);
 //! - the gates of a race of three or more: once the places of a checkpoint are taken, those
-//!   still behind it are out ([`gate_places`]);
+//!   still behind it are out ([`gate_places_of`]);
 //! - the ghosts: each run is recorded, a player's best is kept (on the hub too, under
 //!   [`Track::ghost_course`]), and at the next start each player races the best ghost of another
 //!   player (its own when alone), reading its gap to it at each checkpoint;
@@ -23,6 +23,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::game::{Ctx, ResultLine, Standing, TICKS_PER_SECOND};
 use crate::ghost;
+pub use crate::hud::clock_ms as clock;
 use crate::hud::MAX_ENTRIES;
 
 /// The sections of a race, between its checkpoints, unless its track says otherwise
@@ -118,16 +119,9 @@ impl Medals {
     }
 }
 
-/// The places of each gate, the checkpoints between the start and the finish, in a race of
-/// `players`: once that many players passed a gate, those still behind it are out. The last
-/// gate leaves two for the end; a race of fewer than three has no gate.
-pub fn gate_places(players: usize) -> Option<[usize; SECTIONS - 1]> {
-    let places = gate_places_of(players, SECTIONS)?;
-    Some(std::array::from_fn(|gate| places[gate]))
-}
-
-/// [`gate_places`] in a race of `sections` sections: a gate at each of its `sections - 1`
-/// checkpoints.
+/// The places of each gate, the `sections - 1` checkpoints between the start and the finish, in a
+/// race of `players`: once that many players passed a gate, those still behind it are out. The
+/// last gate leaves two for the end; a race of fewer than three has no gate.
 pub fn gate_places_of(players: usize, sections: usize) -> Option<Vec<usize>> {
     let gates = sections.saturating_sub(1);
     if players < 3 || gates == 0 {
@@ -173,19 +167,9 @@ pub fn ranking<T: Copy>(runs: &[(T, Run)]) -> Vec<(T, Run, u32)> {
     ranked
 }
 
-/// `ms` as `m:ss.d`.
-pub fn clock(ms: u64) -> String {
-    let tenths = ms / 100;
-    format!("{}:{:02}.{}", tenths / 600, tenths / 10 % 60, tenths % 10)
-}
-
-/// The text over the hotbar of a player of the round, `elapsed_ms` since the start: its time
-/// and its checkpoint, or its final time and its medal; a text of the lang files.
-pub fn action_bar(elapsed_ms: u64, run: &Run, medals: &Medals) -> LangText {
-    action_bar_of(elapsed_ms, run, medals, FINISH)
-}
-
-/// [`action_bar`] on a track whose finish is the checkpoint `finish`.
+/// The text over the hotbar of a player of the round, `elapsed_ms` since the start, on a track
+/// whose finish is the checkpoint `finish`: its time and its checkpoint, or its final time and
+/// its medal; a text of the lang files.
 pub fn action_bar_of(elapsed_ms: u64, run: &Run, medals: &Medals, finish: usize) -> LangText {
     match run.finished_ms {
         Some(time) => match medals.of(time) {
@@ -230,20 +214,9 @@ pub struct Gate {
     pub left: usize,
 }
 
-/// The side panel of the round: the time left, the medals, the next gate, the players ranked
-/// (live), and the viewer's place, or that it watches. `ranked` is [`ranking`]'s, by name;
-/// `viewer` its index there.
-pub fn sidebar(
-    seconds_left: u64,
-    medals: &Medals,
-    gate: Option<Gate>,
-    ranked: &[(String, Run, u32)],
-    viewer: Option<usize>,
-) -> Vec<String> {
-    sidebar_of(seconds_left, medals, gate, ranked, viewer, FINISH)
-}
-
-/// [`sidebar`] on a track whose finish is the checkpoint `finish`.
+/// The side panel of the round, on a track whose finish is the checkpoint `finish`: the time left,
+/// the medals, the next gate, the players ranked (live), and the viewer's place, or that it
+/// watches. `ranked` is [`ranking`]'s, by name; `viewer` its index there.
 pub fn sidebar_of(
     seconds_left: u64,
     medals: &Medals,
@@ -409,7 +382,6 @@ struct Progress {
     lane: usize,
     /// The rests it reached past its checkpoint, the farthest counted from 1: 0 for none
     /// ([`Track::rest_at`]).
-    #[serde(default)]
     rest: usize,
 }
 
@@ -536,11 +508,6 @@ impl Race {
     /// The lane of `player` this round: its rank among the starts ([`Track::lane_respawn`]).
     pub fn lane(&self, player: PlayerId) -> usize {
         self.get(player).lane
-    }
-
-    /// Whether this round has gates: a race of three or more.
-    pub fn has_gates(&self) -> bool {
-        self.gates.is_some()
     }
 
     /// The seconds left of the round.
@@ -986,13 +953,9 @@ pub fn intro_shot(from: [f32; 3], tops: impl Iterator<Item = [f32; 3]>) -> Optio
     Some(CameraSubject::Path(keys))
 }
 
-/// A line of the results: a finisher's time and its medal; the checkpoints the others passed out
-/// of those before the finish, as the action bar counts them.
-pub fn result_line(medals: &Medals, standing: &Standing) -> ResultLine {
-    result_line_of(medals, standing, FINISH)
-}
-
-/// [`result_line`] on a track whose finish is the checkpoint `finish`.
+/// A line of the results, on a track whose finish is the checkpoint `finish`: a finisher's time
+/// and its medal; the checkpoints the others passed out of those before the finish, as the action
+/// bar counts them.
 pub fn result_line_of(medals: &Medals, standing: &Standing, finish: usize) -> ResultLine {
     match standing.time_ms {
         Some(ms) => ResultLine {
@@ -1015,14 +978,14 @@ mod tests {
 
     #[test]
     fn the_gates_let_fewer_and_fewer_through() {
-        assert_eq!(gate_places(1), None);
-        assert_eq!(gate_places(2), None);
-        assert_eq!(gate_places(3), Some([2, 2, 2]));
-        assert_eq!(gate_places(4), Some([3, 2, 2]));
-        assert_eq!(gate_places(5), Some([4, 3, 2]));
-        assert_eq!(gate_places(16), Some([11, 6, 2]));
+        assert_eq!(gate_places_of(1, SECTIONS), None);
+        assert_eq!(gate_places_of(2, SECTIONS), None);
+        assert_eq!(gate_places_of(3, SECTIONS), Some(vec![2, 2, 2]));
+        assert_eq!(gate_places_of(4, SECTIONS), Some(vec![3, 2, 2]));
+        assert_eq!(gate_places_of(5, SECTIONS), Some(vec![4, 3, 2]));
+        assert_eq!(gate_places_of(16, SECTIONS), Some(vec![11, 6, 2]));
         for players in 3..=16 {
-            let places = gate_places(players).unwrap();
+            let places = gate_places_of(players, SECTIONS).unwrap();
             assert!(places[0] < players, "one out at least: {players}");
             assert!(places.windows(2).all(|p| p[0] >= p[1]));
             assert_eq!(places[SECTIONS - 2], 2, "two for the end");
@@ -1033,11 +996,6 @@ mod tests {
         assert!(places.windows(2).all(|p| p[0] >= p[1]), "{places:?}");
         assert_eq!((places[0], places[11]), (14, 2));
         assert_eq!(gate_places_of(16, 1), None);
-        assert_eq!(
-            gate_places(7).map(Vec::from),
-            gate_places_of(7, SECTIONS),
-            "the same as before"
-        );
     }
 
     #[test]
@@ -1087,14 +1045,14 @@ mod tests {
             score,
             time_ms,
         };
-        let line = result_line(&medals, &standing(Some(38_450), 4));
+        let line = result_line_of(&medals, &standing(Some(38_450), 4), FINISH);
         assert_eq!(
             (line.score.as_str(), line.stat.as_str()),
             ("0:38.4", "course.results.gold")
         );
-        let line = result_line(&medals, &standing(Some(90_000), 4));
+        let line = result_line_of(&medals, &standing(Some(90_000), 4), FINISH);
         assert_eq!(line.stat, "minigame.results.time");
-        let line = result_line(&medals, &standing(None, 2));
+        let line = result_line_of(&medals, &standing(None, 2), FINISH);
         assert_eq!(line.stat, "course.results.checkpoints");
         // counted as the action bar counts them, out of the checkpoints before the finish
         let going = Run {
@@ -1102,7 +1060,7 @@ mod tests {
             reached_ms: 40_000,
             finished_ms: None,
         };
-        let bar = action_bar(61_250, &going, &medals);
+        let bar = action_bar_of(61_250, &going, &medals, FINISH);
         assert_eq!(line.score, format!("{}/{}", bar.args[1], bar.args[2]));
     }
 
@@ -1118,7 +1076,7 @@ mod tests {
             finished_ms: None,
         };
         assert_eq!(
-            action_bar(61_250, &going, &medals),
+            action_bar_of(61_250, &going, &medals, FINISH),
             lang("minigame.race.bar.checkpoint", &["1:01.2", "2", "3"])
         );
         let done = Run {
@@ -1127,7 +1085,7 @@ mod tests {
             finished_ms: Some(38_450),
         };
         assert_eq!(
-            action_bar(90_000, &done, &medals),
+            action_bar_of(90_000, &done, &medals, FINISH),
             lang(
                 "minigame.race.bar.medal",
                 &["0:38.4", "minigame.race.chat.medal.gold"]
@@ -1138,13 +1096,13 @@ mod tests {
             ..done
         };
         assert_eq!(
-            action_bar(90_000, &slow, &medals),
+            action_bar_of(90_000, &slow, &medals, FINISH),
             lang("minigame.race.bar.finished", &["1:23.4"])
         );
 
         let ranked = vec![("ann".to_string(), done, 1), ("bob".to_string(), going, 2)];
         assert_eq!(
-            sidebar(185, &medals, None, &ranked, Some(1)),
+            sidebar_of(185, &medals, None, &ranked, Some(1), FINISH),
             [
                 lang_line("minigame.race.sidebar.time_left", &["3:05"]),
                 lang_line(
@@ -1176,7 +1134,7 @@ mod tests {
             checkpoint: 2,
             left: 1,
         };
-        let lines = sidebar(185, &medals, Some(gate), &ranked, Some(0));
+        let lines = sidebar_of(185, &medals, Some(gate), &ranked, Some(0), FINISH);
         assert_eq!(
             lines[3],
             lang_line("minigame.race.sidebar.gate_one", &["2", "1"])
@@ -1184,7 +1142,7 @@ mod tests {
         let many: Vec<(String, Run, u32)> = (0..16)
             .map(|i| (format!("a_rather_long_player_name_{i}"), going, i + 1))
             .collect();
-        let lines = sidebar(0, &medals, Some(gate), &many, None);
+        let lines = sidebar_of(0, &medals, Some(gate), &many, None, FINISH);
         assert!(lines.len() <= 15, "{lines:?}");
         // a name keeps 16 characters, the client cutting the line to 40 once translated
         assert!(

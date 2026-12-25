@@ -216,8 +216,7 @@ pub fn stand_to_lay(
     first.or(second)
 }
 
-/// A place to break a block from: where to stand, the blocks to break in order, the last the goal,
-/// and what it costs.
+/// A place to break a block from: where to stand, and what it costs.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Breach {
     pub stand: Cell,

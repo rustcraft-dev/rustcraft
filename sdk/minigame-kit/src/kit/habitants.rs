@@ -72,27 +72,20 @@ pub struct Habitant {
     /// The skill of its head for the round before its mood, set between rounds.
     pub level: f32,
     /// The skill of its hand for the round, set between rounds: never above the difficulty's.
-    #[serde(default)]
     pub hand: f32,
     /// When it came, in seconds since 1970.
     pub since: u64,
     /// The tick it says it is ready at, while the players wait.
-    #[serde(default)]
     pub ready_at: Option<u64>,
     /// The tick it chooses to play again at, while the results show.
-    #[serde(default)]
     pub again_at: Option<u64>,
     /// The tick it leaves the server at.
-    #[serde(default)]
     pub leave_at: Option<u64>,
     /// The tick its mood last felt a minute pass.
-    #[serde(default)]
     pub minute_at: u64,
     /// The lines it is about to say, each with the tick it sends it at.
-    #[serde(default)]
     pub lines: Vec<(u64, String)>,
     /// The tick it was last asked whether it is a bot.
-    #[serde(default)]
     pub asked_bot: Option<u64>,
 }
 
@@ -131,14 +124,9 @@ pub struct Habitants {
     pub draws: u64,
     /// In the order they came.
     pub people: Vec<Habitant>,
-    /// The habitants on their way to the waiting room: the tick each comes at, and its persona.
-    #[serde(default)]
-    pub arrivals: Vec<(u64, u32)>,
     /// The personas of the last habitants who left, not drawn again soon.
-    #[serde(default)]
     pub gone: Vec<u32>,
     /// The ticks of the lines of the chat in the last minute, everyone's.
-    #[serde(default)]
     pub said: Vec<u64>,
     /// The personas last told to the hub ([`Host::report_habitants`]); none before the first
     /// tick on the network, which tells it the server runs none yet.
@@ -200,7 +188,6 @@ impl<G: Game> MiniGame<G> {
         excluded.extend(host.habitants_policy().excluded);
         let habitants = &self.state.habitants;
         excluded.extend(habitants.people.iter().map(|h| h.persona));
-        excluded.extend(habitants.arrivals.iter().map(|&(_, persona)| persona));
         excluded.extend(habitants.gone.iter().copied());
         excluded.extend(
             population::population()
@@ -384,19 +371,11 @@ impl<G: Game> MiniGame<G> {
 
     /// While the players wait, sends away the habitants the hub's policy no longer lets play:
     /// all of them while the admins turned them off, those whose persona it excludes otherwise.
-    /// They leave one by one within seconds, as people who log off, and no habitant on its way
-    /// comes. True while the admins turned them off: the round then takes no bot at all.
+    /// They leave one by one within seconds, as people who log off. True while the admins turned them off: the round then takes no bot at all.
     pub(super) fn habitants_sent_away(&mut self, host: &mut dyn Host) -> bool {
         let policy = host.habitants_policy();
         let now = self.tick_now();
         let habitants = &mut self.state.habitants;
-        if policy.enabled {
-            habitants
-                .arrivals
-                .retain(|(_, persona)| !policy.excluded.contains(persona));
-        } else {
-            habitants.arrivals.clear();
-        }
         let leaving: Vec<PlayerId> = habitants
             .people
             .iter()
@@ -421,43 +400,25 @@ impl<G: Game> MiniGame<G> {
     /// them at once, so that a player who joins finds the round full; those no longer wanted
     /// leave as players do, the last come first.
     pub(super) fn sync_habitants(&mut self, host: &mut dyn Host, wanted: usize) {
-        let now = self.tick_now();
         let bots = self.bots();
         if bots.len() >= wanted {
-            self.state.habitants.arrivals.clear();
-            if bots.len() > wanted {
-                for &bot in bots.iter().rev().take(bots.len() - wanted) {
-                    self.remove_bot(host, bot);
-                }
-                self.update_countdown(host);
-                self.tell_phase(host);
+            for &bot in bots.iter().rev().take(bots.len() - wanted) {
+                self.remove_bot(host, bot);
             }
             return;
         }
-        let missing = wanted - bots.len();
-        let arrivals = &mut self.state.habitants.arrivals;
-        arrivals.sort_unstable();
-        arrivals.truncate(missing);
-        while self.state.habitants.arrivals.len() < missing {
-            let Some(persona) = self.draw_persona(host, &[]) else {
+        // drawn before the first one comes, each apart from the others
+        let mut coming = Vec::new();
+        while coming.len() < wanted - bots.len() {
+            let Some(persona) = self.draw_persona(host, &coming) else {
                 break;
             };
-            // all at once: a player who joins finds the round full
-            self.state.habitants.arrivals.push((now, persona.id));
+            coming.push(persona.id);
         }
-        let due: Vec<u32> = self
-            .state
-            .habitants
-            .arrivals
-            .iter()
-            .filter(|&&(at, _)| at <= now)
-            .map(|&(_, persona)| persona)
-            .collect();
-        if due.is_empty() {
+        if coming.is_empty() {
             return;
         }
-        self.state.habitants.arrivals.retain(|&(at, _)| at > now);
-        for persona in due {
+        for persona in coming {
             if self.add_bot(host, Some(persona)).is_none() {
                 break;
             }
@@ -489,8 +450,9 @@ impl<G: Game> MiniGame<G> {
             let (ready_at, again_at, leave_at) =
                 (habitant.ready_at, habitant.again_at, habitant.leave_at);
             let patience = habitant.persona().traits.patience;
+            let silent = habitant.lines.is_empty();
             // it goes once it said what it had to
-            if leave_at.is_some_and(|at| at <= now) && self.last_line_at(bot).is_none() {
+            if leave_at.is_some_and(|at| at <= now) && silent {
                 self.remove_bot(host, bot);
                 continue;
             }

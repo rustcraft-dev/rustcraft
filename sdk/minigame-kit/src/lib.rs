@@ -105,9 +105,7 @@ pub const MOVES_OFF: [&str; 10] = [
     "finger_aiming",
 ];
 
-use rustcraft_modapi::network::{
-    Credit, GameInfo, LoadedGhost, NetworkProfile, QueueOutcome, SavedGhost,
-};
+use rustcraft_modapi::network::{Credit, LoadedGhost, QueueOutcome, SavedGhost};
 use rustcraft_modapi::{
     BlockEvent, Gameplay, Intent, ItemUseEvent, MobId, MobKind, MobUseEvent, MobView, PlayerId,
     Registry,
@@ -186,10 +184,6 @@ impl<G: Game> Gameplay for MiniGame<G> {
     fn queue_result(&mut self, player: PlayerId, outcome: QueueOutcome) {
         MiniGame::queue_result(self, &mut ModHost, player, &outcome);
     }
-
-    fn profile_result(&mut self, _: PlayerId, _: Result<NetworkProfile, String>) {}
-
-    fn games_result(&mut self, _: Result<Vec<GameInfo>, String>) {}
 
     fn report_result(&mut self, credited: Result<Vec<Credit>, String>) {
         MiniGame::report_result(self, &mut ModHost, credited);

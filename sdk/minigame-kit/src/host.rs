@@ -12,7 +12,7 @@ use rustcraft_modapi::ghosts::{GhostId, PlayOptions, PlaybackId};
 use rustcraft_modapi::maps::PlacementId;
 use rustcraft_modapi::mobs::{FireballFlight, MobHealth};
 use rustcraft_modapi::network::{GameResult, HabitantPolicy, Phase, RoundStat};
-use rustcraft_modapi::players::{Effect, Enchantment, PlacedPortal, TradeOffer, WornAccessories};
+use rustcraft_modapi::players::{Effect, Enchantment, PlacedPortal};
 use rustcraft_modapi::world::{Blast, BlastResult};
 use rustcraft_modapi::{
     BlockId, BlockPos, GameMode, ItemId, LangText, MobId, MobKind, PlayerId, Region, Vec3,
@@ -71,28 +71,10 @@ pub trait Host {
         let _ = (player, item);
         false
     }
-    /// The accessory slots of `player` (`players::accessories`); none when it is not connected,
-    /// and by default.
-    fn accessories(&self, player: PlayerId) -> Option<WornAccessories> {
-        let _ = player;
-        None
-    }
-    /// Puts `item` in the accessory slot `slot` of `player`, or empties it with none
-    /// (`players::set_accessory`); false when it could not, and by default.
-    fn set_accessory(&mut self, player: PlayerId, slot: u8, item: Option<ItemId>) -> bool {
-        let _ = (player, slot, item);
-        false
-    }
     /// Lends `player` the accessories of `loadout` and locks its accessory slots, its own set
     /// aside (`players::lock_accessories`); false when it could not, and by default.
     fn lock_accessories(&mut self, player: PlayerId, loadout: &[ItemId]) -> bool {
         let _ = (player, loadout);
-        false
-    }
-    /// Gives `player` its own accessories back, unlocked (`players::unlock_accessories`); false
-    /// when none were lent, and by default.
-    fn unlock_accessories(&mut self, player: PlayerId) -> bool {
-        let _ = player;
         false
     }
     /// Sets the glyphs of the wizards `player` knows, by their names, the novice ones always
@@ -334,12 +316,6 @@ pub trait Host {
         let _ = player;
         false
     }
-    /// Starts recording `player`'s way, keeping its last `ticks` alone (`ghosts::record_last`);
-    /// false when it could not, and by default.
-    fn record_last(&mut self, player: PlayerId, ticks: u32) -> bool {
-        let _ = (player, ticks);
-        false
-    }
     /// Stops recording `player`: the ghost it made (`ghosts::record_stop`); none when nothing
     /// recorded it, and by default.
     fn record_stop(&mut self, player: PlayerId) -> Option<GhostId> {
@@ -490,12 +466,6 @@ pub trait Host {
     fn summon_boss(&mut self, at: Vec3) -> Option<MobId> {
         let _ = at;
         None
-    }
-    /// Opens the trade screen of `player` with `mob`, showing `offers` (`players::open_trade`);
-    /// false when it could not, and by default.
-    fn open_trade(&mut self, player: PlayerId, mob: MobId, offers: &[TradeOffer]) -> bool {
-        let _ = (player, mob, offers);
-        false
     }
     /// Shows `shop` to `player`, or closes it (`client::set_shop`). Nothing by default.
     fn set_shop(&mut self, player: PlayerId, shop: Option<&Shop>) {
@@ -697,20 +667,8 @@ impl Host for ModHost {
         rustcraft_modapi::players::equip(player, item)
     }
 
-    fn accessories(&self, player: PlayerId) -> Option<WornAccessories> {
-        rustcraft_modapi::players::accessories(player)
-    }
-
-    fn set_accessory(&mut self, player: PlayerId, slot: u8, item: Option<ItemId>) -> bool {
-        rustcraft_modapi::players::set_accessory(player, slot, item)
-    }
-
     fn lock_accessories(&mut self, player: PlayerId, loadout: &[ItemId]) -> bool {
         rustcraft_modapi::players::lock_accessories(player, loadout)
-    }
-
-    fn unlock_accessories(&mut self, player: PlayerId) -> bool {
-        rustcraft_modapi::players::unlock_accessories(player)
     }
 
     fn set_glyphs(&mut self, player: PlayerId, glyphs: &[&str]) -> bool {
@@ -911,10 +869,6 @@ impl Host for ModHost {
         rustcraft_modapi::ghosts::record_start(player)
     }
 
-    fn record_last(&mut self, player: PlayerId, ticks: u32) -> bool {
-        rustcraft_modapi::ghosts::record_last(player, ticks)
-    }
-
     fn record_stop(&mut self, player: PlayerId) -> Option<GhostId> {
         rustcraft_modapi::ghosts::record_stop(player)
     }
@@ -1027,10 +981,6 @@ impl Host for ModHost {
 
     fn summon_boss(&mut self, at: Vec3) -> Option<MobId> {
         rustcraft_modapi::mobs::summon_boss(at)
-    }
-
-    fn open_trade(&mut self, player: PlayerId, mob: MobId, offers: &[TradeOffer]) -> bool {
-        rustcraft_modapi::players::open_trade(player, mob, offers)
     }
 
     fn set_shop(&mut self, player: PlayerId, shop: Option<&Shop>) {

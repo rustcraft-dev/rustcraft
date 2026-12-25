@@ -266,7 +266,7 @@ off the network, the bots stay the kit's `Bot Ada`. The option Bots shows everyw
 
 - **Who.** Each habitant is a persona drawn among the first 24 of `online_now` at the hour of the
   server (its clock, `Host::unix_time_ms`), with a seed of the instance so that two games do not
-  draw the same ones; never one already on the server, on its way to it, gone from it in its last
+  draw the same ones; never one already on the server, gone from it in its last
   twelve departures, or named as a player connected. It joins through
   `bots.spawn-habitant` with its skin and `level_at(now)`; a name the server finds taken gives
   way to another persona (eight tries), and any other refusal to the kit's own bot.

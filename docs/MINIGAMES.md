@@ -338,8 +338,7 @@ or when it respawns if it is dead. `tell_all` and `title_all` reach every connec
 registers them in `setup` (`reg.on_use_item`) and gets their clicks in `Game::on_use_item`.
 
 **Ghosts.** The ghosts of the races (`docs/MODS.md`, "Ghosts") are `Host` methods too, that do
-nothing on a host without them: `record_start(p)`, `record_last(p, ticks)` (its last ticks
-alone), `record_stop(p)` (the ghost of the run), `play_ghost(viewers, ghost, start_tick, colour)`
+nothing on a host without them: `record_start(p)`, `record_stop(p)` (the ghost of the run), `play_ghost(viewers, ghost, start_tick, colour)`
 (`ctx.colour_of(owner)` tints it as its owner's place), `play_ghost_at_speed(.., speed)`,
 `play_replay(.., speed)` (the player drawn as itself, for a replay; by default as a ghost),
 `ghost_ticks(ghost)`, `stop_ghost(playback)`, `forget_ghost(ghost)`, `ghost_time_near(ghost, at)`,
@@ -555,20 +554,20 @@ itself, and nobody is out but at the gates of a race of three or more.
 | `Maze`, `WAITING_SPAWN` | the glass box at the spawn of the void world, and the course beside it; the worldgen lays them, a region each, so that only the chunks a player comes near are made. Everyone waits in the box, and those out or come late watch from it: a client enters the game once the chunks around where it spawned came; the start of the round takes the players to the course |
 | `jump_reach`, `can_jump`, `sprint_overshoots` | the physics of a sprinting jump (`shared::players::constants`): its native tests check every jump of both lines of the course against it, with room to spare, that the expert line is the harder (its longest gaps, single blocks, a zigzag, two drops a section where a held sprint lands past the block from wherever it leaves, never two in a row) and the faster, by 5 % at least: its drops cost a little of what it saves |
 | `line_ms`, `Medals`, `Medal` | the time of a sprint along a line (each hop the distance between the centres at a sprint, or its time in the air if longer), and the medals of a layout from it: ember (the maker's time) 1.15 times the expert lines', gold 1.45 times, silver 1.4 times the normal lines', bronze twice, each rounded up to half a second |
-| `gate_places(players)` | the gates of a race of three or more, the three checkpoints: once that many passed one, those still behind are out; one at least is out at the first, and the last leaves two for the end (3 players: 2, 2, 2; 16: 11, 6, 2) |
+| `gate_places_of(players, sections)` | the gates of a race of three or more, the three checkpoints: once that many passed one, those still behind are out; one at least is out at the first, and the last leaves two for the end (3 players: 2, 2, 2; 16: 11, 6, 2) |
 | `checkpoint_at(feet)`, `Platform::zone_holds` | the zone of a checkpoint: over its blocks (and the body over their edge), up to 3 blocks high |
 | `fall_y(checkpoint)`, `fallen` | 4 blocks under the lowest platform of either line from the last checkpoint to the next: the player goes back to `respawn(checkpoint)` |
-| `ranking`, `sidebar`, `action_bar` | the live ranking (the farthest checkpoint, then the soonest reached; a finisher by its time), the side panel (the time left, the medals' times, the next gate's places left, the players) and the clock over the hotbar, with the medal at the finish |
+| `ranking`, `sidebar_of`, `action_bar_of` | the live ranking (the farthest checkpoint, then the soonest reached; a finisher by its time), the side panel (the time left, the medals' times, the next gate's places left, the players) and the clock over the hotbar, with the medal at the finish |
 
 The race itself is the kit's, `rustcraft_minigame_kit::race`, shared with The Skyway
-(`games/skyway/`): `Medal`, `Medals`, `gate_places`, `Run`, `ranking`, `clock`,
-`action_bar` and `sidebar` (which `common` re-exports), and `Race`, the state of a round on a
+(`games/skyway/`): `Medal`, `Medals`, `gate_places_of`, `Run`, `ranking`, `clock`,
+`action_bar_of` and `sidebar_of`, and `Race`, the state of a round on a
 `Track` (the game's course: its checkpoints' zones, its falls, where a fall takes back to, the
 starts, the medals, and the course its ghosts are kept under). `Race::start` and `Race::tick` do
 what this section says of a round, and the tick returns its `Moment`s, a checkpoint reached or a
 fall, for the game's own: The Maze shows its "Checkpoint!" title (`course.checkpoint`); the
 hooks `on_leave`, `on_ghost_loaded`, `is_over`, `in_play`, `results`, `reset`, `hud`, `sidebar`
-and `race::result_line` are one call each.
+and `race::result_line_of` are one call each.
 
 The rules are off (no fight, hunger, mob, drops, fall damage), everyone plays in adventure, and a
 death eliminates no one (`on_death` does nothing: the player respawns at its last checkpoint, its

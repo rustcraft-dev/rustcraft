@@ -24,7 +24,6 @@ pub struct BotMind {
     pub until: u64,
     pub target: Option<PlayerId>,
     /// The tick of the round it looks at its foes again ([`keep_target`]).
-    #[serde(default)]
     pub target_until: u64,
     pub cell: Option<[i32; 3]>,
     pub step: u32,
@@ -43,7 +42,6 @@ pub struct Temper {
     /// Its hand: how well it aims and how steadily it strikes, on the same scale. The server
     /// plays it (`bots.set-style`, set by the kit): a game has nothing to do for it, but may
     /// read it, to keep a clumsy bot from a throw it would miss.
-    #[serde(default = "average")]
     pub hand: f32,
     /// How carefully it plays, 0–1: fleeing at low health, keeping off the edges.
     pub caution: f32,
@@ -55,16 +53,11 @@ pub struct Temper {
     pub fatigue: f32,
 }
 
-/// An average player's hand.
-fn average() -> f32 {
-    0.5
-}
-
 impl Default for Temper {
     fn default() -> Self {
         Self {
             skill: 0.5,
-            hand: average(),
+            hand: 0.5,
             caution: 0.5,
             confidence: 0.5,
             tilt: 0.0,

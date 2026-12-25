@@ -7,7 +7,7 @@
 //! `TIME_LIMIT_SECS`. The hub gets each finisher's time (`time_ms`), the best one winning.
 //!
 //! A race of three players or more has gates: once the places of a checkpoint are taken, those
-//! still behind it are out (`race::gate_places`), the last gate leaving two for the end.
+//! still behind it are out (`race::gate_places_of`), the last gate leaving two for the end.
 //!
 //! Each run is recorded as a ghost (`docs/MINIGAMES.md`, "Ghosts"): a player's best is kept, on
 //! the hub too, and at the next start each player races the best ghost of another player (its
@@ -156,7 +156,7 @@ impl Game for Maze {
 
     /// A finisher's time and its medal; the checkpoints of the others.
     fn result_line(&self, _: &Ctx, standing: &Standing) -> ResultLine {
-        race::result_line(&self.course.medals, standing)
+        race::result_line_of(&self.course.medals, standing, FINISH)
     }
 
     fn sidebar(&self, ctx: &Ctx, viewer: PlayerId) -> Vec<String> {

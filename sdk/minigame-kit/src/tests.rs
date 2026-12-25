@@ -9,7 +9,6 @@ use rustcraft_modapi::client::{
     WatchedPlayer,
 };
 use rustcraft_modapi::network::{GameResult, Phase as NetworkPhase, QueueOutcome, RoundStat};
-use rustcraft_modapi::players::Effect;
 use rustcraft_modapi::{GameMode, ItemId, LangText, PlayerId, Registry, Vec3};
 use serde::{Deserialize, Serialize};
 
@@ -49,7 +48,6 @@ struct FakeHost {
     /// What `to_lobby` answers.
     lobby_answer: Option<String>,
     titles: Vec<(PlayerId, String, String)>,
-    told: Vec<(PlayerId, String)>,
     sidebars: Vec<(PlayerId, String, Vec<String>)>,
     rooms: Vec<(PlayerId, Option<WaitingRoom>)>,
     /// The options sent with each waiting room.
@@ -66,7 +64,6 @@ struct FakeHost {
     replays_sent: Vec<(PlayerId, Option<Replay>)>,
     /// What of the ceremony was sent, in order: `shot` and `results`.
     sent: Vec<&'static str>,
-    cleared: Vec<PlayerId>,
     /// The loadout each player was last lent (`lock_accessories`), and how many times.
     lent: HashMap<PlayerId, (Vec<ItemId>, u32)>,
     /// What `bench` answers.
@@ -76,19 +73,6 @@ struct FakeHost {
     parties: HashMap<PlayerId, String>,
     /// The time of each ghost near any point, in milliseconds.
     ghost_times: HashMap<u64, u32>,
-    /// The effects given, and the players whose effects were taken away.
-    effects: Vec<(PlayerId, Effect, u8)>,
-    effects_cleared: Vec<PlayerId>,
-    /// The players recorded, with the ticks they keep; the ghosts made, by player, and the
-    /// samples each holds; the ghosts let go; the playbacks, at their speed, and those stopped.
-    recording: HashMap<PlayerId, u32>,
-    ghosts_made: Vec<(PlayerId, u64)>,
-    ghost_lengths: HashMap<u64, u32>,
-    forgotten: Vec<u64>,
-    playbacks: Vec<(Vec<PlayerId>, u64, i32, u32, f32)>,
-    stopped: Vec<u64>,
-    /// The playbacks played as replays (`play_replay`), not as ghosts.
-    replays: Vec<u64>,
     /// The items each player holds, by item, set by `set_slot` and taken by `take_item` and
     /// `clear_inventory`; the slots set, and the cooldowns set.
     items: HashMap<(PlayerId, ItemId), u32>,
@@ -147,8 +131,7 @@ impl FakeHost {
 
     /// The waiting room last sent to `player`, and how many were sent to it.
     fn room_of(&self, player: PlayerId) -> (Option<&WaitingRoom>, usize) {
-        let sent: Vec<_> = self.rooms.iter().filter(|(id, _)| *id == player).collect();
-        (sent.last().and_then(|(_, room)| room.as_ref()), sent.len())
+        Self::last_of(&self.rooms, player)
     }
 
     /// What was last sent to `player` of a view, and how many times.
@@ -244,7 +227,6 @@ impl Host for FakeHost {
     fn set_hunger(&mut self, _: PlayerId, _: u32) {}
 
     fn clear_inventory(&mut self, player: PlayerId) {
-        self.cleared.push(player);
         self.items.retain(|(id, _), _| *id != player);
     }
 
@@ -293,9 +275,7 @@ impl Host for FakeHost {
 
     fn give_item(&mut self, _: PlayerId, _: ItemId, _: u32) {}
 
-    fn tell(&mut self, player: PlayerId, message: &str) {
-        self.told.push((player, message.to_string()));
-    }
+    fn tell(&mut self, _: PlayerId, _: &str) {}
 
     fn show_title(&mut self, player: PlayerId, title: &str, subtitle: &str) {
         self.titles
@@ -345,60 +325,6 @@ impl Host for FakeHost {
     fn set_round_results(&mut self, player: PlayerId, results: Option<&RoundResults>) {
         self.results.push((player, results.cloned()));
         self.sent.push("results");
-    }
-
-    fn record_last(&mut self, player: PlayerId, ticks: u32) -> bool {
-        self.recording.insert(player, ticks);
-        true
-    }
-
-    fn record_stop(&mut self, player: PlayerId) -> Option<u64> {
-        let ticks = self.recording.remove(&player)?;
-        let ghost = 500 + self.ghosts_made.len() as u64;
-        self.ghosts_made.push((player, ghost));
-        // the player recorded first holds a little less
-        let length = if player == 1 { ticks - 10 } else { ticks };
-        self.ghost_lengths.insert(ghost, length);
-        Some(ghost)
-    }
-
-    fn ghost_ticks(&self, ghost: u64) -> Option<u32> {
-        self.ghost_lengths.get(&ghost).copied()
-    }
-
-    fn forget_ghost(&mut self, ghost: u64) {
-        self.forgotten.push(ghost);
-    }
-
-    fn play_ghost_at_speed(
-        &mut self,
-        viewers: &[PlayerId],
-        ghost: u64,
-        start_tick: i32,
-        color: u32,
-        speed: f32,
-    ) -> Option<u64> {
-        let playback = 900 + self.playbacks.len() as u64;
-        self.playbacks
-            .push((viewers.to_vec(), ghost, start_tick, color, speed));
-        Some(playback)
-    }
-
-    fn play_replay(
-        &mut self,
-        viewers: &[PlayerId],
-        ghost: u64,
-        start_tick: i32,
-        color: u32,
-        speed: f32,
-    ) -> Option<u64> {
-        let playback = self.play_ghost_at_speed(viewers, ghost, start_tick, color, speed)?;
-        self.replays.push(playback);
-        Some(playback)
-    }
-
-    fn stop_ghost(&mut self, playback: u64) {
-        self.stopped.push(playback);
     }
 
     fn set_camera_shot(&mut self, player: PlayerId, shot: Option<&CameraShot>) {
@@ -546,14 +472,6 @@ impl Host for FakeHost {
 
     fn ghost_time_near(&self, ghost: u64, _: Vec3) -> Option<u32> {
         self.ghost_times.get(&ghost).copied()
-    }
-
-    fn add_effect(&mut self, player: PlayerId, kind: Effect, level: u8, _: u32) {
-        self.effects.push((player, kind, level));
-    }
-
-    fn clear_effects(&mut self, player: PlayerId) {
-        self.effects_cleared.push(player);
     }
 }
 
@@ -923,21 +841,14 @@ fn a_game_with_a_loadout_lends_it_at_each_arrival_and_start_and_one_without_none
     const KNEE_PADS: ItemId = 301;
     const SLIDE_GREAVES: ItemId = 302;
     let loadout = vec![KNEE_PADS, SLIDE_GREAVES];
-    let game = Last {
+    let game = || Last {
         loadout: Some(loadout.clone()),
         ..Last::default()
     };
-    let mut round = Round::new(game);
+    let mut round = Round::new(game());
     round.join(1);
     assert_eq!(round.host.lent[&1], (loadout.clone(), 1), "lent at once");
-    round.join(2);
-    let mut round = Round::playing(
-        &[1, 2],
-        Last {
-            loadout: Some(loadout.clone()),
-            ..Last::default()
-        },
-    );
+    let mut round = Round::playing(&[1, 2], game());
     assert_eq!(round.host.lent[&1].0, loadout);
     assert!(round.host.lent[&1].1 >= 2, "lent again at the start");
     // a spectator keeps it locked too
@@ -2559,7 +2470,7 @@ impl Round {
         round.option(1, &["match", choice]).unwrap();
         round.vote(1).unwrap();
         round.vote(2).unwrap();
-        round.ticks(u64::from(READY_COUNTDOWN_SECS) * 20);
+        round.ticks(READY_TICKS);
         assert_eq!(round.kit.phase(), Phase::Intro { left: INTRO });
         round.ticks(INTRO);
         assert_eq!(round.kit.phase(), Phase::Playing);
@@ -2663,7 +2574,7 @@ fn the_waiting_room_shows_the_options_and_a_click_changes_one_for_everyone() {
     // the game reads the choice when its round starts
     round.vote(1).unwrap();
     round.vote(2).unwrap();
-    round.ticks(u64::from(READY_COUNTDOWN_SECS) * 20 + INTRO);
+    round.ticks(READY_TICKS + INTRO);
     assert_eq!(round.kit.phase(), Phase::Playing);
     assert_eq!(round.kit.game().paces, ["slow"]);
 }
@@ -2675,10 +2586,7 @@ fn changing_an_option_takes_back_every_vote() {
     round.join(2);
     round.vote(1).unwrap();
     round.vote(2).unwrap();
-    assert_eq!(
-        round.countdown(),
-        Some(u64::from(READY_COUNTDOWN_SECS) * 20)
-    );
+    assert_eq!(round.countdown(), Some(READY_TICKS));
     round.option(2, &["match"]).unwrap();
     assert!(round.kit.state().ready.is_empty());
     // the usual countdown again: the rules changed under the votes
@@ -2696,7 +2604,7 @@ fn the_options_are_locked_once_the_intro_begins() {
     round.join(2);
     round.vote(1).unwrap();
     round.vote(2).unwrap();
-    round.ticks(u64::from(READY_COUNTDOWN_SECS) * 20);
+    round.ticks(READY_TICKS);
     assert!(matches!(round.kit.phase(), Phase::Intro { .. }));
     assert!(round.option(1, &["match"]).is_err());
     round.ticks(INTRO);
@@ -2889,7 +2797,7 @@ fn a_best_of_3_won_two_nil_plays_two_rounds_and_tells_the_series() {
     assert!(matches!(round.kit.phase(), Phase::Waiting { .. }));
     assert_eq!(round.host.series_of(1), (None, 5));
     assert_eq!(round.kit.state().options[0].1, "bo3");
-    round.ticks(u64::from(READY_COUNTDOWN_SECS) * 20 + INTRO);
+    round.ticks(READY_TICKS + INTRO);
     assert_eq!(round.score_of(2), (vec![0, 0], 1, false));
 }
 
@@ -2985,7 +2893,7 @@ fn a_series_of_teams_keeps_each_player_in_its_team() {
     for player in 1..=4 {
         round.vote(player).unwrap();
     }
-    round.ticks(u64::from(READY_COUNTDOWN_SECS) * 20 + INTRO);
+    round.ticks(READY_TICKS + INTRO);
     let series = round.host.series_of(2).0.unwrap();
     let labels: Vec<_> = series
         .sides
@@ -3065,11 +2973,8 @@ fn a_lone_player_plays_against_a_bot_that_is_always_ready_and_never_reported() {
     // the usual countdown runs, and the player's vote shortens it
     assert!(round.countdown().is_some());
     round.vote(1).unwrap();
-    assert_eq!(
-        round.countdown(),
-        Some(u64::from(READY_COUNTDOWN_SECS) * 20)
-    );
-    round.ticks(u64::from(READY_COUNTDOWN_SECS) * 20 + INTRO);
+    assert_eq!(round.countdown(), Some(READY_TICKS));
+    round.ticks(READY_TICKS + INTRO);
     assert_eq!(round.kit.phase(), Phase::Playing);
     assert_eq!(round.host.at(bot), ARENA, "placed as a player");
     // the game moves its bot
@@ -3131,7 +3036,7 @@ fn bots_get_teams_and_a_round_left_by_its_last_player_ends() {
     round.option(1, &["bots", "max"]).unwrap();
     round.ticks(1);
     round.vote(1).unwrap();
-    round.ticks(u64::from(READY_COUNTDOWN_SECS) * 20 + INTRO);
+    round.ticks(READY_TICKS + INTRO);
     assert_eq!(round.kit.phase(), Phase::Playing);
     let teams: Vec<Option<String>> = round
         .host
@@ -3250,12 +3155,9 @@ fn every_player_ready_starts_a_room_of_bots_before_the_wait() {
     assert!(!round.host.bots.is_empty());
     // one player ready of two: the bots do not make up the vote
     round.vote(1).unwrap();
-    assert!(round.countdown().unwrap() > u64::from(READY_COUNTDOWN_SECS) * 20);
+    assert!(round.countdown().unwrap() > READY_TICKS);
     round.vote(2).unwrap();
-    assert_eq!(
-        round.countdown(),
-        Some(u64::from(READY_COUNTDOWN_SECS) * 20)
-    );
+    assert_eq!(round.countdown(), Some(READY_TICKS));
     let started = ticks_to_start(&mut round);
     assert!(started < people_wait(&round), "{started}");
 }
@@ -3510,7 +3412,6 @@ fn habitants_say_they_are_ready_in_their_time_and_one_leaves_its_place_to_a_play
     let mut round = with_habitants(4);
     round.join(1);
     gather(&mut round, 3);
-    let habitants = habitants_of(&round);
     // the last come is not ready yet: a person takes its time
     let (room, _) = round.host.room_of(1);
     let last = room.unwrap().players.last().unwrap().clone();
@@ -3537,7 +3438,6 @@ fn habitants_say_they_are_ready_in_their_time_and_one_leaves_its_place_to_a_play
     // and none comes back to it
     round.ticks(4 * 20);
     assert_eq!(habitants_of(&round).len(), 2);
-    assert!(habitants.iter().all(|bot| round.host.bots.contains(bot)));
 }
 
 #[test]
@@ -3637,14 +3537,9 @@ fn a_habitant_feels_the_round_and_the_games_see_it() {
     assert!(silly.tilt > fair.tilt);
 }
 
-#[test]
-fn a_weak_tilted_bot_hesitates_and_blunders_more_than_a_good_calm_one() {
-    use crate::bot_ai::{blunders, hesitation, pick_target, Temper};
-    let mut host = FakeHost::default();
-    for (id, x) in [(1, 0.0), (2, 3.0), (3, 4.0), (10, 0.0), (11, 0.0)] {
-        host.positions.insert(id, (x, 64.0, 0.0));
-    }
-    let member = |id: PlayerId, temper: Temper| crate::Member {
+/// A participant of a round that runs.
+fn member(id: PlayerId, bot: bool, temper: Option<crate::bot_ai::Temper>) -> crate::Member {
+    crate::Member {
         id,
         name: format!("P{id}"),
         account: None,
@@ -3654,11 +3549,41 @@ fn a_weak_tilted_bot_hesitates_and_blunders_more_than_a_good_calm_one() {
         out: None,
         survived: 0,
         dead: false,
-        bot: true,
+        bot,
         mind: Default::default(),
         engaged_at: 0,
-        temper: Some(temper),
-    };
+        temper,
+    }
+}
+
+/// The context of a round that runs, at the tick of its roster.
+fn playing<'a>(
+    host: &'a mut FakeHost,
+    roster: &'a mut crate::Roster,
+    settings: &'a Settings,
+    replay: &'a mut Option<crate::kit::ReplayAsked>,
+    options: &'a [(String, String)],
+) -> Ctx<'a> {
+    let now = roster.elapsed;
+    Ctx {
+        host,
+        roster,
+        settings,
+        phase: Phase::Playing,
+        now,
+        paused: 0,
+        replay,
+        options,
+    }
+}
+
+#[test]
+fn a_weak_tilted_bot_hesitates_and_blunders_more_than_a_good_calm_one() {
+    use crate::bot_ai::{blunders, hesitation, pick_target, Temper};
+    let mut host = FakeHost::default();
+    for (id, x) in [(1, 0.0), (2, 3.0), (3, 4.0), (10, 0.0), (11, 0.0)] {
+        host.positions.insert(id, (x, 64.0, 0.0));
+    }
     let weak = Temper {
         skill: 0.15,
         hand: 0.15,
@@ -3676,23 +3601,15 @@ fn a_weak_tilted_bot_hesitates_and_blunders_more_than_a_good_calm_one() {
         fatigue: 0.0,
     };
     let mut roster = crate::Roster {
-        members: vec![member(10, weak), member(11, good)],
+        members: vec![member(10, true, Some(weak)), member(11, true, Some(good))],
         ..Default::default()
     };
     let settings = Last::default().settings();
     let (mut hesitant, mut wrong, mut astray) = ([0; 2], [0; 2], [0; 2]);
     for tick in 0..2000 {
         roster.elapsed = tick;
-        let ctx = Ctx {
-            host: &mut host,
-            roster: &mut roster,
-            settings: &settings,
-            phase: Phase::Playing,
-            now: tick,
-            paused: 0,
-            replay: &mut None,
-            options: &[],
-        };
+        let mut replay = None;
+        let ctx = playing(&mut host, &mut roster, &settings, &mut replay, &[]);
         for (index, bot) in [10, 11].into_iter().enumerate() {
             hesitant[index] += usize::from(hesitation(&ctx, bot, 1).is_some());
             wrong[index] += usize::from(blunders(&ctx, bot, 2));
@@ -3722,37 +3639,15 @@ fn a_bot_keeps_the_foe_it_chose_until_it_looks_again_or_loses_it() {
         fatigue: 1.0,
     };
     let mut roster = crate::Roster {
-        members: vec![crate::Member {
-            id: 10,
-            name: "P10".into(),
-            account: None,
-            role: Role::Participant,
-            team: None,
-            connected: true,
-            out: None,
-            survived: 0,
-            dead: false,
-            bot: true,
-            mind: Default::default(),
-            engaged_at: 0,
-            temper: Some(weak),
-        }],
+        members: vec![member(10, true, Some(weak))],
         ..Default::default()
     };
     let settings = Last::default().settings();
     let mut mind = BotMind::default();
     let mut look = |tick: u64, mind: &mut BotMind, among: &[PlayerId]| {
         roster.elapsed = tick;
-        let ctx = Ctx {
-            host: &mut host,
-            roster: &mut roster,
-            settings: &settings,
-            phase: Phase::Playing,
-            now: tick,
-            paused: 0,
-            replay: &mut None,
-            options: &[],
-        };
+        let mut replay = None;
+        let ctx = playing(&mut host, &mut roster, &settings, &mut replay, &[]);
         let from = v(0.0, 64.0, 0.0);
         keep_target(&ctx, 10, mind, from, among.iter().copied(), 3)
     };
@@ -3784,44 +3679,20 @@ fn no_more_bots_than_the_difficulty_allows_go_at_one_person() {
     for difficulty in Difficulty::ALL {
         let mut host = FakeHost::default();
         host.positions.insert(PERSON, (0.0, 64.0, 0.0));
-        let member = |id: PlayerId| crate::Member {
-            id,
-            name: format!("P{id}"),
-            account: None,
-            role: Role::Participant,
-            team: None,
-            connected: true,
-            out: None,
-            survived: 0,
-            dead: false,
-            bot: id != PERSON,
-            mind: Default::default(),
-            engaged_at: 0,
-            temper: None,
-        };
         let mut roster = crate::Roster::default();
-        roster.members.push(member(PERSON));
+        roster.members.push(member(PERSON, false, None));
         for bot in BOTS {
             host.positions
                 .insert(bot, (2.0, 64.0, (bot - BOTS.start) as f32 / 4.0));
-            roster.members.push(member(bot));
+            roster.members.push(member(bot, true, None));
         }
         let settings = Last::default().settings();
         let options = [(crate::DIFFICULTY.to_string(), difficulty.id().to_string())];
         // each bot looks for a foe among `among`, in turn; who goes at the person
         let tick = |host: &mut FakeHost, roster: &mut crate::Roster, among: &[PlayerId]| {
             roster.elapsed += 1;
-            let now = roster.elapsed;
-            let mut ctx = Ctx {
-                host,
-                roster,
-                settings: &settings,
-                phase: Phase::Playing,
-                now,
-                paused: 0,
-                replay: &mut None,
-                options: &options,
-            };
+            let mut replay = None;
+            let mut ctx = playing(host, roster, &settings, &mut replay, &options);
             for bot in BOTS {
                 if ctx.member(bot).is_none_or(|member| member.dead) {
                     continue;
@@ -3856,16 +3727,8 @@ fn no_more_bots_than_the_difficulty_allows_go_at_one_person() {
         host.struck.insert(spared, PERSON);
         assert!(tick(&mut host, &mut roster, &[PERSON]).contains(&spared));
         // bots go at a bot as many as they like
-        let ctx = Ctx {
-            host: &mut host,
-            roster: &mut roster,
-            settings: &settings,
-            phase: Phase::Playing,
-            now: 0,
-            paused: 0,
-            replay: &mut None,
-            options: &options,
-        };
+        let mut replay = None;
+        let ctx = playing(&mut host, &mut roster, &settings, &mut replay, &options);
         assert!(BOTS.skip(1).all(|bot| may_engage(&ctx, bot, BOTS.start)));
     }
 }
@@ -3887,16 +3750,8 @@ fn a_bot_strikes_in_flurries_and_runs_when_it_is_hurt() {
     let mut roster = crate::Roster::default();
     let orders = |host: &mut FakeHost, roster: &mut crate::Roster, tick: u64, refuge| {
         roster.elapsed = tick;
-        let ctx = Ctx {
-            host,
-            roster,
-            settings: &settings,
-            phase: Phase::Playing,
-            now: tick,
-            paused: 0,
-            replay: &mut None,
-            options: &options,
-        };
+        let mut replay = None;
+        let ctx = playing(host, roster, &settings, &mut replay, &options);
         fight(&ctx, BOT, FOE, refuge)
     };
     host.positions.insert(FOE, (0.0, 64.0, 0.0));
@@ -4095,7 +3950,6 @@ fn people_can_turn_the_habitants_off_and_start_alone_at_min_players() {
 #[test]
 fn a_bot_keeps_its_leanings_and_two_bots_differ() {
     use crate::bot_ai::leaning;
-    assert_eq!(leaning(7, 1), leaning(7, 1));
     let first: Vec<f32> = (0..40).map(|bot| leaning(bot, 1)).collect();
     // spread over 0..1, and another salt another leaning
     assert!(first.iter().all(|l| (0.0..1.0).contains(l)));

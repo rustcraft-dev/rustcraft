@@ -91,14 +91,6 @@ impl<G: Game> MiniGame<G> {
             .is_some_and(|member| member.bot)
     }
 
-    /// Whether `player` is a bot of the kit's own, ready as soon as it comes.
-    pub(super) fn always_ready(&self, player: PlayerId) -> bool {
-        self.state
-            .roster
-            .get(player)
-            .is_some_and(|member| member.always_ready())
-    }
-
     /// The bots of the round, in the order they came.
     pub(super) fn bots(&self) -> Vec<PlayerId> {
         self.state

@@ -181,6 +181,12 @@ pub enum Phase {
     Closed,
 }
 
+impl Default for Phase {
+    fn default() -> Self {
+        Self::Waiting { countdown: None }
+    }
+}
+
 /// What a player is to the round.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Role {
@@ -218,18 +224,14 @@ pub struct Member {
     pub dead: bool,
     /// A bot of the kit (the option Bots): a player of the server with no connection, which the
     /// game moves ([`Game::bot_tick`]), always ready, never sent to the hub nor to the lobby.
-    #[serde(default)]
     pub bot: bool,
     /// What the bot remembers from a tick to the next ([`Ctx::mind`]).
-    #[serde(default)]
     pub mind: crate::bot_ai::BotMind,
     /// The tick of the round the bot took the target of its mind at: the first at a person keep
     /// their place ([`crate::bot_ai::may_engage`]).
-    #[serde(default)]
     pub engaged_at: u64,
     /// How a habitant feels and plays now ([`Ctx::temper`]); none for a player or a bot of the
     /// kit's own.
-    #[serde(default)]
     pub temper: Option<crate::bot_ai::Temper>,
 }
 
@@ -409,11 +411,6 @@ impl Ctx<'_> {
     /// [`DIFFICULTY`](crate::DIFFICULTY)); Normal for a game without bots.
     pub fn difficulty(&self) -> crate::bot_ai::Difficulty {
         crate::bot_ai::Difficulty::from_id(self.option(crate::DIFFICULTY))
-    }
-
-    /// The participants not out that are not bots: the players the bots play against.
-    pub fn alive_humans(&self) -> Vec<PlayerId> {
-        self.ids(|member| member.alive() && !member.bot)
     }
 
     /// The team of each of `players`, in their order, from the team the game deals each

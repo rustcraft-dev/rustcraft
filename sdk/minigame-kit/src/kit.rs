@@ -1,6 +1,8 @@
 //! The round of a mini-game, from the waiting to the way back to the lobby, or to the next
 //! round: [`MiniGame`].
 
+use std::collections::BTreeMap;
+
 use rustcraft_habitants::{MoodEvent, Trigger};
 use rustcraft_modapi::client::{
     lang, CameraShot, CameraSubject, Replay as ReplayView, ResultRow, RoundHud, RoundIntro,
@@ -74,7 +76,7 @@ const INTRO_BEATS: u64 = 3;
 pub const SERIES_RESULTS_SECS: u32 = 5;
 
 /// The kit's part of the state, saved with the game's.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct KitState {
     pub phase: Phase,
     pub roster: Roster,
@@ -99,47 +101,35 @@ pub struct KitState {
     /// The shards the hub credited for the round, by account.
     pub credits: Vec<(String, u32)>,
     /// The moment of the last death, kept for the replay of the end ([`Settings::replay_secs`]).
-    #[serde(default)]
     pub moment: Option<Moment>,
     /// The replay that plays: of a moment of the round ([`Ctx::replay`]), which stands still
     /// meanwhile, or of its end.
-    #[serde(default)]
     pub replay: Option<Replay>,
     /// The replay the game asked for ([`Ctx::replay`]), not started yet.
-    #[serde(default)]
     pub replay_asked: Option<ReplayAsked>,
     /// The ticks the round stood still for its replays: those [`Ctx::now`] does not count.
-    #[serde(default)]
     pub paused: u64,
     /// The tick the next replay starts from at the earliest: the start of the round, or the end
     /// of the last replay.
-    #[serde(default)]
     pub replay_floor: u64,
     /// Whether the players of a round that ended are still as it left them: they are brought
     /// back to the idle mode once the window of its replay is over.
-    #[serde(default)]
     pub unsettled: bool,
     /// The tick of [`Phase::Ending`] its replay stopped at, from which the camera turns about the
     /// winners.
-    #[serde(default)]
     pub winners_from: u64,
     /// The choice of each option of the rules, by id ([`Game::options`], and Match).
-    #[serde(default)]
     pub options: Vec<(String, String)>,
     /// The series of rounds being played, from the intro of its first round to the end of the
     /// results of its last; none for a single round.
-    #[serde(default)]
     pub series: Option<Series>,
     /// The ticks the results of this round show in all ([`Phase::Ending`] counts them down).
-    #[serde(default)]
     pub ending_ticks: u64,
     /// The habitants among the bots, on the official network
     /// (`docs/reference/architecture/habitants.md`).
-    #[serde(default)]
     pub habitants: habitants::Habitants,
     /// The ticks the waiting room still waits for people while bots are in it
     /// ([`Settings::people_wait_secs`] from the last player who came).
-    #[serde(default)]
     pub people_wait: u64,
 }
 
@@ -173,9 +163,7 @@ pub struct Replay {
     pub caption: (String, Vec<String>),
     pub ticks: u64,
     pub elapsed: u64,
-    #[serde(default)]
     pub seen: Vec<PlayerId>,
-    #[serde(default)]
     pub done: Vec<PlayerId>,
 }
 
@@ -194,37 +182,6 @@ impl KitState {
     }
 }
 
-impl Default for KitState {
-    fn default() -> Self {
-        Self {
-            phase: Phase::Waiting { countdown: None },
-            roster: Roster::default(),
-            standings: Vec::new(),
-            reported: false,
-            last_now: None,
-            lobby_retries: Vec::new(),
-            ready: Vec::new(),
-            voted: false,
-            round: 0,
-            again: Vec::new(),
-            leaving: Vec::new(),
-            credits: Vec::new(),
-            moment: None,
-            replay: None,
-            replay_asked: None,
-            paused: 0,
-            replay_floor: 0,
-            unsettled: false,
-            winners_from: 0,
-            options: Vec::new(),
-            series: None,
-            ending_ticks: 0,
-            habitants: Default::default(),
-            people_wait: 0,
-        }
-    }
-}
-
 /// A round of the game `G`: the kit's state and the game's. Every event of the server goes to
 /// one of its methods, with the [`Host`]; in a mod, `rustcraft_modapi::gameplay!(MiniGame<G>)`
 /// does it all.
@@ -234,24 +191,26 @@ pub struct MiniGame<G: Game> {
     settings: Settings,
     /// The options of the rules: Match, then the game's.
     options: Vec<GameOption>,
-    /// The side panel last sent to each player: the same one is not sent again.
-    shown: Vec<(PlayerId, Vec<String>)>,
-    /// The waiting room and its options last sent to each player, likewise; none once taken
-    /// away.
-    rooms: Vec<(PlayerId, Option<RoomShown>)>,
-    /// The intro card, the bar at the top and the results last sent to each player, likewise.
-    intros: Vec<(PlayerId, Option<RoundIntro>)>,
-    huds: Vec<(PlayerId, Option<RoundHud>)>,
-    results: Vec<(PlayerId, Option<RoundResults>)>,
-    series: Vec<(PlayerId, Option<RoundSeries>)>,
-    /// The players each player who watches may follow, likewise.
-    spectating: Vec<(PlayerId, Option<Vec<WatchedPlayer>>)>,
-    /// The shot of the camera each player plays, likewise.
-    shots: Vec<(PlayerId, Option<CameraShot>)>,
-    /// The replay each player plays, likewise.
-    replays: Vec<(PlayerId, Option<ReplayView>)>,
+    /// What each player was last sent.
+    sent: BTreeMap<PlayerId, Sent>,
     /// The tick of the round each player last used the compass of return at.
     compass_used: Vec<(PlayerId, u64)>,
+}
+
+/// What a player was last sent of each view: the same one is not sent again. None for a view
+/// never shown, or taken away.
+#[derive(Default)]
+struct Sent {
+    sidebar: Option<Vec<String>>,
+    room: Option<RoomShown>,
+    intro: Option<RoundIntro>,
+    hud: Option<RoundHud>,
+    results: Option<RoundResults>,
+    series: Option<RoundSeries>,
+    /// The players it may follow, while it watches.
+    watched: Option<Vec<WatchedPlayer>>,
+    shot: Option<CameraShot>,
+    replay: Option<ReplayView>,
 }
 
 /// A waiting room as a player was sent it, with its options.
@@ -271,15 +230,7 @@ impl<G: Game> MiniGame<G> {
             state,
             settings,
             options,
-            shown: Vec::new(),
-            rooms: Vec::new(),
-            intros: Vec::new(),
-            huds: Vec::new(),
-            results: Vec::new(),
-            series: Vec::new(),
-            spectating: Vec::new(),
-            shots: Vec::new(),
-            replays: Vec::new(),
+            sent: BTreeMap::new(),
             compass_used: Vec::new(),
         }
     }
@@ -320,15 +271,7 @@ impl<G: Game> MiniGame<G> {
             self.settings = self
                 .game
                 .settings_with(self.game.settings(), &self.state.options);
-            self.shown.clear();
-            self.rooms.clear();
-            self.intros.clear();
-            self.huds.clear();
-            self.results.clear();
-            self.series.clear();
-            self.spectating.clear();
-            self.shots.clear();
-            self.replays.clear();
+            self.sent.clear();
         }
     }
 
@@ -442,15 +385,7 @@ impl<G: Game> MiniGame<G> {
 
     /// `player` left.
     pub fn player_left(&mut self, host: &mut dyn Host, player: PlayerId) {
-        self.shown.retain(|(id, _)| *id != player);
-        self.rooms.retain(|(id, _)| *id != player);
-        self.intros.retain(|(id, _)| *id != player);
-        self.huds.retain(|(id, _)| *id != player);
-        self.results.retain(|(id, _)| *id != player);
-        self.series.retain(|(id, _)| *id != player);
-        self.spectating.retain(|(id, _)| *id != player);
-        self.shots.retain(|(id, _)| *id != player);
-        self.replays.retain(|(id, _)| *id != player);
+        self.sent.remove(&player);
         self.state.ready.retain(|&id| id != player);
         self.state.again.retain(|&id| id != player);
         self.state.leaving.retain(|&id| id != player);
@@ -1508,7 +1443,14 @@ impl<G: Game> MiniGame<G> {
         let gathered = self.gathered();
         let count = gathered
             .iter()
-            .filter(|&&player| self.state.ready.contains(&player) || self.always_ready(player))
+            .filter(|&&player| {
+                self.state.ready.contains(&player)
+                    || self
+                        .state
+                        .roster
+                        .get(player)
+                        .is_some_and(Member::always_ready)
+            })
             .count();
         let key = if ready {
             "minigame.chat.ready"
@@ -1774,18 +1716,18 @@ impl<G: Game> MiniGame<G> {
         let intro = self.intro();
         let shot = self.shot(host);
         for player in self.connected() {
-            if changed(&mut self.shots, player, &shot) {
+            if changed(&mut self.sent_to(player).shot, &shot) {
                 host.set_camera_shot(player, shot.as_ref());
             }
             let replay = self.replay_view(player);
-            if changed(&mut self.replays, player, &replay) {
+            if changed(&mut self.sent_to(player).replay, &replay) {
                 host.set_replay(player, replay.as_ref());
             }
-            if changed(&mut self.intros, player, &intro) {
+            if changed(&mut self.sent_to(player).intro, &intro) {
                 host.set_round_intro(player, intro.as_ref());
             }
             let series = self.series_view(player);
-            if changed(&mut self.series, player, &series) {
+            if changed(&mut self.sent_to(player).series, &series) {
                 host.set_round_series(player, series.as_ref());
             }
             let hud = match self.state.phase {
@@ -1795,21 +1737,21 @@ impl<G: Game> MiniGame<G> {
                 }
                 _ => None,
             };
-            if changed(&mut self.huds, player, &hud) {
+            if changed(&mut self.sent_to(player).hud, &hud) {
                 host.set_round_hud(player, hud.as_ref());
             }
             let results = match self.state.phase {
                 Phase::Ending { .. } | Phase::Closed => Some(self.round_results(host, player)),
                 _ => None,
             };
-            if changed(&mut self.results, player, &results) {
+            if changed(&mut self.sent_to(player).results, &results) {
                 host.set_round_results(player, results.as_ref());
             }
             let watching = match self.state.phase {
                 Phase::Playing => self.watched(host, player),
                 _ => None,
             };
-            if changed(&mut self.spectating, player, &watching) {
+            if changed(&mut self.sent_to(player).watched, &watching) {
                 host.set_spectating(player, watching.as_deref());
             }
         }
@@ -2136,12 +2078,8 @@ impl<G: Game> MiniGame<G> {
                 Phase::Intro { .. } | Phase::Playing | Phase::Ending { .. } | Phase::Closed => None,
             };
             let room = room.map(|room| (room, self.waiting_options()));
-            match self.rooms.iter_mut().find(|(id, _)| *id == player) {
-                Some((_, shown)) if *shown == room => continue,
-                Some((_, shown)) => *shown = room.clone(),
-                // nothing to take away from a player never shown one
-                None if room.is_none() => continue,
-                None => self.rooms.push((player, room.clone())),
+            if !changed(&mut self.sent_to(player).room, &room) {
+                continue;
             }
             match &room {
                 Some((room, options)) => host.set_waiting_room_options(player, Some(room), options),
@@ -2160,6 +2098,11 @@ impl<G: Game> MiniGame<G> {
                 value: option.label_of(self.option(&option.id)).to_string(),
             })
             .collect()
+    }
+
+    /// What `player` was last sent.
+    fn sent_to(&mut self, player: PlayerId) -> &mut Sent {
+        self.sent.entry(player).or_default()
     }
 
     /// Sends each connected player its side panel, when it changed.
@@ -2187,13 +2130,10 @@ impl<G: Game> MiniGame<G> {
                     lines
                 }
             };
-            let lines = sidebar::clip_lines(lines);
-            match self.shown.iter_mut().find(|(id, _)| *id == player) {
-                Some((_, shown)) if *shown == lines => continue,
-                Some((_, shown)) => *shown = lines.clone(),
-                None => self.shown.push((player, lines.clone())),
+            let lines = Some(sidebar::clip_lines(lines));
+            if changed(&mut self.sent_to(player).sidebar, &lines) {
+                host.set_sidebar(player, &title, lines.as_deref().unwrap_or_default());
             }
-            host.set_sidebar(player, &title, &lines);
         }
     }
 }
@@ -2231,25 +2171,14 @@ fn chosen(options: &[GameOption], kept: &[(String, String)]) -> Vec<(String, Str
         .collect()
 }
 
-/// Whether `view` differs from what `player` was last sent of it in `sent`, which then holds it:
-/// nothing is sent to take away what a player was never shown.
-fn changed<T: Clone + PartialEq>(
-    sent: &mut Vec<(PlayerId, Option<T>)>,
-    player: PlayerId,
-    view: &Option<T>,
-) -> bool {
-    match sent.iter_mut().find(|(id, _)| *id == player) {
-        Some((_, shown)) if shown == view => false,
-        Some((_, shown)) => {
-            *shown = view.clone();
-            true
-        }
-        None if view.is_none() => false,
-        None => {
-            sent.push((player, view.clone()));
-            true
-        }
+/// Whether `view` differs from what a player was last `sent` of it, which then holds it: nothing
+/// is sent to take away what a player was never shown.
+fn changed<T: Clone + PartialEq>(sent: &mut Option<T>, view: &Option<T>) -> bool {
+    if sent == view {
+        return false;
     }
+    sent.clone_from(view);
+    true
 }
 
 /// Heals, feeds and empties `player`, in the idle mode, lending it the game's loadout of

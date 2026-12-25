@@ -166,10 +166,4 @@ impl<G: Game> MiniGame<G> {
             host.say(bot, &text);
         }
     }
-
-    /// The tick the last line of the habitant `bot` goes at; none when it has nothing to say.
-    pub(super) fn last_line_at(&self, bot: PlayerId) -> Option<u64> {
-        let habitant = self.state.habitants.get(bot)?;
-        habitant.lines.last().map(|&(at, _)| at)
-    }
 }
