@@ -62,7 +62,7 @@ pub(super) fn steady_time(h: &mut Harness, ms: Option<u64>) {
 /// Holds the spell wheel past the grace of a tap, in which the mouse is not read.
 fn hold_wheel(h: &mut Harness) {
     h.key_down(KeyCode::KeyR);
-    assert!(ring(h.world()).wheel_open(), "the wheel shows at once");
+    assert!(ring(h.world()).wheel_open, "the wheel shows at once");
     // 7 frames of 16 ms: past the 90 ms in which the mouse is not read
     h.frames(6);
 }
@@ -103,7 +103,7 @@ fn the_ready_glyph_casts_and_the_spell_wheel_changes_it_without_a_cast() {
     aim(&mut h, 0.35);
     h.frames(20);
     assert_eq!(ring(h.world()).active(), Glyph::Fire, "the fire is ready");
-    assert!(!ring(h.world()).wheel_open());
+    assert!(!ring(h.world()).wheel_open);
     assert_eq!(slot(h.world()), 0);
     h.snapshot("staff_in_hand");
     // the gestures are timed
@@ -161,7 +161,7 @@ fn the_ready_glyph_casts_and_the_spell_wheel_changes_it_without_a_cast() {
     assert!(ring(h.world()).pointer.length() < 45.0);
     assert_eq!(ring(h.world()).highlighted(), None);
     h.key_up(KeyCode::KeyR);
-    assert!(!ring(h.world()).wheel_open());
+    assert!(!ring(h.world()).wheel_open);
     assert_eq!(
         ring(h.world()).active(),
         Glyph::Fire,
@@ -177,7 +177,7 @@ fn the_ready_glyph_casts_and_the_spell_wheel_changes_it_without_a_cast() {
     assert_eq!(ring(h.world()).highlighted(), Some(Glyph::Gust));
     h.button_down(MouseButton::Right);
     assert!(
-        !ring(h.world()).wheel_open(),
+        !ring(h.world()).wheel_open,
         "the right button closes the wheel"
     );
     assert_eq!(ring(h.world()).phase, Phase::Spent, "and charges nothing");
@@ -220,7 +220,7 @@ fn the_ready_glyph_casts_and_the_spell_wheel_changes_it_without_a_cast() {
     assert_eq!(ring(h.world()).highlighted(), None, "no glyph lit by a tap");
     h.key_up(KeyCode::KeyR);
     assert_eq!(look(h.world()), before);
-    assert!(!ring(h.world()).wheel_open());
+    assert!(!ring(h.world()).wheel_open);
     assert_eq!(ring(h.world()).active(), Glyph::Fire, "a tap swaps back");
     h.frames(10);
     assert_nothing_paid(&h, "a tap casts nothing");
@@ -229,7 +229,7 @@ fn the_ready_glyph_casts_and_the_spell_wheel_changes_it_without_a_cast() {
     h.key_down(KeyCode::KeyR);
     h.key_down(KeyCode::Digit3);
     assert_eq!(ring(h.world()).active(), Glyph::Gust);
-    assert!(!ring(h.world()).wheel_open());
+    assert!(!ring(h.world()).wheel_open);
     assert_eq!(slot(h.world()), 0, "the key picks a glyph, not a slot");
     h.key_up(KeyCode::Digit3);
     h.key_up(KeyCode::KeyR);

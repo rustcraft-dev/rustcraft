@@ -7,6 +7,7 @@ use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
 use rand::Rng;
 
+use super::fx::trail_count;
 use crate::mob::Mob;
 use crate::portal::particles::spawn_particle;
 use crate::state::GameState;
@@ -37,6 +38,7 @@ pub fn show_hexes(
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     time: Res<Time>,
+    mut carry: Local<f32>,
 ) {
     let mut shelled: HashMap<Entity, Entity> = HashMap::new();
     for (shell, ice, mut transform) in &mut shells {
@@ -50,6 +52,8 @@ pub fn show_hexes(
         }
     }
     let mut rng = rand::thread_rng();
+    // about 30 flames a second
+    let flames = trail_count(&mut carry, 0.5, time.delta_secs());
     let cube = looks
         .cube
         .get_or_insert_with(|| meshes.add(Cuboid::from_length(1.0)))
@@ -104,16 +108,14 @@ pub fn show_hexes(
                 })
                 .clone();
             let size = mob.kind.size() * mob.scale;
-            // about 30 flames a second
-            let count = (30.0 * time.delta_secs()).ceil() as usize;
-            for i in 0..count {
+            for _ in 0..flames {
                 let spot = at.translation
                     + Vec3::new(
                         rng.gen_range(-0.5..0.5) * size.x,
                         rng.gen_range(-0.5..0.3) * size.y,
                         rng.gen_range(-0.5..0.5) * size.z,
                     );
-                let material = if i % 4 == 3 {
+                let material = if rng.gen_bool(0.25) {
                     smoke.clone()
                 } else {
                     flame.clone()
@@ -132,5 +134,55 @@ pub fn show_hexes(
                 ));
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::portal::particles::Particle;
+    use bevy::time::TimeUpdateStrategy;
+    use shared::world::mobs::MobKind;
+    use shared::world::ServerMob;
+    use std::time::Duration;
+
+    /// What a burning mob throws in `seconds` at `rate` frames a second, by its material.
+    fn thrown(rate: f64, seconds: f64) -> HashMap<AssetId<StandardMaterial>, usize> {
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, AssetPlugin::default()))
+            .init_asset::<Mesh>()
+            .init_asset::<StandardMaterial>()
+            .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_secs_f64(
+                1.0 / rate,
+            )))
+            .add_systems(Update, show_hexes);
+        let mut mob = ServerMob::new(MobKind::Sheep, Vec3::ZERO);
+        mob.hex.burning = 100;
+        app.world_mut()
+            .spawn((Mob::of(1, &mob), Transform::default()));
+        for _ in 0..(rate * seconds) as usize {
+            app.update();
+        }
+        let mut thrown = HashMap::new();
+        let world = app.world_mut();
+        let mut particles =
+            world.query_filtered::<&MeshMaterial3d<StandardMaterial>, With<Particle>>();
+        for material in particles.iter(world) {
+            *thrown.entry(material.id()).or_default() += 1;
+        }
+        thrown
+    }
+
+    #[test]
+    fn a_burning_mob_throws_flames_and_smoke_as_many_at_any_frame_rate() {
+        let slow = thrown(60.0, 5.0);
+        let fast = thrown(240.0, 5.0);
+        assert_eq!(slow.len(), 2, "flames and smoke");
+        assert_eq!(fast.len(), 2, "flames and smoke");
+        let (slow, fast): (usize, usize) = (slow.values().sum(), fast.values().sum());
+        assert!(
+            slow.abs_diff(fast) <= 2,
+            "{slow} at 60 Hz, {fast} at 240 Hz"
+        );
     }
 }

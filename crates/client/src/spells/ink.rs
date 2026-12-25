@@ -254,9 +254,8 @@ fn draw_ink(
         let grand = charge >= 1.0;
         let on_time = grand && charge <= ON_TIME;
         let base = glyph_colour(Some(glyph));
-        let colour = mix(
-            base,
-            GOLD,
+        let colour = base.mix(
+            &GOLD,
             (charge.min(1.0) * 0.5).max(if grand { 0.55 } else { 0.0 }),
         );
         let side = STAFF_GLYPH_SIZE.0 + (STAFF_GLYPH_SIZE.1 - STAFF_GLYPH_SIZE.0) * charge.min(1.0);
@@ -280,7 +279,7 @@ fn draw_ink(
             Release::Cast { grand, on_time } => {
                 let left = (1.0 - age / FLARE_SECONDS).max(0.0);
                 let base = glyph_colour(Some(glyph));
-                let colour = if grand { mix(base, GOLD, 0.5) } else { base };
+                let colour = if grand { base.mix(&GOLD, 0.5) } else { base };
                 let swell = 1.0 + 0.35 * (age / FLARE_SECONDS);
                 let side = if grand {
                     STAFF_GLYPH_SIZE.1
@@ -300,11 +299,7 @@ fn draw_ink(
                 let (colour, offset) = match release {
                     // it shakes, dim
                     Release::Refused => (
-                        mix(
-                            glyph_colour(Some(glyph)),
-                            LinearRgba::rgb(0.3, 0.3, 0.35),
-                            0.6,
-                        ),
+                        glyph_colour(Some(glyph)).mix(&LinearRgba::rgb(0.3, 0.3, 0.35), 0.6),
                         Vec2::X * (age * 60.0).sin() * 10.0 * left,
                     ),
                     // it falls and greys
@@ -385,7 +380,7 @@ fn draw_landing(
     let k = ring.charge.min(1.0);
     let radius = normal + (large - normal) * k * k;
     let colour = if grand {
-        mix(glyph_colour(Some(glyph)), GOLD, 0.5)
+        glyph_colour(Some(glyph)).mix(&GOLD, 0.5)
     } else {
         glyph_colour(Some(glyph))
     };
@@ -442,7 +437,7 @@ fn draw_world_runes(mut inks: ResMut<Inks>, time: Res<Time>, mut runes: Gizmos<R
             1.0
         };
         let bright = 0.7 + 0.5 * t * t;
-        let colour = mix(glyph_colour(Some(circle.glyph)), GOLD, 0.25);
+        let colour = glyph_colour(Some(circle.glyph)).mix(&GOLD, 0.25);
         let c = |k: f32| Color::from(scale(colour, bright * k)).with_alpha(fade);
         let flat = Quat::from_rotation_x(-FRAC_PI_2);
         let r = circle.radius * open;
@@ -499,12 +494,4 @@ fn draw_world_runes(mut inks: ResMut<Inks>, time: Res<Time>, mut runes: Gizmos<R
 
 fn scale(colour: LinearRgba, k: f32) -> LinearRgba {
     LinearRgba::rgb(colour.red * k, colour.green * k, colour.blue * k)
-}
-
-fn mix(a: LinearRgba, b: LinearRgba, t: f32) -> LinearRgba {
-    LinearRgba::rgb(
-        a.red + (b.red - a.red) * t,
-        a.green + (b.green - a.green) * t,
-        a.blue + (b.blue - a.blue) * t,
-    )
 }

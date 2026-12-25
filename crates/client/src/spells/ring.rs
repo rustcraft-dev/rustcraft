@@ -14,7 +14,7 @@
 //! The cast goes with the frame's input (`PlayerFrameInput::cast`), which the prediction and
 //! the server simulate alike.
 
-use std::f32::consts::{FRAC_PI_4, FRAC_PI_8, PI, TAU};
+use std::f32::consts::{FRAC_PI_4, FRAC_PI_8};
 
 use bevy::input::mouse::{MouseMotion, MouseWheel};
 use bevy::prelude::*;
@@ -235,11 +235,6 @@ impl Ring {
         self.previous
     }
 
-    /// Whether the wheel shows.
-    pub fn wheel_open(&self) -> bool {
-        self.wheel_open
-    }
-
     /// Whether the wheel should be drawn on screen: past the quick-tap grace or already used by
     /// scroll, so a brief tap-swap never flashes the wheel.
     pub fn wheel_visible(&self) -> bool {
@@ -300,9 +295,6 @@ impl Ring {
         self.wheel_held = 0.0;
         self.wheel_spent = false;
         self.wheel_used = false;
-        self.pointer = Vec2::ZERO;
-        self.highlighted = None;
-        self.scroll_remainder = 0.0;
     }
 
     fn close_wheel(&mut self) {
@@ -455,7 +447,7 @@ fn wheel_pick(pointer: Vec2, current: Option<Glyph>) -> Option<Glyph> {
         Some(current) if current != glyph => {
             let centre = sector_of_glyph(current) as f32 * FRAC_PI_4;
             let angle = pointer.x.atan2(-pointer.y);
-            let off = (angle - centre + PI).rem_euclid(TAU) - PI;
+            let off = shared::world::wrap_angle(angle - centre);
             Some(if off.abs() > FRAC_PI_8 + HYSTERESIS_RAD {
                 glyph
             } else {
@@ -652,7 +644,6 @@ pub fn cast_with_ring(
     // the right button: the ready glyph, charged while held
     if !ring.wheel_open {
         if mouse.just_pressed(MouseButton::Right) && ring.phase == Phase::Idle {
-            ring.end_charge();
             ring.phase = Phase::Charging(ring.active);
             play(&mut sounds, "spells/trace", 0.3, Some(1.3));
         }
@@ -794,7 +785,7 @@ fn short_of_ether(
     glyph: Glyph,
 ) {
     ring.ether_flash = ETHER_FLASH;
-    notice.0 = Some(shared_text("spells.no_ether"));
+    notice.0 = Some(tr("spells.no_ether").to_string());
     play(sounds, "spells/no_ether", 0.7, None);
     ring.released.push(Released {
         glyph,
@@ -823,10 +814,6 @@ fn play(sounds: &mut MessageWriter<PlayNamedSound>, name: &str, volume: f32, pit
         volume,
         pitch,
     });
-}
-
-fn shared_text(key: &str) -> String {
-    crate::i18n::tr(key).to_string()
 }
 
 /// The ideal stroke of `glyph`, `size` px across, about `centre`.
@@ -996,7 +983,7 @@ mod tests {
         ring.point_wheel(Vec2::new(80.0, 0.0), true);
         assert_eq!(ring.highlighted(), Some(Glyph::Gust));
         ring.cancel_wheel();
-        assert!(!ring.wheel_open() && ring.holds_hotbar());
+        assert!(!ring.wheel_open && ring.holds_hotbar());
         assert_eq!(ring.active(), Glyph::Fire);
     }
 
@@ -1009,7 +996,7 @@ mod tests {
             ring.pick_by_key(RING[5], knows),
             WheelOutcome::Refused(Glyph::Frost)
         );
-        assert!(ring.wheel_open());
+        assert!(ring.wheel_open);
         // a refused digit followed by a quick release does not also tap-swap
         assert_eq!(ring.release_wheel(knows), WheelOutcome::Unchanged);
         assert_eq!(ring.active(), Glyph::Fire);
@@ -1044,7 +1031,7 @@ mod tests {
         ring.open_wheel();
         ring.stop_gesture();
         assert_eq!(ring.phase, Phase::Idle);
-        assert!(!ring.wheel_open());
+        assert!(!ring.wheel_open);
         assert_eq!(
             (ring.active(), ring.previous),
             (Glyph::Storm, Some(Glyph::Fire))

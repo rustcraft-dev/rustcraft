@@ -132,6 +132,28 @@ impl FxLooks {
             })
             .clone()
     }
+    /// A material several effects share, by its name.
+    fn named(
+        &mut self,
+        name: &'static str,
+        materials: &mut Assets<StandardMaterial>,
+    ) -> Handle<StandardMaterial> {
+        let of = |glyph| glyph_colour(Some(glyph));
+        match name {
+            "spark" => self.glow(name, materials, glyph_colour(None), 6.0, false),
+            "fire" => self.glow(name, materials, of(Glyph::Fire), 6.0, false),
+            "ember" => self.glow(name, materials, LinearRgba::rgb(1.0, 0.85, 0.3), 8.0, false),
+            "smoke" => self.dull(name, materials, Color::srgba(0.25, 0.22, 0.2, 0.75)),
+            "frost" => self.glow(name, materials, of(Glyph::Frost), 5.0, false),
+            "snow" => self.dull(name, materials, Color::srgba(0.92, 0.96, 1.0, 0.9)),
+            "storm" => self.glow(name, materials, of(Glyph::Storm), 8.0, false),
+            "bloom" => self.glow(name, materials, of(Glyph::Bloom), 4.0, false),
+            "petal" => self.glow(name, materials, LinearRgba::rgb(1.0, 0.55, 0.8), 2.0, false),
+            "blink" => self.glow(name, materials, of(Glyph::Blink), 4.0, false),
+            "shadow" => self.dull(name, materials, Color::srgba(0.12, 0.04, 0.2, 0.75)),
+            _ => unreachable!("no shared material is named {name}"),
+        }
+    }
 }
 
 fn scale(colour: LinearRgba, k: f32) -> LinearRgba {
@@ -147,7 +169,7 @@ const LONGEST_TRAIL_FRAME: f32 = 0.1;
 /// How many particles a trail of `per_frame` particles a frame at `TRAIL_FRAME_RATE` makes in a
 /// frame of `seconds`, the fraction left over carried in `carry` to the next: as many a second
 /// at any frame rate.
-fn trail_count(carry: &mut f32, per_frame: f32, seconds: f32) -> usize {
+pub(super) fn trail_count(carry: &mut f32, per_frame: f32, seconds: f32) -> usize {
     let due = *carry + per_frame * TRAIL_FRAME_RATE * seconds.clamp(0.0, LONGEST_TRAIL_FRAME);
     let count = due.floor();
     *carry = due - count;
@@ -312,7 +334,7 @@ fn show_casts(
             grand,
             carry: 0.0,
         };
-        // the bolt shows a little before the eyes (`fly_bolts` keeps it hidden nearer)
+        // the bolt starts a little before the eyes
         let start = from + (to - from).normalize_or_zero() * NEAR_FACE.min(distance);
         let sphere = looks.sphere(&mut meshes);
         let spawn_bolt = |commands: &mut Commands,
@@ -341,7 +363,7 @@ fn show_casts(
         };
         match (spell, grand) {
             (Spell::Spark, _) => {
-                let material = looks.glow("spark", &mut materials, glyph_colour(None), 6.0, false);
+                let material = looks.named("spark", &mut materials);
                 spawn_bolt(
                     &mut commands,
                     bolt(BoltKind::Spark, total),
@@ -390,7 +412,7 @@ fn show_casts(
             }
             (Spell::Glyph(Glyph::Frost), _) => {
                 let colour = glyph_colour(Some(Glyph::Frost));
-                let material = looks.glow("frost", &mut materials, colour, 5.0, false);
+                let material = looks.named("frost", &mut materials);
                 let gather = if grand {
                     GRAND_GATHER_MS as f32 / 1000.0
                 } else {
@@ -419,7 +441,7 @@ fn show_casts(
             }
             (Spell::Glyph(Glyph::Bloom), _) => {
                 let colour = glyph_colour(Some(Glyph::Bloom));
-                let material = looks.glow("bloom", &mut materials, colour, 4.0, false);
+                let material = looks.named("bloom", &mut materials);
                 let gather = if grand {
                     GRAND_GATHER_MS as f32 / 1000.0
                 } else {
@@ -482,18 +504,8 @@ fn show_casts(
             }
             (Spell::Glyph(Glyph::Blink), _) => {
                 // the caster goes up in shadow where it stood, and trails it to the spot
-                let shadow = looks.dull(
-                    "shadow",
-                    &mut materials,
-                    Color::srgba(0.12, 0.04, 0.2, 0.75),
-                );
-                let violet = looks.glow(
-                    "blink",
-                    &mut materials,
-                    glyph_colour(Some(Glyph::Blink)),
-                    4.0,
-                    false,
-                );
+                let shadow = looks.named("shadow", &mut materials);
+                let violet = looks.named("blink", &mut materials);
                 let cube = looks.cube(&mut meshes);
                 let feet = from - Vec3::Y * 1.0;
                 for i in 0..36 {
@@ -592,6 +604,8 @@ fn spawn_beam(
         Glyph::Frost => "beam_frost",
         Glyph::Storm => "beam_storm",
         Glyph::Bloom => "beam_bloom",
+        Glyph::Lift => "beam_lift",
+        Glyph::Blink => "beam_blink",
         _ => "beam",
     };
     let material = looks.glow(
@@ -678,7 +692,7 @@ fn show_impacts(
         };
         match impact {
             Impact::Spark => {
-                let violet = looks.glow("spark", &mut materials, glyph_colour(None), 6.0, false);
+                let violet = looks.named("spark", &mut materials);
                 burst(
                     &mut commands,
                     &violet,
@@ -695,22 +709,9 @@ fn show_impacts(
                 });
             }
             Impact::Firebolt => {
-                let fire = looks.glow(
-                    "fire",
-                    &mut materials,
-                    glyph_colour(Some(Glyph::Fire)),
-                    6.0,
-                    false,
-                );
-                let ember = looks.glow(
-                    "ember",
-                    &mut materials,
-                    LinearRgba::rgb(1.0, 0.85, 0.3),
-                    8.0,
-                    false,
-                );
-                let smoke =
-                    looks.dull("smoke", &mut materials, Color::srgba(0.25, 0.22, 0.2, 0.75));
+                let fire = looks.named("fire", &mut materials);
+                let ember = looks.named("ember", &mut materials);
+                let smoke = looks.named("smoke", &mut materials);
                 burst(
                     &mut commands,
                     &fire,
@@ -749,22 +750,9 @@ fn show_impacts(
                 sounds.write(sound("spells/firebolt_impact", at, 1.0));
             }
             Impact::Meteor => {
-                let fire = looks.glow(
-                    "fire",
-                    &mut materials,
-                    glyph_colour(Some(Glyph::Fire)),
-                    6.0,
-                    false,
-                );
-                let ember = looks.glow(
-                    "ember",
-                    &mut materials,
-                    LinearRgba::rgb(1.0, 0.85, 0.3),
-                    8.0,
-                    false,
-                );
-                let smoke =
-                    looks.dull("smoke", &mut materials, Color::srgba(0.25, 0.22, 0.2, 0.75));
+                let fire = looks.named("fire", &mut materials);
+                let ember = looks.named("ember", &mut materials);
+                let smoke = looks.named("smoke", &mut materials);
                 let rock = looks.dull("rock", &mut materials, Color::srgba(0.18, 0.12, 0.1, 1.0));
                 burst(
                     &mut commands,
@@ -817,14 +805,8 @@ fn show_impacts(
             }
             Impact::Rime { radius } => {
                 spawn_wave(&mut commands, at, radius, 16.0, true);
-                let frost = looks.glow(
-                    "frost",
-                    &mut materials,
-                    glyph_colour(Some(Glyph::Frost)),
-                    5.0,
-                    false,
-                );
-                let snow = looks.dull("snow", &mut materials, Color::srgba(0.92, 0.96, 1.0, 0.9));
+                let frost = looks.named("frost", &mut materials);
+                let snow = looks.named("snow", &mut materials);
                 burst(
                     &mut commands,
                     &frost,
@@ -857,13 +839,7 @@ fn show_impacts(
                 ));
             }
             Impact::Lightning { greatest } => {
-                let storm = looks.glow(
-                    "storm",
-                    &mut materials,
-                    glyph_colour(Some(Glyph::Storm)),
-                    8.0,
-                    false,
-                );
+                let storm = looks.named("storm", &mut materials);
                 burst(
                     &mut commands,
                     &storm,
@@ -885,20 +861,8 @@ fn show_impacts(
             }
             Impact::Bloom { radius } => {
                 spawn_wave(&mut commands, at, radius, 11.0, false);
-                let green = looks.glow(
-                    "bloom",
-                    &mut materials,
-                    glyph_colour(Some(Glyph::Bloom)),
-                    4.0,
-                    false,
-                );
-                let petal = looks.glow(
-                    "petal",
-                    &mut materials,
-                    LinearRgba::rgb(1.0, 0.55, 0.8),
-                    2.0,
-                    false,
-                );
+                let green = looks.named("bloom", &mut materials);
+                let petal = looks.named("petal", &mut materials);
                 burst(
                     &mut commands,
                     &green,
@@ -954,18 +918,8 @@ fn show_impacts(
                 ));
             }
             Impact::Shadow => {
-                let violet = looks.glow(
-                    "blink",
-                    &mut materials,
-                    glyph_colour(Some(Glyph::Blink)),
-                    4.0,
-                    false,
-                );
-                let shadow = looks.dull(
-                    "shadow",
-                    &mut materials,
-                    Color::srgba(0.12, 0.04, 0.2, 0.75),
-                );
+                let violet = looks.named("blink", &mut materials);
+                let shadow = looks.named("shadow", &mut materials);
                 for i in 0..72 {
                     let angle = i as f32 / 72.0 * std::f32::consts::TAU;
                     let out = Vec3::new(angle.cos(), rng.gen_range(0.0..0.2), angle.sin());
@@ -1186,39 +1140,7 @@ fn fly_bolts(
         for _ in 0..trail_count(&mut bolt.carry, per_frame, seconds) {
             // half of each, as few are made in a frame at a high frame rate
             let name = materials_of[usize::from(rng.gen_bool(0.5))];
-            let material = match name {
-                "spark" => looks.glow("spark", &mut materials, glyph_colour(None), 6.0, false),
-                "fire" => looks.glow(
-                    "fire",
-                    &mut materials,
-                    glyph_colour(Some(Glyph::Fire)),
-                    6.0,
-                    false,
-                ),
-                "smoke" => looks.dull("smoke", &mut materials, Color::srgba(0.25, 0.22, 0.2, 0.75)),
-                "frost" => looks.glow(
-                    "frost",
-                    &mut materials,
-                    glyph_colour(Some(Glyph::Frost)),
-                    5.0,
-                    false,
-                ),
-                "snow" => looks.dull("snow", &mut materials, Color::srgba(0.92, 0.96, 1.0, 0.9)),
-                "bloom" => looks.glow(
-                    "bloom",
-                    &mut materials,
-                    glyph_colour(Some(Glyph::Bloom)),
-                    4.0,
-                    false,
-                ),
-                _ => looks.glow(
-                    "petal",
-                    &mut materials,
-                    LinearRgba::rgb(1.0, 0.55, 0.8),
-                    2.0,
-                    false,
-                ),
-            };
+            let material = looks.named(name, &mut materials);
             let size = match bolt.kind {
                 BoltKind::Spark => 0.06,
                 BoltKind::Fire => 0.22,
@@ -1253,14 +1175,8 @@ fn fall_meteors(
     let seconds = time.delta_secs();
     let mut rng = rand::thread_rng();
     let cube = looks.cube(&mut meshes);
-    let fire = looks.glow(
-        "fire",
-        &mut materials,
-        glyph_colour(Some(Glyph::Fire)),
-        6.0,
-        false,
-    );
-    let smoke = looks.dull("smoke", &mut materials, Color::srgba(0.25, 0.22, 0.2, 0.75));
+    let fire = looks.named("fire", &mut materials);
+    let smoke = looks.named("smoke", &mut materials);
     for (entity, mut meteor, mut transform) in &mut meteors {
         meteor.age += seconds;
         // slow at first, then faster and faster
@@ -1308,13 +1224,7 @@ fn crackle(
     let seconds = time.delta_secs();
     let mut rng = rand::thread_rng();
     let cube = looks.cube(&mut meshes);
-    let storm = looks.glow(
-        "storm",
-        &mut materials,
-        glyph_colour(Some(Glyph::Storm)),
-        8.0,
-        false,
-    );
+    let storm = looks.named("storm", &mut materials);
     let cloud = looks.dull("cloud", &mut materials, Color::srgba(0.2, 0.2, 0.28, 0.6));
     for (entity, mut crackle) in &mut crackles {
         crackle.age += seconds;
@@ -1397,31 +1307,13 @@ fn spread_waves(
         let radius = (wave.age * wave.speed).min(wave.radius);
         let (a, b) = if wave.frost {
             (
-                looks.glow(
-                    "frost",
-                    &mut materials,
-                    glyph_colour(Some(Glyph::Frost)),
-                    5.0,
-                    false,
-                ),
-                looks.dull("snow", &mut materials, Color::srgba(0.92, 0.96, 1.0, 0.9)),
+                looks.named("frost", &mut materials),
+                looks.named("snow", &mut materials),
             )
         } else {
             (
-                looks.glow(
-                    "bloom",
-                    &mut materials,
-                    glyph_colour(Some(Glyph::Bloom)),
-                    4.0,
-                    false,
-                ),
-                looks.glow(
-                    "petal",
-                    &mut materials,
-                    LinearRgba::rgb(1.0, 0.55, 0.8),
-                    2.0,
-                    false,
-                ),
+                looks.named("bloom", &mut materials),
+                looks.named("petal", &mut materials),
             )
         };
         let per_frame = ((radius * 3.0) as usize + 4) as f32;
@@ -1496,6 +1388,7 @@ fn show_tracers(
     mut looks: ResMut<FxLooks>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
+    mut carry: Local<f32>,
 ) {
     let mut tracing = players
         .iter()
@@ -1506,9 +1399,10 @@ fn show_tracers(
     }
     let mut rng = rand::thread_rng();
     let cube = looks.cube(&mut meshes);
-    let ether = looks.glow("spark", &mut materials, glyph_colour(None), 6.0, false);
+    let ether = looks.named("spark", &mut materials);
     let elapsed = time.elapsed_secs();
-    let count = (40.0 * time.delta_secs()).ceil() as usize;
+    // about 40 motes a second
+    let count = trail_count(&mut carry, 40.0 / TRAIL_FRAME_RATE, time.delta_secs());
     for (player, transform) in tracing {
         let forward = (transform.rotation * Vec3::NEG_Z)
             .with_y(0.0)
@@ -1555,6 +1449,45 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn the_columns_of_each_ritual_are_of_its_own_glyph() {
+        use bevy::ecs::system::RunSystemOnce;
+        let rituals: Vec<Glyph> = Glyph::ALL
+            .into_iter()
+            .filter(|&glyph| Ritual::of(glyph).is_some())
+            .collect();
+        let mut world = World::new();
+        world.init_resource::<FxLooks>();
+        world.init_resource::<Assets<Mesh>>();
+        world.init_resource::<Assets<StandardMaterial>>();
+        let cast = rituals.clone();
+        world
+            .run_system_once(
+                move |mut commands: Commands,
+                      mut looks: ResMut<FxLooks>,
+                      mut meshes: ResMut<Assets<Mesh>>,
+                      mut materials: ResMut<Assets<StandardMaterial>>| {
+                    for &glyph in &cast {
+                        spawn_beam(
+                            &mut commands,
+                            &mut looks,
+                            &mut meshes,
+                            &mut materials,
+                            glyph,
+                            Vec3::ZERO,
+                            1.0,
+                            1.0,
+                        );
+                    }
+                },
+            )
+            .unwrap();
+        let mut beams = world.query_filtered::<&MeshMaterial3d<StandardMaterial>, With<Beam>>();
+        let looks: std::collections::HashSet<_> =
+            beams.iter(&world).map(|material| material.id()).collect();
+        assert_eq!(looks.len(), rituals.len());
     }
 
     #[test]

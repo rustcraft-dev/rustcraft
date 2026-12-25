@@ -117,7 +117,7 @@ pub enum PlaqueLine {
 #[derive(Component)]
 pub struct WheelGem;
 
-/// What the keys do, under the wheel.
+/// What the keys do, above the wheel.
 #[derive(Component)]
 pub struct WheelFooter;
 
@@ -459,12 +459,10 @@ pub fn spawn_spell_wheel(mut commands: Commands, assets: Res<AssetServer>, icons
         WheelGem,
         centred(Vec2::ZERO, Vec2::splat(GEM)),
         BackgroundColor(theme::accent()),
-        BorderColor::all(theme::bevel_lo()),
         UiTransform::from_rotation(Rot2::degrees(45.0)),
         Pickable::IGNORE,
         ChildOf(dial),
     ));
-    // what the keys do, under the wheel
     // above the wheel: below it, the hotbar and the gauges
     let above = -(RADIUS + TILE / 2.0 + 28.0);
     let footer = commands
@@ -623,16 +621,6 @@ fn glyph_tint(glyph: Glyph, k: f32) -> Color {
     Color::from(LinearRgba::rgb(c.red * k, c.green * k, c.blue * k))
 }
 
-fn mix(a: Color, b: Color, t: f32) -> Color {
-    let (a, b) = (a.to_srgba(), b.to_srgba());
-    Color::srgba(
-        a.red + (b.red - a.red) * t,
-        a.green + (b.green - a.green) * t,
-        a.blue + (b.blue - a.blue) * t,
-        a.alpha + (b.alpha - a.alpha) * t,
-    )
-}
-
 /// Ease out: fast, then slow.
 fn ease_out(t: f32) -> f32 {
     1.0 - (1.0 - t.clamp(0.0, 1.0)).powi(3)
@@ -718,7 +706,7 @@ pub fn draw_spell_wheel(
         (Without<TilePart>, Without<WheelTile>),
     >,
     mut gem: Query<
-        (&mut Node, &mut BackgroundColor, &mut BorderColor),
+        (&mut Node, &mut BackgroundColor),
         (
             With<WheelGem>,
             Without<PlaqueLine>,
@@ -821,7 +809,10 @@ pub fn draw_spell_wheel(
         let base = theme::slot().with_alpha(0.9);
         background.set_if_neq(BackgroundColor(faded(
             if look.lit && look.known {
-                mix(base, colour.with_alpha(0.9), 0.24)
+                Color::from(
+                    base.to_srgba()
+                        .mix(&colour.with_alpha(0.9).to_srgba(), 0.24),
+                )
             } else if look.known {
                 base
             } else {
@@ -1049,9 +1040,9 @@ pub fn draw_spell_wheel(
     }
 
     // the gem on the edge of the plaque, toward the mouse
-    if let Ok((mut node, mut background, mut border)) = gem.single_mut() {
+    if let Ok((mut node, mut background)) = gem.single_mut() {
         let length = ring.pointer.length();
-        let strength = if ring.wheel_open() && length > 2.0 {
+        let strength = if ring.wheel_open && length > 2.0 {
             (length / WHEEL_DEADZONE).min(1.0) * if lit.is_some() { 1.0 } else { 0.6 }
         } else {
             0.0
@@ -1067,7 +1058,6 @@ pub fn draw_spell_wheel(
             node.top = top;
         }
         background.set_if_neq(BackgroundColor(faded(theme::accent(), strength * open)));
-        border.set_if_neq(BorderColor::all(faded(theme::bevel_lo(), strength * open)));
     }
 
     if let Ok((mut text, mut colour, mut background)) = footer.single_mut() {

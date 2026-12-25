@@ -133,23 +133,12 @@ pub fn update_ether_bar(
     frame_inputs: Res<CurrentFrameInputs>,
     ring: Res<Ring>,
     mut bar: Query<(Entity, &mut Visibility), With<EtherBar>>,
-    mut diamonds: Query<
-        (&EtherDiamond, &mut ImageNode, &mut Node, &mut Visibility),
-        (Without<EtherBar>, Without<EtherFill>),
-    >,
+    mut diamonds: Query<(&EtherDiamond, &mut ImageNode, &mut Node)>,
     mut fills: Query<
         (&EtherFill, &mut ImageNode, &mut Visibility),
         (Without<EtherBar>, Without<EtherDiamond>),
     >,
-    inventory: Query<
-        &Visibility,
-        (
-            With<InventoryRoot>,
-            Without<EtherBar>,
-            Without<EtherDiamond>,
-            Without<EtherFill>,
-        ),
-    >,
+    inventory: Query<&Visibility, (With<InventoryRoot>, Without<EtherBar>, Without<EtherFill>)>,
     assets: Res<AssetServer>,
     gate: HudGate,
     mut shown: Local<Option<(Entity, u32, u32, bool, bool)>>,
@@ -195,10 +184,9 @@ pub fn update_ether_bar(
     } else {
         Color::WHITE
     };
-    for (diamond, mut image, mut node, mut visibility) in &mut diamonds {
+    for (diamond, mut image, mut node) in &mut diamonds {
         set_display(&mut node, diamond.index < diamonds_shown);
         image.color = tint;
-        *visibility = Visibility::Inherited;
     }
     for (fill, mut image, mut visibility) in &mut fills {
         match diamond_fill(ether, fill.index) {
