@@ -34,7 +34,7 @@ pub fn routes() -> Router<AppState> {
 }
 
 /// The account of a path: an id that names no one is 404, as an account that does not exist.
-fn account_id(text: &str) -> Result<Uuid, AppError> {
+pub(crate) fn account_id(text: &str) -> Result<Uuid, AppError> {
     Uuid::parse_str(text).map_err(|_| AppError::new(ErrorCode::NotFound, "No player has that id."))
 }
 

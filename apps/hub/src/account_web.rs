@@ -12,7 +12,7 @@
 //! without a preflight that only those origins pass. The cookie is `SameSite=Strict`: a page of
 //! another site never sends it.
 
-use std::{fmt, sync::Arc, time::Instant};
+use std::{sync::Arc, time::Instant};
 
 use axum::{
     extract::{DefaultBodyLimit, FromRequestParts, Path, Request, State},
@@ -44,7 +44,7 @@ use crate::{
     accounts::{
         authenticate, bad_credentials, create_account, credentials_by_name, NewSession, Secret,
     },
-    admin_web::{origin, ticket::handoff_url, ApiQuery},
+    admin_web::{cookie, origin, ticket::handoff_url, ApiQuery, LoginRequest, LoginResponse},
     audit,
     cloud::{self, ArchiveQuery},
     error::AppError,
@@ -52,7 +52,7 @@ use crate::{
     password::check_username,
     ratelimit::ClientIp,
     routes::ApiJson,
-    sessions::{not_an_admin, token_hash},
+    sessions::{cookie_token, is_staff, not_an_admin, token_hash},
     web::{WebOrigins, PREFLIGHT_MAX_AGE},
     AppState,
 };
@@ -119,7 +119,6 @@ pub fn routes(state: &AppState) -> Router<AppState> {
             put(block_player).delete(unblock_player),
         )
         .route("/v1/account/friends/{account}", delete(remove_friend))
-        .route("/v1/account/worlds", get(worlds))
         .route(
             "/v1/account/worlds/{id}",
             axum::routing::delete(delete_world),
@@ -172,26 +171,6 @@ fn check_request(origins: &Origins, method: &Method, headers: &HeaderMap) -> Res
     Ok(())
 }
 
-/// The token of the request's [`ACCOUNT_COOKIE`], when it has a well-formed one.
-fn account_cookie(headers: &HeaderMap) -> Option<[u8; 32]> {
-    headers
-        .get_all(header::COOKIE)
-        .iter()
-        .filter_map(|value| value.to_str().ok())
-        .flat_map(|value| value.split(';'))
-        .filter_map(|pair| pair.trim().split_once('='))
-        .find(|(name, _)| *name == ACCOUNT_COOKIE)
-        .and_then(|(_, token)| URL_SAFE_NO_PAD.decode(token.trim()).ok())
-        .and_then(|bytes| <[u8; 32]>::try_from(bytes).ok())
-}
-
-fn cookie(value: &str, max_age: i64) -> HeaderValue {
-    HeaderValue::try_from(format!(
-        "{ACCOUNT_COOKIE}={value}; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age={max_age}"
-    ))
-    .expect("a base64url token is a valid header value")
-}
-
 /// The session of the account pages, from its cookie, of an active account. Using it extends
 /// it by [`IDLE_HOURS`], never beyond [`LIFETIME_HOURS`] after its creation.
 #[derive(Clone, Debug, sqlx::FromRow)]
@@ -206,7 +185,7 @@ impl FromRequestParts<AppState> for AccountWebSession {
 
     async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, AppError> {
         let unauthorized = || AppError::new(ErrorCode::Unauthorized, "Log in first.");
-        let token = account_cookie(&parts.headers).ok_or_else(unauthorized)?;
+        let token = cookie_token(&parts.headers, ACCOUNT_COOKIE).ok_or_else(unauthorized)?;
         sqlx::query_as(
             "UPDATE sessions s SET last_used_at = now(), \
                  expires_at = LEAST(now() + make_interval(hours => $2), \
@@ -254,27 +233,7 @@ async fn delete_session(conn: &mut PgConnection, token: &[u8; 32]) -> Result<(),
 }
 
 /// `POST /v1/account/session`
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct LoginRequest {
-    username: String,
-    password: String,
-}
-
-impl fmt::Debug for LoginRequest {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("LoginRequest")
-            .field("username", &self.username)
-            .field("password", &"<redacted>")
-            .finish()
-    }
-}
-
-#[derive(Debug, Serialize)]
-struct LoginResponse {
-    username: String,
-}
-
+///
 /// Logs a player in with the game's username and password, through the limits on failed logins
 /// of the game's login, and sets the cookie.
 async fn log_in(
@@ -298,7 +257,7 @@ async fn log_in(
     .await?;
     let mut tx = state.db.begin().await?;
     // a login always starts a new session: the one the browser held ends
-    if let Some(old) = account_cookie(&headers) {
+    if let Some(old) = cookie_token(&headers, ACCOUNT_COOKIE) {
         delete_session(&mut tx, &old).await?;
     }
     let token = create_session(&mut tx, account.id).await?;
@@ -312,30 +271,13 @@ async fn log_in(
     .await?;
     tx.commit().await?;
     let mut response = HeaderMap::new();
-    response.insert(SET_COOKIE, cookie(&token, i64::from(LIFETIME_HOURS) * 3600));
+    response.insert(SET_COOKIE, cookie(ACCOUNT_COOKIE, &token, LIFETIME_HOURS));
     Ok((
         response,
         Json(LoginResponse {
             username: account.username,
         }),
     ))
-}
-
-/// `POST /v1/account/signup`
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct SignUpRequest {
-    username: String,
-    password: String,
-}
-
-impl fmt::Debug for SignUpRequest {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("SignUpRequest")
-            .field("username", &self.username)
-            .field("password", &"<redacted>")
-            .finish()
-    }
 }
 
 #[derive(Debug, Serialize)]
@@ -345,6 +287,8 @@ struct SignUpResponse {
     recovery_code: String,
 }
 
+/// `POST /v1/account/signup`
+///
 /// Makes an account from the site, by the rules and limits of the game's sign-up
 /// (`accounts::create_account`), and logs it in with the cookie. A session the browser held
 /// ends.
@@ -352,7 +296,7 @@ async fn sign_up(
     State(state): State<AppState>,
     ClientIp(ip): ClientIp,
     headers: HeaderMap,
-    ApiJson(request): ApiJson<SignUpRequest>,
+    ApiJson(request): ApiJson<LoginRequest>,
 ) -> Result<(StatusCode, HeaderMap, Json<SignUpResponse>), AppError> {
     let created = create_account(
         &state,
@@ -362,13 +306,13 @@ async fn sign_up(
         NewSession::Web,
     )
     .await?;
-    if let Some(old) = account_cookie(&headers) {
+    if let Some(old) = cookie_token(&headers, ACCOUNT_COOKIE) {
         delete_session(&mut *state.db.acquire().await?, &old).await?;
     }
     let mut response = HeaderMap::new();
     response.insert(
         SET_COOKIE,
-        cookie(&created.session, i64::from(LIFETIME_HOURS) * 3600),
+        cookie(ACCOUNT_COOKIE, &created.session, LIFETIME_HOURS),
     );
     Ok((
         StatusCode::CREATED,
@@ -385,11 +329,11 @@ async fn log_out(
     State(state): State<AppState>,
     headers: HeaderMap,
 ) -> Result<(StatusCode, HeaderMap), AppError> {
-    if let Some(token) = account_cookie(&headers) {
+    if let Some(token) = cookie_token(&headers, ACCOUNT_COOKIE) {
         delete_session(&mut *state.db.acquire().await?, &token).await?;
     }
     let mut response = HeaderMap::new();
-    response.insert(SET_COOKIE, cookie("", 0));
+    response.insert(SET_COOKIE, cookie(ACCOUNT_COOKIE, "", 0));
     Ok((StatusCode::NO_CONTENT, response))
 }
 
@@ -411,8 +355,6 @@ pub struct AccountPage {
     pub coins: i64,
     pub played: i64,
     pub wins: i64,
-    /// Its friends' names, sorted.
-    pub friends: Vec<String>,
     pub cloud: CloudWorldList,
     /// Whether the games logged in to it send their telemetry, unless refused in one of them.
     pub telemetry: bool,
@@ -494,15 +436,6 @@ async fn me(
     .fetch_optional(&state.db)
     .await?;
     let (skin, coins, played, wins) = profile.unwrap_or((None, 0, 0, 0));
-    let friends: Vec<String> = sqlx::query_scalar(
-        "SELECT a.username::text FROM friendships f \
-         JOIN accounts a ON a.id = CASE WHEN f.account_a = $1 THEN f.account_b ELSE f.account_a END \
-         WHERE (f.account_a = $1 OR f.account_b = $1) AND a.status = 'active' \
-         ORDER BY a.username",
-    )
-    .bind(account)
-    .fetch_all(&state.db)
-    .await?;
     let staff = roles
         .iter()
         .any(|role| role == "admin" || role == "moderator");
@@ -517,7 +450,6 @@ async fn me(
         coins,
         played: played.into(),
         wins: wins.into(),
-        friends,
         cloud: cloud::list(&state, account).await?,
         telemetry,
         claude_reports,
@@ -541,14 +473,7 @@ async fn admin_ticket(
     State(state): State<AppState>,
     session: AccountWebSession,
 ) -> Result<Json<AdminTicket>, AppError> {
-    let staff: bool = sqlx::query_scalar(
-        "SELECT EXISTS (SELECT 1 FROM account_roles \
-         WHERE account_id = $1 AND role IN ('admin', 'moderator'))",
-    )
-    .bind(session.account_id)
-    .fetch_one(&state.db)
-    .await?;
-    if !staff {
+    if !is_staff(&state.db, session.account_id).await? {
         return Err(not_an_admin());
     }
     let ticket = state
@@ -590,17 +515,12 @@ async fn send_friend_request(
     ))
 }
 
-/// The account of a path: an id that names no one is 404, as an account that does not exist.
-fn player_id(text: &str) -> Result<Uuid, AppError> {
-    Uuid::parse_str(text).map_err(|_| AppError::new(ErrorCode::NotFound, "No player has that id."))
-}
-
 async fn accept_friend(
     State(state): State<AppState>,
     session: AccountWebSession,
     Path(account): Path<String>,
 ) -> Result<StatusCode, AppError> {
-    friends::accept(&state, session.account_id, player_id(&account)?).await?;
+    friends::accept(&state, session.account_id, friends::account_id(&account)?).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -610,7 +530,7 @@ async fn drop_friend_requests(
     session: AccountWebSession,
     Path(account): Path<String>,
 ) -> Result<StatusCode, AppError> {
-    friends::drop_requests(&state, session.account_id, player_id(&account)?).await?;
+    friends::drop_requests(&state, session.account_id, friends::account_id(&account)?).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -619,7 +539,7 @@ async fn remove_friend(
     session: AccountWebSession,
     Path(account): Path<String>,
 ) -> Result<StatusCode, AppError> {
-    friends::remove(&state, session.account_id, player_id(&account)?).await?;
+    friends::remove(&state, session.account_id, friends::account_id(&account)?).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -628,7 +548,7 @@ async fn block_player(
     session: AccountWebSession,
     Path(account): Path<String>,
 ) -> Result<StatusCode, AppError> {
-    friends::block(&state, session.account_id, player_id(&account)?).await?;
+    friends::block(&state, session.account_id, friends::account_id(&account)?).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -637,20 +557,8 @@ async fn unblock_player(
     session: AccountWebSession,
     Path(account): Path<String>,
 ) -> Result<StatusCode, AppError> {
-    friends::unblock(&state, session.account_id, player_id(&account)?).await?;
+    friends::unblock(&state, session.account_id, friends::account_id(&account)?).await?;
     Ok(StatusCode::NO_CONTENT)
-}
-
-async fn worlds(
-    State(state): State<AppState>,
-    session: AccountWebSession,
-) -> Result<Json<CloudWorldList>, AppError> {
-    Ok(Json(cloud::list(&state, session.account_id).await?))
-}
-
-fn world_id(text: &str) -> Result<Uuid, AppError> {
-    Uuid::parse_str(text)
-        .map_err(|_| AppError::new(ErrorCode::NotFound, "There is no such world in the cloud."))
 }
 
 async fn download_world(
@@ -663,7 +571,7 @@ async fn download_world(
     cloud::download(
         &state,
         session.account_id,
-        world_id(&id)?,
+        cloud::world_id(&id)?,
         query.backup,
         request,
     )
@@ -675,7 +583,7 @@ async fn delete_world(
     session: AccountWebSession,
     Path(id): Path<String>,
 ) -> Result<StatusCode, AppError> {
-    cloud::delete(&state, session.account_id, world_id(&id)?).await?;
+    cloud::delete(&state, session.account_id, cloud::world_id(&id)?).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -746,15 +654,18 @@ mod tests {
             ))
             .unwrap(),
         );
-        assert_eq!(account_cookie(&both), Some([2; 32]));
-        assert_eq!(crate::sessions::admin_cookie(&both), Some([1; 32]));
+        assert_eq!(cookie_token(&both, ACCOUNT_COOKIE), Some([2; 32]));
+        assert_eq!(
+            cookie_token(&both, crate::sessions::ADMIN_COOKIE),
+            Some([1; 32])
+        );
         let mut admin_only = HeaderMap::new();
         admin_only.insert(
             header::COOKIE,
             HeaderValue::from_str(&format!("{}={}", crate::sessions::ADMIN_COOKIE, token(1)))
                 .unwrap(),
         );
-        assert_eq!(account_cookie(&admin_only), None);
+        assert_eq!(cookie_token(&admin_only, ACCOUNT_COOKIE), None);
     }
 
     #[test]

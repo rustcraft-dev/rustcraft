@@ -41,6 +41,7 @@ use sqlx::{PgConnection, Postgres, Transaction};
 use uuid::Uuid;
 
 use crate::{error::AppError, AppState};
+pub(crate) use routes::account_id;
 pub use routes::routes;
 
 /// The most players an account blocks.

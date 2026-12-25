@@ -25,7 +25,6 @@ const account: AccountPage = {
 	coins: empty ? 0 : 1240,
 	played: empty ? 0 : 87,
 	wins: empty ? 0 : 23,
-	friends: [],
 	telemetry: !empty,
 	claude_reports: false,
 	cloud: {
@@ -115,7 +114,6 @@ const friends: FriendsView = empty
 			blocked: [{ account: id(9), name: 'Griefer42' }],
 			settings: { accept_requests: true, appear_offline: false }
 		};
-account.friends = friends.friends.map((friend) => friend.name);
 
 function json(value: unknown, status = 200): Response {
 	return new Response(JSON.stringify(value), {

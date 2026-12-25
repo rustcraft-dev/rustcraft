@@ -44,7 +44,7 @@ use axum::{
 use rustcraft_protocol::api::ErrorCode;
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use serde_json::{json, Value};
-use sqlx::PgPool;
+use sqlx::{PgConnection, PgPool};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
@@ -60,7 +60,7 @@ use crate::{
     ratelimit::ClientIp,
     routes::ApiJson,
     sessions::{
-        self, admin_cookie, not_an_admin, AdminSession, StaffSession, ADMIN_COOKIE,
+        self, cookie_token, is_staff, not_an_admin, AdminSession, StaffSession, ADMIN_COOKIE,
         ADMIN_LIFETIME_HOURS,
     },
     AppState,
@@ -290,9 +290,11 @@ fn filter(given: Option<String>) -> Result<Option<String>, AppError> {
     }
 }
 
-fn cookie(value: &str, max_age: i64) -> HeaderValue {
+/// The `Set-Cookie` of a session, kept for `hours`; 0 clears it.
+pub(crate) fn cookie(name: &str, value: &str, hours: i32) -> HeaderValue {
+    let max_age = i64::from(hours) * 3600;
     HeaderValue::try_from(format!(
-        "{ADMIN_COOKIE}={value}; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age={max_age}"
+        "{name}={value}; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age={max_age}"
     ))
     .expect("a base64url token is a valid header value")
 }
@@ -300,9 +302,9 @@ fn cookie(value: &str, max_age: i64) -> HeaderValue {
 /// `POST /v1/admin/session`
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct LoginRequest {
-    username: String,
-    password: String,
+pub(crate) struct LoginRequest {
+    pub(crate) username: String,
+    pub(crate) password: String,
 }
 
 impl fmt::Debug for LoginRequest {
@@ -315,8 +317,8 @@ impl fmt::Debug for LoginRequest {
 }
 
 #[derive(Debug, Serialize)]
-struct LoginResponse {
-    username: String,
+pub(crate) struct LoginResponse {
+    pub(crate) username: String,
 }
 
 /// Logs in an admin or a moderator with their password, through the limits on failed logins of
@@ -347,14 +349,7 @@ async fn log_in(
     .await?;
     state.admin_logins.forgive(attempt);
     let mut tx = state.db.begin().await?;
-    let admin: bool = sqlx::query_scalar(
-        "SELECT EXISTS (SELECT 1 FROM account_roles \
-         WHERE account_id = $1 AND role IN ('admin', 'moderator'))",
-    )
-    .bind(account.id)
-    .fetch_one(&mut *tx)
-    .await?;
-    if !admin {
+    if !is_staff(&mut *tx, account.id).await? {
         audit::record(
             &mut tx,
             audit::SELF,
@@ -369,24 +364,10 @@ async fn log_in(
     state
         .admin_logins
         .remember(&request.username, ip, Instant::now());
-    // The session the browser held before, if any, ends: a login always starts a new one.
-    if let Some(old) = admin_cookie(&headers) {
-        if let Some((id, username)) = sessions::delete_admin(&mut tx, &old).await? {
-            Actor::web(id, &username)
-                .record(&mut tx, "admin_logout", Some(id), json!({"replaced": true}))
-                .await?;
-        }
-    }
-    let token = sessions::create_admin(&mut tx, account.id).await?;
-    Actor::web(account.id, &account.username)
-        .record(&mut tx, "admin_login", Some(account.id), json!({}))
-        .await?;
+    let cookie = open_session(&mut tx, &headers, account.id, &account.username, json!({})).await?;
     tx.commit().await?;
     let mut response = HeaderMap::new();
-    response.insert(
-        SET_COOKIE,
-        cookie(&token.0, i64::from(ADMIN_LIFETIME_HOURS) * 3600),
-    );
+    response.insert(SET_COOKIE, cookie);
     Ok((
         response,
         Json(LoginResponse {
@@ -395,12 +376,36 @@ async fn log_in(
     ))
 }
 
+/// Opens a session of the web admin for `account`, written in the audit log with `details`, and
+/// gives its cookie. The session the browser held before, if any, ends: a login always starts a
+/// new one.
+async fn open_session(
+    tx: &mut PgConnection,
+    headers: &HeaderMap,
+    account: Uuid,
+    username: &str,
+    details: Value,
+) -> Result<HeaderValue, AppError> {
+    if let Some(old) = cookie_token(headers, ADMIN_COOKIE) {
+        if let Some((id, name)) = sessions::delete_admin(tx, &old).await? {
+            Actor::web(id, &name)
+                .record(tx, "admin_logout", Some(id), json!({"replaced": true}))
+                .await?;
+        }
+    }
+    let token = sessions::create_admin(tx, account).await?;
+    Actor::web(account, username)
+        .record(tx, "admin_login", Some(account), details)
+        .await?;
+    Ok(cookie(ADMIN_COOKIE, &token.0, ADMIN_LIFETIME_HOURS))
+}
+
 /// Ends the session of the cookie, whatever its account has become, and clears the cookie.
 async fn log_out(
     State(state): State<AppState>,
     headers: HeaderMap,
 ) -> Result<(StatusCode, HeaderMap), AppError> {
-    if let Some(token) = admin_cookie(&headers) {
+    if let Some(token) = cookie_token(&headers, ADMIN_COOKIE) {
         let mut tx = state.db.begin().await?;
         if let Some((id, username)) = sessions::delete_admin(&mut tx, &token).await? {
             Actor::web(id, &username)
@@ -410,7 +415,7 @@ async fn log_out(
         tx.commit().await?;
     }
     let mut response = HeaderMap::new();
-    response.insert(SET_COOKIE, cookie("", 0));
+    response.insert(SET_COOKIE, cookie(ADMIN_COOKIE, "", 0));
     Ok((StatusCode::NO_CONTENT, response))
 }
 

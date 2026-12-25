@@ -49,7 +49,6 @@ export interface AccountPage {
 	coins: number;
 	played: number;
 	wins: number;
-	friends: string[];
 	cloud: CloudList;
 	/** Whether the games logged in to this account send their telemetry, unless refused in one. */
 	telemetry: boolean;

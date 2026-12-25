@@ -190,7 +190,7 @@ fn no_such_world() -> AppError {
     AppError::new(ErrorCode::NotFound, "There is no such world in the cloud.")
 }
 
-fn world_id(text: &str) -> Result<Uuid, AppError> {
+pub(crate) fn world_id(text: &str) -> Result<Uuid, AppError> {
     Uuid::parse_str(text).map_err(|_| no_such_world())
 }
 

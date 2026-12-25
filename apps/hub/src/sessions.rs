@@ -202,7 +202,7 @@ impl FromRequestParts<AppState> for StaffSession {
 
     async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, AppError> {
         let unauthorized = || AppError::new(ErrorCode::Unauthorized, "Log in first.");
-        let token = admin_cookie(&parts.headers).ok_or_else(unauthorized)?;
+        let token = cookie_token(&parts.headers, ADMIN_COOKIE).ok_or_else(unauthorized)?;
         let hash = token_hash(&token);
         let session = sqlx::query_as(
             "UPDATE sessions s SET last_used_at = now(), \
@@ -280,15 +280,29 @@ pub fn not_an_admin() -> AppError {
     AppError::new(ErrorCode::Forbidden, "This account is not an admin.")
 }
 
-/// The token of the request's [`ADMIN_COOKIE`], when it has a well-formed one.
-pub fn admin_cookie(headers: &HeaderMap) -> Option<[u8; 32]> {
+/// Whether `account` holds the `admin` or the `moderator` role.
+pub(crate) async fn is_staff(
+    db: impl sqlx::PgExecutor<'_>,
+    account: Uuid,
+) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM account_roles \
+         WHERE account_id = $1 AND role IN ('admin', 'moderator'))",
+    )
+    .bind(account)
+    .fetch_one(db)
+    .await
+}
+
+/// The token of the request's cookie `cookie`, when it has a well-formed one.
+pub(crate) fn cookie_token(headers: &HeaderMap, cookie: &str) -> Option<[u8; 32]> {
     headers
         .get_all(COOKIE)
         .iter()
         .filter_map(|value| value.to_str().ok())
         .flat_map(|value| value.split(';'))
         .filter_map(|pair| pair.trim().split_once('='))
-        .find(|(name, _)| *name == ADMIN_COOKIE)
+        .find(|(name, _)| *name == cookie)
         .and_then(|(_, token)| URL_SAFE_NO_PAD.decode(token.trim()).ok())
         .and_then(|bytes| <[u8; 32]>::try_from(bytes).ok())
 }

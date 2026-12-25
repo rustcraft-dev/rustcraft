@@ -35,12 +35,11 @@ use serde::Deserialize;
 use serde_json::json;
 use uuid::Uuid;
 
-use super::{cookie, origin};
+use super::{open_session, origin};
 use crate::{
-    admin::Actor,
     audit,
     error::AppError,
-    sessions::{self, admin_cookie, token_hash, Token, ADMIN_LIFETIME_HOURS},
+    sessions::{token_hash, Token},
     web::WebOrigins,
     AppState,
 };
@@ -181,29 +180,17 @@ pub(super) async fn redeem(
         tx.commit().await?;
         return Ok((StatusCode::SEE_OTHER, see_other(REFUSED)).into_response());
     };
-    // the session the browser held before, if any, ends: a login always starts a new one
-    if let Some(old) = admin_cookie(&headers) {
-        if let Some((id, name)) = sessions::delete_admin(&mut tx, &old).await? {
-            Actor::web(id, &name)
-                .record(&mut tx, "admin_logout", Some(id), json!({"replaced": true}))
-                .await?;
-        }
-    }
-    let token = sessions::create_admin(&mut tx, account).await?;
-    Actor::web(account, &username)
-        .record(
-            &mut tx,
-            "admin_login",
-            Some(account),
-            json!({"via": "account"}),
-        )
-        .await?;
+    let cookie = open_session(
+        &mut tx,
+        &headers,
+        account,
+        &username,
+        json!({"via": "account"}),
+    )
+    .await?;
     tx.commit().await?;
     let mut response = see_other(ADMIN_HOME);
-    response.insert(
-        SET_COOKIE,
-        cookie(&token.0, i64::from(ADMIN_LIFETIME_HOURS) * 3600),
-    );
+    response.insert(SET_COOKIE, cookie);
     Ok((StatusCode::SEE_OTHER, response).into_response())
 }
 

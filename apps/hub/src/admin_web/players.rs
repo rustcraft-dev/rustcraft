@@ -33,7 +33,7 @@ use crate::{
     },
     presence::{self, ModeTotals, Present},
     routes::ApiJson,
-    sessions::StaffSession,
+    sessions::{is_staff, StaffSession},
     AppState,
 };
 
@@ -65,14 +65,7 @@ pub(super) async fn moderator_may_sanction(
     if session.admin {
         return Ok(());
     }
-    let staff: bool = sqlx::query_scalar(
-        "SELECT EXISTS (SELECT 1 FROM account_roles \
-         WHERE account_id = $1 AND role IN ('admin', 'moderator'))",
-    )
-    .bind(account)
-    .fetch_one(db)
-    .await?;
-    if staff {
+    if is_staff(db, account).await? {
         return Err(AppError::new(
             ErrorCode::Forbidden,
             "A moderator cannot sanction an admin or a moderator.",
