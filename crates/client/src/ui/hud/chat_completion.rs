@@ -835,7 +835,9 @@ mod tests {
     #[test]
     fn the_pointer_over_a_row_without_a_suggestion_chooses_none() {
         let mut app = App::new();
-        app.world_mut().spawn(typed("/give oa"));
+        let completion = typed("/give oak_chair");
+        assert!(completion.suggestions().len() < MAX_ROWS);
+        app.world_mut().spawn(completion);
         let row = app.world_mut().spawn(SuggestionRow(MAX_ROWS - 1)).id();
         app.world_mut().entity_mut(row).observe(choose_on_hover);
         let target = bevy::window::WindowRef::Entity(row)
