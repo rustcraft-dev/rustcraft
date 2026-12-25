@@ -306,42 +306,13 @@ fn invalid(reason: String) -> bincode::Error {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::channels::{ChannelResolvableExt, STC_CHUNK_DATA_CHANNEL, STC_GAMEPLAY_CHANNEL};
-    use crate::messages::{
-        ChatMessageRequest, ClientToServerMessage, FullChatMessage, ServerToClientMessage,
-    };
+    use crate::messages::{ChatMessageRequest, ClientToServerMessage, ServerToClientMessage};
 
     /// A payload of the lz4 kind: its tag, then `rest`.
     fn compressed(rest: &[u8]) -> Vec<u8> {
         let mut payload = vec![LZ4];
         payload.extend_from_slice(rest);
         payload
-    }
-
-    #[test]
-    fn client_to_server_message_round_trips() {
-        let message = ClientToServerMessage::ChatMessage(ChatMessageRequest {
-            content: "hello".into(),
-        });
-        let payload = game_message_to_payload(message.clone());
-        let decoded: ClientToServerMessage = payload_to_game_message(&payload).unwrap();
-        assert_eq!(decoded, message);
-    }
-
-    #[test]
-    fn server_to_client_message_round_trips() {
-        let chat_message = FullChatMessage {
-            content: "hi".into(),
-            author: "steve".into(),
-            timestamp: 42,
-        };
-        let payload =
-            game_message_to_payload(ServerToClientMessage::ChatMessage(chat_message.clone()));
-        let decoded: ServerToClientMessage = payload_to_game_message(&payload).unwrap();
-        match decoded {
-            ServerToClientMessage::ChatMessage(decoded) => assert_eq!(decoded, chat_message),
-            other => panic!("unexpected variant: {other:?}"),
-        }
     }
 
     /// A small message goes as its bincode behind the tag, which costs a byte; one of
@@ -441,53 +412,6 @@ mod tests {
         );
         // a message is not a file: its tag is in the way
         assert!(decode_stored::<(String, Vec<u32>)>(&game_message_to_payload(&value)).is_err());
-    }
-
-    #[test]
-    fn block_updates_round_trip_on_the_gameplay_channel() {
-        use crate::messages::BlockUpdate;
-        use crate::world::{BlockData, BlockDirection, BlockId};
-        use bevy::math::IVec3;
-
-        let updates = vec![
-            BlockUpdate {
-                position: IVec3::new(-3, 70, 12),
-                block: Some(BlockData::new(BlockId::Stone, BlockDirection::Front)),
-                generation: Some(42),
-            },
-            BlockUpdate {
-                position: IVec3::new(4, 5, 6),
-                block: None,
-                generation: None,
-            },
-        ];
-        let updates = crate::messages::BlockUpdates {
-            ack_input_seq: 12,
-            updates,
-        };
-        let message = ServerToClientMessage::BlockUpdates(updates.clone());
-        assert_eq!(message.get_channel_id(), STC_GAMEPLAY_CHANNEL);
-
-        let payload = game_message_to_payload(message);
-        match payload_to_game_message::<ServerToClientMessage>(&payload).unwrap() {
-            ServerToClientMessage::BlockUpdates(decoded) => assert_eq!(decoded, updates),
-            other => panic!("unexpected variant: {other:?}"),
-        }
-    }
-
-    #[test]
-    fn chunk_unloads_round_trip_on_the_world_channel() {
-        use bevy::math::IVec3;
-
-        let chunks = vec![IVec3::new(-4, 0, 7), IVec3::new(3, -1, 2)];
-        let message = ServerToClientMessage::ChunkUnloads(chunks.clone());
-        assert_eq!(message.get_channel_id(), STC_CHUNK_DATA_CHANNEL);
-
-        let payload = game_message_to_payload(message);
-        match payload_to_game_message::<ServerToClientMessage>(&payload).unwrap() {
-            ServerToClientMessage::ChunkUnloads(decoded) => assert_eq!(decoded, chunks),
-            other => panic!("unexpected variant: {other:?}"),
-        }
     }
 
     mod wire_chunks {

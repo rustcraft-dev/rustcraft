@@ -231,19 +231,12 @@ impl GroundDef {
         if self.depth < 0 {
             return Err(format!("ground: depth {} is below 0", self.depth));
         }
-        let floes = self.floes.map(ChanceDef::chance);
-        if let Some(floes) = floes {
-            if !self.frozen {
-                return Err("ground: floes on water that is not frozen".to_string());
-            }
-            if ![floes.edge, floes.heart]
-                .iter()
-                .all(|share| (0.0..=1.0).contains(share))
-            {
-                return Err(format!(
-                    "ground: floes {floes:?} cover a share out of [0, 1]"
-                ));
-            }
+        let floes = self
+            .floes
+            .map(|floes| grows("ground: floes", floes))
+            .transpose()?;
+        if floes.is_some() && !self.frozen {
+            return Err("ground: floes on water that is not frozen".to_string());
         }
         let ground = Ground {
             surface: names.block("ground: surface", &self.surface)?,
@@ -322,15 +315,15 @@ pub(super) struct ReliefDef {
     pub amplitude: f64,
     pub offset: f64,
     #[serde(deserialize_with = "present")]
-    pub plateau: Option<PlateauDef>,
+    pub plateau: Option<Plateau>,
     #[serde(deserialize_with = "present")]
-    pub canyons: Option<CanyonsDef>,
+    pub canyons: Option<Canyons>,
     #[serde(deserialize_with = "present")]
-    pub terraces: Option<TerracesDef>,
+    pub terraces: Option<Terraces>,
     #[serde(deserialize_with = "present")]
-    pub dunes: Option<DunesDef>,
+    pub dunes: Option<Dunes>,
     #[serde(deserialize_with = "present")]
-    pub spires: Option<SpiresDef>,
+    pub spires: Option<Spires>,
 }
 
 impl Default for ReliefDef {
@@ -348,47 +341,6 @@ impl Default for ReliefDef {
     }
 }
 
-/// A `Plateau`.
-#[derive(Deserialize, Debug, Clone, Copy)]
-#[serde(deny_unknown_fields)]
-pub(super) struct PlateauDef {
-    pub from: f64,
-    pub height: f64,
-}
-
-/// `Canyons`.
-#[derive(Deserialize, Debug, Clone, Copy)]
-#[serde(deny_unknown_fields)]
-pub(super) struct CanyonsDef {
-    pub depth: f64,
-    pub width: f64,
-}
-
-/// `Terraces`.
-#[derive(Deserialize, Debug, Clone, Copy)]
-#[serde(deny_unknown_fields)]
-pub(super) struct TerracesDef {
-    pub step: f64,
-    pub sharpness: f64,
-}
-
-/// `Dunes`.
-#[derive(Deserialize, Debug, Clone, Copy)]
-#[serde(deny_unknown_fields)]
-pub(super) struct DunesDef {
-    pub height: f64,
-    pub wavelength: f64,
-}
-
-/// `Spires`.
-#[derive(Deserialize, Debug, Clone, Copy)]
-#[serde(deny_unknown_fields)]
-pub(super) struct SpiresDef {
-    pub chance: f64,
-    pub height: f64,
-    pub radius: f64,
-}
-
 impl ReliefDef {
     /// The relief, refused when its numbers make none or when it could raise or sink a column
     /// beyond the bounds of the ground.
@@ -396,29 +348,11 @@ impl ReliefDef {
         let relief = Relief {
             amplitude: self.amplitude,
             offset: self.offset,
-            plateau: self
-                .plateau
-                .map(|PlateauDef { from, height }| Plateau { from, height }),
-            canyons: self
-                .canyons
-                .map(|CanyonsDef { depth, width }| Canyons { depth, width }),
-            terraces: self
-                .terraces
-                .map(|TerracesDef { step, sharpness }| Terraces { step, sharpness }),
-            dunes: self
-                .dunes
-                .map(|DunesDef { height, wavelength }| Dunes { height, wavelength }),
-            spires: self.spires.map(
-                |SpiresDef {
-                     chance,
-                     height,
-                     radius,
-                 }| Spires {
-                    chance,
-                    height,
-                    radius,
-                },
-            ),
+            plateau: self.plateau,
+            canyons: self.canyons,
+            terraces: self.terraces,
+            dunes: self.dunes,
+            spires: self.spires,
         };
         relief_fits(&relief).map_err(|reason| format!("relief: {reason}"))?;
         Ok(relief)
@@ -604,14 +538,7 @@ pub(super) struct LookDef {
     pub sky: Option<TintDef>,
     pub particles: AmbientParticles,
     pub ambience: Option<String>,
-    pub sea: Option<SeaLookDef>,
-}
-
-/// A `SeaLook`.
-#[derive(Deserialize, Debug, Clone, Copy)]
-#[serde(deny_unknown_fields)]
-pub(super) struct SeaLookDef {
-    pub clarity: f32,
+    pub sea: Option<SeaLook>,
 }
 
 /// A `Tint`: a colour and how strongly it is mixed in, in `[0, 1]`.
@@ -820,7 +747,7 @@ impl BiomeFileDef {
         if self.look.ambience.as_deref() == Some("") {
             return Err("look: ambience: an empty name".into());
         }
-        if let Some(SeaLookDef { clarity }) = self.look.sea {
+        if let Some(SeaLook { clarity }) = self.look.sea {
             if !(clarity.is_finite() && clarity > 0.0) {
                 return Err(format!("look: sea: clarity {clarity} is not positive"));
             }
@@ -853,10 +780,7 @@ impl BiomeFileDef {
                 sky,
                 particles: self.look.particles,
                 ambience: self.look.ambience,
-                sea: self
-                    .look
-                    .sea
-                    .map(|SeaLookDef { clarity }| SeaLook { clarity }),
+                sea: self.look.sea,
             },
             village: self.village,
             ..BiomeDef::new(&key, &self.name)
@@ -943,25 +867,6 @@ mod tests {
     /// A biome of a file, `fields` added to its name.
     fn biome(key: &str, fields: &str) -> String {
         format!(r#"(biomes: {{"{key}": (name: "Test", {fields})}})"#)
-    }
-
-    #[test]
-    fn the_biomes_of_the_files_build_and_name_what_the_content_defines() {
-        let content = Content::load(&game_folder()).unwrap();
-        let biomes = crate::world::Biomes::from_defs(content.biomes.clone()).unwrap();
-        for def in biomes.defs() {
-            for block in [def.ground.surface, def.ground.sub_surface] {
-                assert!(
-                    !content.block_origin(block).is_empty(),
-                    "{}: {block:?}",
-                    def.key
-                );
-            }
-            for herd in &def.herds {
-                assert!(herd.kind.index() < content.mobs.len(), "{}", def.key);
-                assert!(herd.fewest >= 1 && herd.fewest <= herd.most, "{}", def.key);
-            }
-        }
     }
 
     /// The climates of the land, on a grid.

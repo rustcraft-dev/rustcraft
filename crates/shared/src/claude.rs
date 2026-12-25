@@ -267,7 +267,6 @@ pub struct Quest {
     /// The torches held.
     pub torches: u32,
     /// Where the whole game is, for the goal `finish`: none for another goal.
-    #[serde(default)]
     pub route: Option<QuestRoute>,
 }
 

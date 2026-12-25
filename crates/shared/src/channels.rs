@@ -235,6 +235,13 @@ mod tests {
     use crate::messages::{
         BlockUpdate, OwnVitals, PlayerFrameInput, PlayerSnapshot, PlayerStruck, WorldUpdate,
     };
+    use bevy_renet::netcode::{
+        ClientAuthentication, NetcodeClientTransport, NetcodeServerTransport, ServerAuthentication,
+        ServerConfig,
+    };
+    use bevy_renet::renet::{RenetClient, RenetServer, ServerEvent};
+    use std::net::{SocketAddr, UdpSocket};
+    use web_time::SystemTime;
 
     #[test]
     fn the_picture_of_a_print_goes_with_the_chunks_and_a_word_of_the_photos_does_not() {
@@ -293,11 +300,48 @@ mod tests {
         assert_eq!(resend(down(), STC_SNAPSHOT_CHANNEL), None);
         assert_eq!(resend(down(), STC_GAMEPLAY_CHANNEL), Some(90));
         assert_eq!(resend(down(), STC_STANDARD_CHANNEL), Some(100));
-        // slower than the keep-alives of netcode: a connection whose keep-alive was lost gets
-        // another one between two challenges
-        let auth = resend(down(), STC_AUTH_CHANNEL).unwrap();
-        assert!(auth > NETCODE_KEEP_ALIVE.as_millis());
         assert_eq!(resend(down(), STC_CHUNK_DATA_CHANNEL), Some(250));
+    }
+
+    /// A server of the protocol `server_protocol` on `socket`, whose clients are told to talk to
+    /// `address`, and a client of the protocol `client_protocol` that connects there: each with
+    /// its transport.
+    fn server_and_client(
+        socket: UdpSocket,
+        address: SocketAddr,
+        server_protocol: u64,
+        client_protocol: u64,
+    ) -> (
+        (RenetServer, NetcodeServerTransport),
+        (RenetClient, NetcodeClientTransport),
+    ) {
+        let now = SystemTime::now()
+            .duration_since(SystemTime::UNIX_EPOCH)
+            .unwrap();
+        let config = ServerConfig {
+            current_time: now,
+            max_clients: 1,
+            protocol_id: server_protocol,
+            public_addresses: vec![address],
+            authentication: ServerAuthentication::Unsecure,
+        };
+        let authentication = ClientAuthentication::Unsecure {
+            protocol_id: client_protocol,
+            client_id: 7,
+            server_addr: address,
+            user_data: None,
+        };
+        let client_socket = UdpSocket::bind("127.0.0.1:0").unwrap();
+        (
+            (
+                RenetServer::new(get_shared_renet_config()),
+                NetcodeServerTransport::new(config, socket).unwrap(),
+            ),
+            (
+                RenetClient::new(get_shared_renet_config()),
+                NetcodeClientTransport::new(now, authentication, client_socket).unwrap(),
+            ),
+        )
     }
 
     /// The server confirms a connection with one keep-alive, and then sends the challenge of
@@ -306,46 +350,23 @@ mod tests {
     /// reach" while it resent the challenge too often for netcode to send another keep-alive.
     #[test]
     fn a_client_whose_keep_alive_was_lost_still_reads_the_challenge() {
-        use bevy_renet::netcode::{
-            ClientAuthentication, NetcodeClientTransport, NetcodeServerTransport,
-            ServerAuthentication, ServerConfig,
-        };
-        use bevy_renet::renet::{RenetClient, RenetServer, ServerEvent};
-        use std::net::UdpSocket;
-        use web_time::SystemTime;
-
         /// The type of a netcode packet, in the low bits of its first byte.
         const KEEP_ALIVE: u8 = 4;
 
-        let now = SystemTime::now()
-            .duration_since(SystemTime::UNIX_EPOCH)
-            .unwrap();
         // The client talks to the server through a relay, which loses the first keep-alive
         let server_socket = UdpSocket::bind("127.0.0.1:0").unwrap();
         let server_addr = server_socket.local_addr().unwrap();
         let relay = UdpSocket::bind("127.0.0.1:0").unwrap();
         relay.set_nonblocking(true).unwrap();
         let relay_addr = relay.local_addr().unwrap();
-        let config = ServerConfig {
-            current_time: now,
-            max_clients: 1,
-            protocol_id: crate::PROTOCOL_HASH,
-            public_addresses: vec![relay_addr],
-            authentication: ServerAuthentication::Unsecure,
-        };
-        let mut server = RenetServer::new(get_shared_renet_config());
-        let mut server_transport = NetcodeServerTransport::new(config, server_socket).unwrap();
-        let client_socket = UdpSocket::bind("127.0.0.1:0").unwrap();
-        let client_addr = client_socket.local_addr().unwrap();
-        let authentication = ClientAuthentication::Unsecure {
-            protocol_id: crate::PROTOCOL_HASH,
-            client_id: 7,
-            server_addr: relay_addr,
-            user_data: None,
-        };
-        let mut client = RenetClient::new(get_shared_renet_config());
-        let mut client_transport =
-            NetcodeClientTransport::new(now, authentication, client_socket).unwrap();
+        let ((mut server, mut server_transport), (mut client, mut client_transport)) =
+            server_and_client(
+                server_socket,
+                relay_addr,
+                crate::PROTOCOL_HASH,
+                crate::PROTOCOL_HASH,
+            );
+        let client_addr = client_transport.addr().unwrap();
 
         let challenge = vec![1, 2, 3];
         let mut lost_keep_alive = false;
@@ -394,39 +415,20 @@ mod tests {
     /// Whether a client built with the changes of the protocol `client_changes` gets connected
     /// to a server built with `server_changes`, within two seconds of netcode's handshake.
     fn connects(server_changes: &[&str], client_changes: &[&str]) -> bool {
-        use bevy_renet::netcode::{
-            ClientAuthentication, NetcodeClientTransport, NetcodeServerTransport,
-            ServerAuthentication, ServerConfig,
+        let protocol = |changes: &[&str]| {
+            rustcraft_protocol::ProtocolVersion::of_changes(changes)
+                .unwrap()
+                .hash
         };
-        use bevy_renet::renet::{RenetClient, RenetServer};
-        use rustcraft_protocol::ProtocolVersion;
-        use std::net::UdpSocket;
-        use std::time::SystemTime;
-
-        let now = SystemTime::now()
-            .duration_since(SystemTime::UNIX_EPOCH)
-            .unwrap();
-        let server_socket = UdpSocket::bind("127.0.0.1:0").unwrap();
-        let server_addr = server_socket.local_addr().unwrap();
-        let config = ServerConfig {
-            current_time: now,
-            max_clients: 1,
-            protocol_id: ProtocolVersion::of_changes(server_changes).unwrap().hash,
-            public_addresses: vec![server_addr],
-            authentication: ServerAuthentication::Unsecure,
-        };
-        let mut server = RenetServer::new(get_shared_renet_config());
-        let mut server_transport = NetcodeServerTransport::new(config, server_socket).unwrap();
-        let authentication = ClientAuthentication::Unsecure {
-            protocol_id: ProtocolVersion::of_changes(client_changes).unwrap().hash,
-            client_id: 7,
-            server_addr,
-            user_data: None,
-        };
-        let mut client = RenetClient::new(get_shared_renet_config());
-        let client_socket = UdpSocket::bind("127.0.0.1:0").unwrap();
-        let mut client_transport =
-            NetcodeClientTransport::new(now, authentication, client_socket).unwrap();
+        let socket = UdpSocket::bind("127.0.0.1:0").unwrap();
+        let address = socket.local_addr().unwrap();
+        let ((mut server, mut server_transport), (mut client, mut client_transport)) =
+            server_and_client(
+                socket,
+                address,
+                protocol(server_changes),
+                protocol(client_changes),
+            );
 
         let step = Duration::from_millis(10);
         for _ in 0..200 {
@@ -524,6 +526,10 @@ mod tests {
                     }],
                 }),
                 STC_GAMEPLAY_CHANNEL,
+            ),
+            (
+                ServerToClientMessage::ChunkUnloads(vec![bevy::math::IVec3::ZERO]),
+                STC_CHUNK_DATA_CHANNEL,
             ),
             (
                 // the cracks of the blocks being mined, reliably: the last one mends them

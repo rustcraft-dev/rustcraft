@@ -519,6 +519,7 @@ pub struct BiomeLook {
 
 /// How the sea of a biome looks from under its water (`BiomeLook::sea`).
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct SeaLook {
     /// How far one sees under its water, as a factor of the client's: 2 is twice as far, 0.5
     /// half as far.

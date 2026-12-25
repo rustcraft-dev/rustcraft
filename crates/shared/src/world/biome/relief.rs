@@ -53,6 +53,7 @@ impl Default for Relief {
 /// rise (`PLATEAU_KEEP`): with `height` above `from`, a cliff of `height - from` blocks rings
 /// the tables; with both equal, the land is only flattened from there up.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Plateau {
     pub from: f64,
     pub height: f64,
@@ -61,6 +62,7 @@ pub struct Plateau {
 /// Canyons about `width` blocks wide at the top, cut `depth` blocks into the land, their floor
 /// kept above the sea.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Canyons {
     pub depth: f64,
     pub width: f64,
@@ -69,6 +71,7 @@ pub struct Canyons {
 /// The land above the sea in steps of `step` blocks: with `sharpness` 0 a smooth slope, up to 1
 /// flat treads between steep risers.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Terraces {
     pub step: f64,
     pub sharpness: f64,
@@ -77,6 +80,7 @@ pub struct Terraces {
 /// Ridges of sand up to `height` blocks, `wavelength` blocks apart, across the wind of the
 /// world, their crests bent and of uneven heights.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Dunes {
     pub height: f64,
     pub wavelength: f64,
@@ -85,6 +89,7 @@ pub struct Dunes {
 /// Towers up to `height` blocks above the land, up to `radius` blocks wide: one stands in each
 /// square of `4 * radius` blocks with the chance `chance`.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Spires {
     pub chance: f64,
     pub height: f64,
