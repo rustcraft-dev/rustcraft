@@ -16,9 +16,9 @@ use shared::world::solar::station::StationMsg;
 use crate::network::extensions::SendGameMessageExtension;
 use crate::world::data::ServerWorldMap;
 
-/// How many world ticks a refusal is not told again to the player it was told: an anchor held
-/// against the ground is placed again at every input.
-const SAID_AGAIN_AFTER: u64 = 20;
+/// How many real-time ticks a refusal is not told again to the player it was told, 20 world
+/// ticks: an anchor held against the ground is placed again at every input.
+const SAID_AGAIN_AFTER: u64 = 20 * shared::WORLD_TICK_RATIO;
 
 /// Sets the stations of `world_map` into the solar system of its map, as they are now.
 fn set_into_map(world_map: &mut ServerWorldMap) {
@@ -122,6 +122,8 @@ pub fn threads_system(
     server: Option<ResMut<RenetServer>>,
     mut said: Local<(u64, HashMap<PlayerId, (StationMsg, u64)>)>,
 ) {
+    let (tick, said) = &mut *said;
+    *tick += 1;
     let world_map = &mut *world_map;
     if world_map.anchors_laid.is_empty()
         && world_map.thread_notes.is_empty()
@@ -136,8 +138,6 @@ pub fn threads_system(
     let mut notes = std::mem::take(&mut world_map.thread_notes);
     notes.extend(lay_anchors(world_map));
     cut_threads(world_map);
-    let (tick, said) = &mut *said;
-    *tick += 1;
     let Some(mut server) = server else { return };
     for (player, note) in notes {
         if let StationMsg::ThreadRefused(_) = note {

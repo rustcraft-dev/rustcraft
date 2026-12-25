@@ -7,6 +7,7 @@ use shared::world::{BlockData, BlockDirection, Bodies, ChunkMap};
 
 use super::*;
 use crate::world::stations::{found_station, Stations};
+use crate::world::weather::tests::received;
 
 /// The cell of the ground the station of the tests hangs over.
 const GROUND: IVec3 = IVec3::new(37, 70, -21);
@@ -130,4 +131,28 @@ fn an_anchor_laid_where_it_holds_no_thread_holds_none_and_its_player_is_told_why
     // a block that is no anchor any more by the tick holds nothing
     world_map.anchors_laid.push((PLAYER, GROUND + IVec3::X));
     assert!(lay_anchors(&mut world_map).is_empty());
+}
+
+/// The bug caught: a refusal told once, then never again for as long as no station has an anchor.
+#[test]
+fn a_refusal_is_told_again_when_the_player_tries_later() {
+    let mut app = App::new();
+    let mut server = RenetServer::new(shared::get_shared_renet_config());
+    let mut client = server.new_local_client(PLAYER);
+    app.insert_resource(server)
+        .init_resource::<ServerWorldMap>()
+        .add_systems(Update, threads_system);
+    let mut refused = |app: &mut App| {
+        let refusal = StationMsg::ThreadRefused(ThreadRefusal::NotFixed);
+        let mut world_map = app.world_mut().resource_mut::<ServerWorldMap>();
+        world_map.thread_notes.push((PLAYER, refusal));
+        app.update();
+        !received(app, PLAYER, &mut client).is_empty()
+    };
+    assert!(refused(&mut app));
+    assert!(!refused(&mut app), "told at each input");
+    for _ in 0..SAID_AGAIN_AFTER {
+        app.update();
+    }
+    assert!(refused(&mut app), "not told any more");
 }
