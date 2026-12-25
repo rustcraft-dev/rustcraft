@@ -23,13 +23,13 @@ use super::{plumes, VehicleNewsSeen};
 use crate::player::CurrentPlayerMarker;
 use crate::portal::particles::spawn_particle;
 use crate::ui::hud::minimap::colors::MinimapColors;
-use crate::world::power::effects::{count, Looks};
+use crate::world::power::effects::{count, scatter, Looks};
 use crate::world::tnt::{shake_of, CameraShake};
 use crate::world::ClientWorldMap;
 
 /// How far from the camera a vehicle throws anything, in blocks.
 const SEEN_FROM: f32 = 64.0;
-/// Puffs a second of an engine at full throttle, and idle under its driver.
+/// Puffs a second of an engine at full throttle.
 const SMOKE_RATE: f32 = 10.0;
 /// Specks a second of a thruster's flame at full throttle.
 const FLAME_RATE: f32 = 40.0;
@@ -79,11 +79,11 @@ const MOST_JETS: usize = 36;
 
 const SMOKE: [u8; 3] = [92, 90, 88];
 const FLAME: [u8; 3] = [255, 150, 50];
-/// Electricity's cyan (`tools/assetgen/generate_power_blocks.py`).
 const SOOT: [u8; 3] = [38, 36, 36];
 /// How far above the core of a funnel its smoke comes out, in blocks.
 const FUNNEL_TOP: f32 = 2.2;
 const SPARK: [u8; 3] = [255, 214, 130];
+/// Electricity's cyan (`tools/assetgen/generate_power_blocks.py`).
 const ION_GLOW: [u8; 3] = [127, 232, 255];
 const PUFF: [u8; 3] = [196, 222, 255];
 const SPRAY: [u8; 3] = [230, 240, 245];
@@ -259,11 +259,7 @@ pub fn throw_particles(
                 continue;
             }
             for _ in 0..count(FLAME_RATE * scale * push, secs, &mut rng) {
-                let spread = Vec3::new(
-                    rng.gen_range(-1.0..1.0),
-                    rng.gen_range(-1.0..1.0),
-                    rng.gen_range(-1.0..1.0),
-                );
+                let spread = scatter(&mut rng, -1.0);
                 commands.queue(spawn_particle(
                     cube.clone(),
                     flame.clone(),
@@ -293,11 +289,7 @@ pub fn throw_particles(
             for _ in 0..count(SHOWERS_RATE * smokes, secs, &mut rng) {
                 let (at, way) = faces[rng.gen_range(0..faces.len())];
                 for _ in 0..SPARKS {
-                    let spread = Vec3::new(
-                        rng.gen_range(-1.0..1.0),
-                        rng.gen_range(-1.0..1.0),
-                        rng.gen_range(-1.0..1.0),
-                    );
+                    let spread = scatter(&mut rng, -1.0);
                     commands.queue(spawn_particle(
                         cube.clone(),
                         spark.clone(),
@@ -377,11 +369,7 @@ pub fn throw_particles(
                 secs,
                 &mut rng,
             ) {
-                let spread = Vec3::new(
-                    rng.gen_range(-1.0..1.0),
-                    rng.gen_range(0.2..1.0),
-                    rng.gen_range(-1.0..1.0),
-                );
+                let spread = scatter(&mut rng, 0.2);
                 commands.queue(spawn_particle(
                     cube.clone(),
                     dust.clone(),
@@ -470,13 +458,6 @@ pub fn show_crashes(
             continue;
         }
         let cube = looks.cube(&mut meshes);
-        let any_way = |rng: &mut rand::rngs::ThreadRng| {
-            Vec3::new(
-                rng.gen_range(-1.0..1.0),
-                rng.gen_range(-1.0..1.0),
-                rng.gen_range(-1.0..1.0),
-            )
-        };
         let colour_of = |block| {
             colours
                 .as_deref()
@@ -485,7 +466,7 @@ pub fn show_crashes(
         for &(at, block) in blocks.iter().take(MOST_TORN) {
             let material = looks.material(&mut materials, colour_of(block), false);
             for _ in 0..PIECES {
-                let out = any_way(&mut rng) + Vec3::Y * 0.4;
+                let out = scatter(&mut rng, -1.0) + Vec3::Y * 0.4;
                 commands.queue(spawn_particle(
                     cube.clone(),
                     material.clone(),
@@ -498,7 +479,7 @@ pub fn show_crashes(
         }
         let spark = looks.material(&mut materials, SPARK, true);
         for _ in 0..(CRASH_SPARKS * hard) as usize {
-            let out = any_way(&mut rng) + Vec3::Y * 0.3;
+            let out = scatter(&mut rng, -1.0) + Vec3::Y * 0.3;
             commands.queue(spawn_particle(
                 cube.clone(),
                 spark.clone(),
@@ -514,7 +495,7 @@ pub fn show_crashes(
             for puff in 0..(FIREBALL * power) as usize {
                 // the fire first, then the smoke it leaves, which lasts and rises
                 let burns = puff % 5 < 3;
-                let out = any_way(&mut rng).normalize_or(Vec3::Y);
+                let out = scatter(&mut rng, -1.0).normalize_or(Vec3::Y);
                 let up = -gravity_at(&world.blocks, *at).normalize_or_zero();
                 let (material, lifetime, size, way) = if burns {
                     let way = (out + up * 0.5) * rng.gen_range(4.0..18.0);
@@ -547,7 +528,7 @@ pub fn show_crashes(
         let dust = looks.material(&mut materials, colour_of(ground.id), false);
         let down = gravity_at(&world.blocks, *at).normalize_or(Vec3::NEG_Y);
         for _ in 0..(CRASH_DUST * hard) as usize {
-            let way = any_way(&mut rng);
+            let way = scatter(&mut rng, -1.0);
             // out along the ground, and up a little
             let out = (way - down * way.dot(down)).normalize_or_zero();
             let lift = -down * rng.gen_range(0.1..0.6);

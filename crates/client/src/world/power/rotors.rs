@@ -82,6 +82,8 @@ pub struct Rotor {
     pub kind: RotorKind,
     /// Whether its block receives the signal, which stops it on the server: it stands still.
     pub stopped: bool,
+    /// Whether every chunk it reads was there to read.
+    whole: bool,
 }
 
 impl Rotor {
@@ -98,12 +100,15 @@ impl Rotor {
             },
             _ => return None,
         };
-        Some(Self {
+        let mut rotor = Self {
             at,
             facing,
             kind,
             stopped: signal::power_at(world, at) > 0,
-        })
+            whole: false,
+        };
+        rotor.whole = rotor.sees_all(world);
+        Some(rotor)
     }
 
     /// The cube of the blocks whose change may change what it reads, as its centre and its
@@ -123,22 +128,26 @@ impl Rotor {
         (pos - centre).abs().max_element() <= reach
     }
 
+    /// Whether every chunk it reads is there in `world`.
+    fn sees_all(&self, world: &ChunkMap) -> bool {
+        let (centre, reach) = self.reach();
+        let low = global_block_to_chunk_pos(&(centre - IVec3::splat(reach)));
+        let high = global_block_to_chunk_pos(&(centre + IVec3::splat(reach)));
+        (low.x..=high.x).all(|x| {
+            (low.y..=high.y)
+                .all(|y| (low.z..=high.z).all(|z| world.chunk(IVec3::new(x, y, z)).is_some()))
+        })
+    }
+
     /// Whether what it read still holds for `block` in `world` while no block near it changed:
-    /// `block` is still that rotor, and every chunk it reads was there to read.
+    /// `block` is still that rotor, and every chunk it reads was there to read, and is.
     fn holds_for(&self, world: &ChunkMap, block: &BlockData) -> bool {
         let same = matches!(
             (self.kind, block.id.power()),
             (RotorKind::Blades { .. }, Some(PowerKind::Wind))
                 | (RotorKind::Paddles { .. }, Some(PowerKind::WaterWheel))
         );
-        let (centre, reach) = self.reach();
-        let low = global_block_to_chunk_pos(&(centre - IVec3::splat(reach)));
-        let high = global_block_to_chunk_pos(&(centre + IVec3::splat(reach)));
-        same && self.facing == block.direction.offset()
-            && (low.x..=high.x).all(|x| {
-                (low.y..=high.y)
-                    .all(|y| (low.z..=high.z).all(|z| world.chunk(IVec3::new(x, y, z)).is_some()))
-            })
+        same && self.facing == block.direction.offset() && self.whole && self.sees_all(world)
     }
 
     /// Where it turns about: the centre of the cell ahead of a turbine, of a wheel's axle.
@@ -194,17 +203,14 @@ fn has_rotor(block: &BlockData) -> bool {
     )
 }
 
-/// The rotors of `world` within `radius` blocks of `eye`, the nearest first, `most` at most, with
-/// what each reads around it: what it read in `known`, the rotors found before, while that still
-/// holds (`Rotor::holds_for`), read again else. Looks only in the chunks about `eye` whose palette
-/// may hold one.
-pub fn nearest_rotors(
+/// The blocks of `world` that are `wanted` within `radius` blocks of `eye`, the nearest first.
+/// Looks only in the chunks about `eye` whose palette may hold one.
+pub(crate) fn blocks_near(
     world: &ChunkMap,
     eye: Vec3,
     radius: f32,
-    most: usize,
-    known: &[Rotor],
-) -> Vec<Rotor> {
+    wanted: impl Fn(&BlockData) -> bool,
+) -> Vec<(IVec3, BlockData)> {
     let reach = (radius / CHUNK_SIZE as f32).ceil() as i32;
     let centre = global_block_to_chunk_pos(&eye.floor().as_ivec3());
     let mut found: Vec<(f32, IVec3, BlockData)> = Vec::new();
@@ -214,12 +220,12 @@ pub fn nearest_rotors(
                 let chunk_pos = centre + IVec3::new(x, y, z);
                 let Some(chunk) = world
                     .chunk(chunk_pos)
-                    .filter(|chunk| chunk.may_hold(|block| block.is_some_and(has_rotor)))
+                    .filter(|chunk| chunk.may_hold(|block| block.is_some_and(&wanted)))
                 else {
                     continue;
                 };
                 let base = chunk_pos * CHUNK_SIZE;
-                for (local, block) in chunk.iter().filter(|(_, block)| has_rotor(block)) {
+                for (local, block) in chunk.iter().filter(|(_, block)| wanted(block)) {
                     let at = base + local;
                     let distance = (at.as_vec3() + 0.5).distance(eye);
                     if distance <= radius {
@@ -230,10 +236,26 @@ pub fn nearest_rotors(
         }
     }
     found.sort_by(|a, b| a.0.total_cmp(&b.0));
-    found.truncate(most);
     found
         .into_iter()
-        .filter_map(|(_, at, block)| {
+        .map(|(_, at, block)| (at, block))
+        .collect()
+}
+
+/// The rotors of `world` within `radius` blocks of `eye`, the nearest first, `most` at most, with
+/// what each reads around it: what it read in `known`, the rotors found before, while that still
+/// holds (`Rotor::holds_for`), read again else.
+pub fn nearest_rotors(
+    world: &ChunkMap,
+    eye: Vec3,
+    radius: f32,
+    most: usize,
+    known: &[Rotor],
+) -> Vec<Rotor> {
+    blocks_near(world, eye, radius, has_rotor)
+        .into_iter()
+        .take(most)
+        .filter_map(|(at, block)| {
             let kept = known
                 .iter()
                 .find(|rotor| rotor.at == at && rotor.holds_for(world, &block));
@@ -568,6 +590,7 @@ mod tests {
             facing: IVec3::NEG_Z,
             kind: RotorKind::Blades { blocked: false },
             stopped: false,
+            whole: true,
         };
         let blocked = Rotor {
             kind: RotorKind::Blades { blocked: true },
@@ -721,6 +744,7 @@ mod tests {
             facing,
             kind: RotorKind::Blades { blocked: true },
             stopped: false,
+            whole: true,
         };
         let known = [
             stale(kept, north.offset()),
@@ -733,6 +757,35 @@ mod tests {
         assert_eq!(kind(turned), RotorKind::Blades { blocked: false });
         assert_eq!(kind(new), RotorKind::Blades { blocked: false });
         assert_eq!(kind(edge), RotorKind::Blades { blocked: false });
+    }
+
+    /// The bug caught: a turbine seen at the edge of the loaded chunks turning on through the
+    /// wall that came with the next one.
+    #[test]
+    fn a_rotor_reads_again_once_the_chunk_missing_around_it_is_there() {
+        let high = SEA_LEVEL + WIND_FULL_HEIGHT;
+        let away = BlockDirection::Back;
+        let turbine = IVec3::new(0, high, 15);
+        let world_up_to = |z: i32| {
+            let (low, top) = (
+                IVec3::new(-16, high - 16, -16),
+                IVec3::new(15, high + 15, z),
+            );
+            let mut world = ChunkMap::with_loaded_region(low, top);
+            world.set_block(turbine, BlockData::new(BlockId::WindTurbine, away));
+            world
+        };
+        let eye = turbine.as_vec3();
+        let rotors =
+            |world: &ChunkMap, known: &[Rotor]| nearest_rotors(world, eye, 10.0, MAX_ROTORS, known);
+        let known = rotors(&world_up_to(15), &[]);
+        assert_eq!(known[0].kind, RotorKind::Blades { blocked: false });
+
+        let mut world = world_up_to(31);
+        let wall = turbine + away.offset();
+        world.set_block(wall, BlockData::new(BlockId::Stone, away));
+        let found = rotors(&world, &known);
+        assert_eq!(found[0].kind, RotorKind::Blades { blocked: true });
     }
 
     /// A turbine whose disk is blocked (by the ground, a wall, another rotor) stands still: its
@@ -751,6 +804,7 @@ mod tests {
             facing: IVec3::NEG_Z,
             kind: RotorKind::Blades { blocked },
             stopped: false,
+            whole: true,
         };
         let (free, blocked) = (rotor(0, false), rotor(10, true));
         app.insert_resource(NearRotors(vec![free, blocked]));

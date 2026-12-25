@@ -67,7 +67,6 @@ impl Default for Pilot {
 #[derive(Clone, Copy, Debug)]
 pub struct Ride {
     pub ship: VehicleId,
-    revision: u64,
     /// Whether the player sits at its helm.
     pub steers: bool,
     /// Whether the mouse turns the view alone: the free look key is held, or the ship is moored.
@@ -92,7 +91,6 @@ impl Ride {
         };
         Self {
             ship,
-            revision: vehicle.revision(),
             steers,
             free: !steers,
             nose: turn,
@@ -253,7 +251,6 @@ pub fn ride_ships(
             Ride::new(id, vehicle, steers, view)
         }
     };
-    ride.revision = vehicle.revision();
     let playing = *ui_mode == UIMode::Closed && steers;
     let held = |action| playing && is_action_pressed(action, &keys, &key_map);
     let pressed = |action| playing && is_action_just_pressed(action, &keys, &key_map);

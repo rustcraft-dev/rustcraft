@@ -345,11 +345,13 @@ fn folded_leg(vehicle: &Vehicle, axes: &Axes, block: &BlockData) -> Quat {
     Quat::from_rotation_arc(modules::LEG_FOOT.normalize(), lying)
 }
 
-/// The modules drawn of a vehicle: those of which blocks, under which entity.
+/// The modules drawn of a vehicle: those of which blocks, under which entity, and the axes of the
+/// vehicle they were drawn for.
 #[derive(Default)]
 pub(super) struct Placed {
     revision: u64,
     root: Option<Entity>,
+    axes: Axes,
     modules: HashMap<IVec3, (BlockData, Entity)>,
 }
 
@@ -381,21 +383,25 @@ pub(super) fn place_modules(
             .blocks()
             .filter(|(_, block)| has_model(block.id))
             .collect();
+        let parts = parts_of(vehicle.blocks());
+        let axes = Axes::of(&parts);
+        // a helm turned gives every jet another way to push
+        let turned = drawn.axes != axes;
+        drawn.axes = axes;
         drawn.modules.retain(|cell, (block, entity)| {
             // a battery that fills or a booster that burns changes its block, not its model; a
             // hull painted is drawn again
-            let stays = cores.get(cell).is_some_and(|now| {
-                (now.id, now.direction) == (block.id, block.direction)
-                    && facing(now) == facing(block)
-                    && Livery::of(now) == Livery::of(block)
-            });
+            let stays = !turned
+                && cores.get(cell).is_some_and(|now| {
+                    (now.id, now.direction) == (block.id, block.direction)
+                        && facing(now) == facing(block)
+                        && Livery::of(now) == Livery::of(block)
+                });
             if !stays {
                 commands.entity(*entity).despawn();
             }
             stays
         });
-        let parts = parts_of(vehicle.blocks());
-        let axes = Axes::of(&parts);
         for (cell, block) in cores {
             if drawn.modules.contains_key(&cell) {
                 continue;
@@ -1145,4 +1151,39 @@ fn unturned(part: Part, vehicle: &Vehicle, v: Vec3) -> Vec3 {
     vehicle
         .block(part.cell)
         .map_or(v, |block| modules::axes(block).transpose() * v)
+}
+
+#[cfg(test)]
+mod tests {
+    use shared::vehicles::parts::facing_block;
+    use shared::vehicles::VehiclePose;
+
+    use super::*;
+
+    #[test]
+    fn the_jets_drawn_follow_a_helm_placed_again_the_other_way() {
+        const SHIP: VehicleId = VehicleId(1);
+        let helm = |facing: IVec3| facing_block(BlockId::VehicleCockpit, facing);
+        let engine = facing_block(BlockId::RocketNozzle, IVec3::Z);
+        let mut world = World::new();
+        let root = world.spawn_empty().id();
+        world.insert_resource(VehicleMeshes::with_root(SHIP, root));
+        let mut map = ClientWorldMap::default();
+        let blocks = [(IVec3::ZERO, helm(IVec3::NEG_Z)), (IVec3::Z, engine)];
+        let ship = Vehicle::from_blocks(blocks, VehiclePose::at(Vec3::ZERO));
+        map.blocks.vehicles_mut().insert(SHIP, ship);
+        world.insert_resource(map);
+        let place = world.register_system(place_modules);
+        let ways = |world: &mut World| -> Vec<Option<Way>> {
+            world.run_system(place).unwrap();
+            let mut modules = world.query::<&ShipModule>();
+            modules.iter(world).map(|module| module.way).collect()
+        };
+        assert_eq!(ways(&mut world), [Some(Way::Ahead)]);
+
+        let mut map = world.resource_mut::<ClientWorldMap>();
+        let ship = map.blocks.vehicles_mut().get_mut(SHIP).unwrap();
+        ship.put_blocks(&[(IVec3::ZERO, Some(helm(IVec3::Z)))]);
+        assert_eq!(ways(&mut world), [Some(Way::Back)]);
+    }
 }

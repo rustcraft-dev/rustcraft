@@ -45,6 +45,18 @@ pub struct VehicleMeshes {
 pub struct VehicleRoot;
 
 impl VehicleMeshes {
+    /// One vehicle drawn, under the entity `root`.
+    #[cfg(test)]
+    pub(super) fn with_root(id: VehicleId, root: Entity) -> Self {
+        let drawn = Drawn {
+            root: Some(root),
+            ..default()
+        };
+        Self {
+            drawn: HashMap::from([(id, drawn)]),
+        }
+    }
+
     /// The entities of the meshes of the blocks of the vehicle `id`.
     pub fn blocks_of(&self, id: VehicleId) -> Vec<Entity> {
         self.drawn.get(&id).map_or_else(Vec::new, |drawn| {

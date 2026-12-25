@@ -14,12 +14,12 @@ use bevy::light::{NotShadowCaster, NotShadowReceiver};
 use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
 use shared::vehicles::mooring::{cleat_point, point_on, post_point, sag, surface_over};
-use shared::world::{global_block_to_chunk_pos, BlockId, ChunkMap};
-use shared::CHUNK_SIZE;
+use shared::world::{BlockId, ChunkMap};
 
 use super::sea::SeaNow;
 use crate::state::GameState;
 use crate::visibility::shown_if;
+use crate::world::power::rotors::blocks_near;
 use crate::world::rendering::graphics::daylight;
 use crate::world::time::{local_clock, ClientTime, LocalHour};
 use crate::world::ClientWorldMap;
@@ -148,30 +148,12 @@ fn beam_mesh() -> Mesh {
 
 /// The cells holding `id` in the chunks within `reach` of `eye`.
 pub(crate) fn cells_of(world: &ChunkMap, id: BlockId, eye: Vec3, reach: f32) -> Vec<IVec3> {
-    let size = CHUNK_SIZE;
-    let middle = global_block_to_chunk_pos(&eye.floor().as_ivec3());
-    let chunks = (reach / size as f32).ceil() as i32;
-    let mut found = Vec::new();
-    for x in -chunks..=chunks {
-        for y in -chunks..=chunks {
-            for z in -chunks..=chunks {
-                let at = middle + IVec3::new(x, y, z);
-                let Some(chunk) = world.chunk(at) else {
-                    continue;
-                };
-                if !chunk.may_hold(|block| block.is_some_and(|block| block.id == id)) {
-                    continue;
-                }
-                found.extend(
-                    (chunk.iter())
-                        .filter(|(_, block)| block.id == id)
-                        .map(|(local, _)| at * size + local)
-                        .filter(|cell| cell.as_vec3().distance(eye) <= reach),
-                );
-            }
-        }
-    }
-    found
+    // `blocks_near` measures to the middle of the cells, this to their corner
+    blocks_near(world, eye, reach + 1.0, |block| block.id == id)
+        .into_iter()
+        .map(|(cell, _)| cell)
+        .filter(|cell| cell.as_vec3().distance(eye) <= reach)
+        .collect()
 }
 
 /// Looks for the buoys and lanterns near the camera once a second: gives each a float or beams,

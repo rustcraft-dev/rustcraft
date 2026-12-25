@@ -11,9 +11,9 @@ use bevy::prelude::*;
 use rand::Rng;
 use shared::world::power::{state, PowerKind};
 use shared::world::rooms::generator_cell;
-use shared::world::{global_block_to_chunk_pos, BlockData, BlockId, ChunkMap};
-use shared::CHUNK_SIZE;
+use shared::world::{BlockData, BlockId, ChunkMap};
 
+use super::rotors::blocks_near;
 use crate::camera::CameraController;
 use crate::portal::particles::spawn_particle;
 use crate::ui::hud::minimap::colors::MinimapColors;
@@ -109,35 +109,11 @@ fn may_be_busy(id: BlockId) -> bool {
 }
 
 /// The busy devices of `world` within `radius` blocks of `eye`, the nearest first, `most` at
-/// most. Looks only in the chunks about `eye` whose palette may hold one.
+/// most.
 pub fn busy_devices(world: &ChunkMap, eye: Vec3, radius: f32, most: usize) -> Vec<(IVec3, Busy)> {
-    let reach = (radius / CHUNK_SIZE as f32).ceil() as i32;
-    let centre = global_block_to_chunk_pos(&eye.floor().as_ivec3());
-    let mut found: Vec<(f32, IVec3, BlockData)> = Vec::new();
-    for x in -reach..=reach {
-        for y in -reach..=reach {
-            for z in -reach..=reach {
-                let chunk_pos = centre + IVec3::new(x, y, z);
-                let Some(chunk) = world.chunk(chunk_pos).filter(|chunk| {
-                    chunk.may_hold(|block| block.is_some_and(|b| may_be_busy(b.id)))
-                }) else {
-                    continue;
-                };
-                let base = chunk_pos * CHUNK_SIZE;
-                for (local, block) in chunk.iter().filter(|(_, b)| may_be_busy(b.id)) {
-                    let at = base + local;
-                    let distance = (at.as_vec3() + 0.5).distance(eye);
-                    if distance <= radius {
-                        found.push((distance, at, *block));
-                    }
-                }
-            }
-        }
-    }
-    found.sort_by(|a, b| a.0.total_cmp(&b.0));
-    found
+    blocks_near(world, eye, radius, |block| may_be_busy(block.id))
         .into_iter()
-        .filter_map(|(_, at, block)| Some((at, Busy::of(world, at, &block)?)))
+        .filter_map(|(at, block)| Some((at, Busy::of(world, at, &block)?)))
         .take(most)
         .collect()
 }
@@ -227,7 +203,7 @@ pub(crate) fn count(rate: f32, secs: f32, rng: &mut impl Rng) -> usize {
 }
 
 /// A direction about at random, its parts in -1..1, `up` the least it goes up.
-fn scatter(rng: &mut impl Rng, up: f32) -> Vec3 {
+pub(crate) fn scatter(rng: &mut impl Rng, up: f32) -> Vec3 {
     Vec3::new(
         rng.gen_range(-1.0..1.0),
         rng.gen_range(up..1.0),
