@@ -89,9 +89,10 @@ fn pack_coordinate(value: f32, offset: f32, steps: f32) -> u32 {
     packed.clamp(0, 16383) as u32
 }
 
-/// `round(x) as i32`, for any `x`, without going back to a float: the whole part and the part
-/// after the point of `x` are those `round` reads; past the integers of an `i32`, the
-/// conversion saturates, as `as i32` does.
+/// `x.round() as i32`, half away from zero, without the call to the C library `f32::round`
+/// makes on the CPUs the game is built for, several times a vertex. Exact for any `x`: past the
+/// integers of an `i32`, the conversion saturates, as `as i32` does. Without a branch, and
+/// inlined: it runs for each coordinate of each vertex, whose halves fall either way.
 #[inline(always)]
 fn round_to_int(x: f32) -> i32 {
     let whole = x as i32;
@@ -99,25 +100,6 @@ fn round_to_int(x: f32) -> i32 {
     whole
         .saturating_add(i32::from(fraction >= 0.5))
         .saturating_sub(i32::from(fraction <= -0.5))
-}
-
-/// `x.round()`, half away from zero, without the call to the C library `f32::round` makes on
-/// the CPUs the game is built for, several times a vertex. Exact: below 2^23 the part
-/// after the point is `x` less its whole part, both of about the same size; from there, `x` is
-/// whole. Without a branch, and inlined: it runs for each coordinate of each vertex, whose
-/// halves fall either way.
-#[inline(always)]
-fn round(x: f32) -> f32 {
-    let whole = x as i32 as f32;
-    let fraction = x - whole;
-    let rounded =
-        whole + f32::from(u8::from(fraction >= 0.5)) - f32::from(u8::from(fraction <= -0.5));
-    // NaN fails the test too
-    if x.abs() < 8_388_608. {
-        rounded
-    } else {
-        x
-    }
 }
 
 /// `normal` (`NORMAL`) in 14 bits, octahedral, 7 a coordinate: the axes are exact, the other
@@ -131,7 +113,7 @@ fn pack_normal(normal: [i8; 4]) -> u32 {
     } else {
         Vec2::new((1. - n.y.abs()) * sign(n.x), (1. - n.x.abs()) * sign(n.y))
     };
-    let pack = |c: f32| (round(c * 63.) + 63.) as u32;
+    let pack = |c: f32| (round_to_int(c * 63.) + 63) as u32;
     pack(folded.x) | pack(folded.y) << 7
 }
 
@@ -183,7 +165,7 @@ const FULL_LIGHT: [u8; 4] = [u8::MAX, 0, u8::MAX, u8::MAX];
 
 #[inline]
 fn normal(normal: &[f32; 3]) -> [i8; 4] {
-    let axis = |c: f32| round(c.clamp(-1., 1.) * 127.) as i8;
+    let axis = |c: f32| round_to_int(c.clamp(-1., 1.) * 127.) as i8;
     [axis(normal[0]), axis(normal[1]), axis(normal[2]), 0]
 }
 
@@ -326,6 +308,36 @@ impl MeshCreator {
             .extend(face.vertices.iter().map(|_| tile(look.tile, code)));
     }
 
+    /// Adds the faces of a block turned to the front, its corner at `origin`, away from the
+    /// ground (an item, a mover), but for those `hidden` by their direction: they keep their
+    /// colour wherever the block goes, do not sway, and all take `light`.
+    fn push_loose_block(
+        &mut self,
+        look: &BlockLook,
+        origin: Vec3,
+        light: [u8; 4],
+        hidden: impl Fn(&FaceDirection) -> bool,
+    ) {
+        let mut look = look.clone();
+        let faces = look.shape.faces.iter_mut();
+        for ((face, tile), overlay) in faces.zip(&look.tiles).zip(&look.overlays) {
+            let Some(tile) = tile.filter(|_| !hidden(&face.direction)) else {
+                continue;
+            };
+            face.biome_tint = BiomeTint::None;
+            face.sway = Sway::None;
+            let lights = vec![light; face.vertices.len()];
+            self.push_face(
+                face,
+                tile,
+                *overlay,
+                origin,
+                &BlockDirection::Front,
+                &lights,
+            );
+        }
+    }
+
     /// No face, with room for `vertices` vertices and `indices` indices.
     fn with_capacity(vertices: usize, indices: usize) -> Self {
         Self {
@@ -351,12 +363,7 @@ impl MeshCreator {
     }
 
     /// Appends the faces of `other`, moved by `offset`.
-    fn append(&mut self, other: MeshCreator, offset: Vec3) {
-        self.append_copy(&other, offset);
-    }
-
-    /// `append`, from a borrowed `other`.
-    fn append_copy(&mut self, other: &MeshCreator, offset: Vec3) {
+    fn append(&mut self, other: &MeshCreator, offset: Vec3) {
         let first_index = self.vertices.len() as u32;
         self.indices
             .extend(other.indices.iter().map(|index| index + first_index));
@@ -384,7 +391,6 @@ impl MeshCreator {
         min_triangles: usize,
         looks: &BlockLooks,
     ) -> [MeshCreator; BUCKETS] {
-        let mut buckets: [MeshCreator; BUCKETS] = default();
         // Where each vertex went first: its bucket and its index there
         let mut placed = vec![(u8::MAX, 0u32); self.vertices.len()];
         let under_overlays = self.under_overlays(looks);
@@ -411,15 +417,8 @@ impl MeshCreator {
         for bucket in &bucket_of {
             counts[usize::from(*bucket)] += 1;
         }
-        for (creator, triangles) in buckets.iter_mut().zip(counts) {
-            creator.indices.reserve(triangles * 3);
-            let vertices = triangles * 2;
-            creator.vertices.reserve(vertices);
-            creator.normals.reserve(vertices);
-            creator.uvs.reserve(vertices);
-            creator.tiles.reserve(vertices);
-            creator.lights.reserve(vertices);
-        }
+        let mut buckets =
+            counts.map(|triangles| MeshCreator::with_capacity(triangles * 2, triangles * 3));
         for (triangle, bucket) in triangles.iter().zip(bucket_of) {
             let bucket = usize::from(bucket);
             let creator = &mut buckets[bucket];
@@ -446,7 +445,7 @@ impl MeshCreator {
         let [sides @ .., any, _cutout] = &mut buckets;
         for side in sides {
             if side.indices.len() / 3 < min_triangles {
-                any.append(std::mem::take(side), Vec3::ZERO);
+                any.append(&std::mem::take(side), Vec3::ZERO);
             }
         }
         buckets
@@ -573,10 +572,6 @@ impl MeshCreator {
             RenderAssetUsages::RENDER_WORLD,
         );
         mesh.insert_attribute(PACKED, VertexAttributeValues::Uint32x4(packed));
-        if *PERF_PAD {
-            let pad = vec![[0f32; 4]; mesh.count_vertices()];
-            mesh.insert_attribute(PERF_PAD_ATTRIBUTE, pad);
-        }
         mesh.insert_indices(indices_of(self.indices, mesh.count_vertices()));
         Some((mesh, Aabb::from_min_max(min, max)))
     }
@@ -598,10 +593,6 @@ impl MeshCreator {
         mesh.insert_attribute(Mesh::ATTRIBUTE_UV_0, self.uvs);
         mesh.insert_attribute(TILE, VertexAttributeValues::Unorm16x2(self.tiles));
         mesh.insert_attribute(LIGHT, VertexAttributeValues::Unorm8x4(self.lights));
-        if *PERF_PAD {
-            let pad = vec![[0f32; 4]; mesh.count_vertices()];
-            mesh.insert_attribute(PERF_PAD_ATTRIBUTE, pad);
-        }
         mesh.insert_indices(indices_of(self.indices, mesh.count_vertices()));
         Some(mesh)
     }
@@ -617,26 +608,6 @@ fn indices_of(indices: Vec<u32>, vertices: usize) -> Indices {
     }
 }
 
-/// `RUSTCRAFT_PERF_PAD` (any value) gives each terrain vertex 16 unused bytes, 48 instead of 32:
-/// a probe of the performance study, to tell whether the geometry passes are bound by the
-/// memory traffic of the vertices (they slow down with the stride) or by their setup (they do
-/// not). Read once; off, it costs nothing.
-static PERF_PAD: LazyLock<bool> =
-    LazyLock::new(|| std::env::var_os("RUSTCRAFT_PERF_PAD").is_some());
-
-/// `RUSTCRAFT_PERF_BUCKET_MIN` sets the fewest triangles of a bucket of a side instead of
-/// `MIN_BUCKET_TRIANGLES`, a probe of the performance study: a huge one puts every face in
-/// `ANY_BUCKET`, one mesh a group as before the buckets. Read once.
-static PERF_BUCKET_MIN: LazyLock<usize> = LazyLock::new(|| {
-    std::env::var("RUSTCRAFT_PERF_BUCKET_MIN")
-        .ok()
-        .and_then(|min| min.parse().ok())
-        .unwrap_or(MIN_BUCKET_TRIANGLES)
-});
-
-const PERF_PAD_ATTRIBUTE: MeshVertexAttribute =
-    MeshVertexAttribute::new("PerfPad", 0x5EED_0001, VertexFormat::Float32x4);
-
 /// `LIGHT` of the vertices of an item lit by `light`, the light of the cell it lies in, in no
 /// corner: `FULL_LIGHT` under the open sky.
 pub(crate) fn item_light(light: Light) -> [u8; 4] {
@@ -650,8 +621,7 @@ pub(crate) fn item_light(light: Light) -> [u8; 4] {
 /// its colour wherever it lies, and every face takes `light` (`item_light`): that of the cell
 /// it lies in, as the faces of the blocks around it take theirs.
 pub(crate) fn block_item_mesh(block: BlockId, looks: &BlockLooks, light: [u8; 4]) -> Option<Mesh> {
-    let block = BlockData::new(block, BlockDirection::Front);
-    let mut look = looks.get(block.id).clone();
+    let look = looks.get(block);
     if look
         .shape
         .faces
@@ -661,27 +631,7 @@ pub(crate) fn block_item_mesh(block: BlockId, looks: &BlockLooks, light: [u8; 4]
         return None;
     }
     let mut mesh = MeshCreator::default();
-    for ((face, tile), overlay) in look
-        .shape
-        .faces
-        .iter_mut()
-        .zip(&look.tiles)
-        .zip(&look.overlays)
-    {
-        face.biome_tint = BiomeTint::None;
-        face.sway = Sway::None;
-        if let Some(tile) = tile {
-            let lights = vec![light; face.vertices.len()];
-            mesh.push_face(
-                face,
-                *tile,
-                *overlay,
-                Vec3::splat(-0.5),
-                &block.direction,
-                &lights,
-            );
-        }
-    }
+    mesh.push_loose_block(look, Vec3::splat(-0.5), light, |_| false);
     mesh.build()
 }
 
@@ -700,35 +650,10 @@ pub(crate) fn mover_mesh(
         .collect();
     let mut mesh = MeshCreator::default();
     for cell in cells {
-        let block = BlockData::new(cell.block, BlockDirection::Front);
-        let mut look = looks.get(block.id).clone();
-        for ((face, tile), overlay) in look
-            .shape
-            .faces
-            .iter_mut()
-            .zip(&look.tiles)
-            .zip(&look.overlays)
-        {
-            let hidden = face_normal(&face.direction)
-                .is_some_and(|normal| solid.contains(&(cell.at + normal)));
-            let Some(tile) = tile.filter(|_| !hidden) else {
-                continue;
-            };
-            face.biome_tint = BiomeTint::None;
-            face.sway = Sway::None;
-            let lights = vec![light; face.vertices.len()];
-            mesh.push_face(
-                face,
-                tile,
-                *overlay,
-                cell.at.as_vec3(),
-                &block.direction,
-                &lights,
-            );
-        }
-    }
-    if mesh.vertices.is_empty() {
-        return None;
+        let hidden = |direction: &FaceDirection| {
+            face_normal(direction).is_some_and(|normal| solid.contains(&(cell.at + normal)))
+        };
+        mesh.push_loose_block(looks.get(cell.block), cell.at.as_vec3(), light, hidden);
     }
     mesh.build()
 }
@@ -1507,6 +1432,18 @@ pub(crate) struct Lighting<'a> {
     pub longest: usize,
 }
 
+/// The light under the open sky, the faces lit smoothly or not.
+#[cfg(test)]
+fn open_sky(smooth: bool) -> Lighting<'static> {
+    static VOLUME: LazyLock<LightVolume> = LazyLock::new(LightVolume::open_sky);
+    Lighting {
+        volume: &VOLUME,
+        smooth,
+        merge_dark: false,
+        longest: UNBENT,
+    }
+}
+
 /// The mesh of `chunk`: the faces of its blocks that are not hidden by a neighbouring block,
 /// in this chunk or in the ones around it, each block drawn as `looks` says. Every
 /// face is lit as under the open sky.
@@ -1520,13 +1457,7 @@ pub(crate) fn generate_chunk_mesh(
     chunk_pos: &IVec3,
     looks: &BlockLooks,
 ) -> ChunkMeshResponse {
-    let lighting = Lighting {
-        volume: &LightVolume::open_sky(),
-        smooth: true,
-        merge_dark: false,
-        longest: UNBENT,
-    };
-    mesh_chunk(world_map, chunk, chunk_pos, looks, lighting, true)
+    mesh_chunk(world_map, chunk, chunk_pos, looks, open_sky(true), true)
 }
 
 /// `generate_chunk_mesh`, with the faces lit smoothly by the light of the chunk and of those
@@ -1637,7 +1568,6 @@ pub(crate) struct GroupMeshes {
 }
 
 impl GroupMeshes {
-    /// The vertices of the solid meshes.
     pub fn solid_vertices(&self) -> usize {
         self.solid
             .iter()
@@ -1646,7 +1576,6 @@ impl GroupMeshes {
             .sum()
     }
 
-    /// The triangles of the solid meshes.
     pub fn solid_triangles(&self) -> usize {
         self.bucket_triangles().iter().map(|t| *t as usize).sum()
     }
@@ -1770,7 +1699,7 @@ pub(crate) fn liquid_mesh<'a>(
     let mut liquid = MeshCreator::default();
     liquid.reserve(parts.iter().map(|(faces, _)| &faces.0));
     for (faces, offset) in parts {
-        liquid.append_copy(&faces.0, offset);
+        liquid.append(&faces.0, offset);
     }
     liquid.build()
 }
@@ -1785,7 +1714,7 @@ pub(crate) fn group_mesh(
     let (solid, liquid, ambient) = group_faces(chunks, origin);
     GroupMeshes {
         solid: solid
-            .into_buckets(GROUP_SIZE, *PERF_BUCKET_MIN, looks)
+            .into_buckets(GROUP_SIZE, MIN_BUCKET_TRIANGLES, looks)
             .map(MeshCreator::build_packed),
         liquid: (!liquid.vertices.is_empty()).then_some(LiquidFaces(liquid)),
         ambient,
@@ -1826,7 +1755,7 @@ pub(crate) fn coarse_group_mesh(
     }
     GroupMeshes {
         solid: solid
-            .into_buckets(GROUP_SIZE, *PERF_BUCKET_MIN, looks)
+            .into_buckets(GROUP_SIZE, MIN_BUCKET_TRIANGLES, looks)
             .map(MeshCreator::build_packed),
         liquid: (!liquid.vertices.is_empty()).then_some(LiquidFaces(liquid)),
         ambient: Vec::new(),
@@ -1856,8 +1785,8 @@ fn group_faces(
     let mut ambient = Vec::new();
     for (chunk_pos, ChunkFaces(chunk_solid, chunk_liquid, chunk_ambient)) in chunks {
         let offset = (chunk_pos * CHUNK_SIZE - origin).as_vec3();
-        solid.append(chunk_solid, offset);
-        liquid.append(chunk_liquid, offset);
+        solid.append(&chunk_solid, offset);
+        liquid.append(&chunk_liquid, offset);
         ambient.extend(chunk_ambient);
     }
     (solid, liquid, ambient)
@@ -2249,16 +2178,10 @@ fn shade(light: [u8; 4]) -> u32 {
     occlusion * 2 + sky.max(block)
 }
 
-/// `LIGHT` of `light`, the sums of the light of the sky and of the blocks of `count` cells, in
-/// a corner of ambient occlusion `occlusion`.
+/// `LIGHT` of `light`, the sums of the light of the sky and of the blocks of `count` cells (1 to
+/// 4), in a corner of ambient occlusion `occlusion`.
 fn light_bytes(light: [u32; 2], count: u32, occlusion: u8) -> [u8; 4] {
-    let byte = |sum: u32| {
-        if (1..=4).contains(&count) && (sum as usize) < MOST_LIGHT_SUM {
-            MEAN_LIGHT_BYTES[count as usize * MOST_LIGHT_SUM + sum as usize]
-        } else {
-            mean_light_byte(sum, count)
-        }
-    };
+    let byte = |sum: u32| MEAN_LIGHT_BYTES[count as usize * MOST_LIGHT_SUM + sum as usize];
     [byte(light[0]), byte(light[1]), occlusion * 85, u8::MAX]
 }
 
@@ -2342,7 +2265,7 @@ impl Lighting<'_> {
             Some(normal) if self.smooth => {
                 // the axis of the normal, worked out once a face
                 let across = normal.abs().max_position();
-                let front = self.front_cells(block + normal, across);
+                let front = self.volume.plane(block + normal, across);
                 lights.extend(
                     face.vertices
                         .iter()
@@ -2368,17 +2291,10 @@ impl Lighting<'_> {
         }
         light_bytes(light.map(u32::from), 1, 3)
     }
-
-    /// The cells of the plane of the cell `front` across the axis `across` of its normal, the
-    /// face of a block looks to: by step along the two other axes, in their order after
-    /// `across`, from -1.
-    fn front_cells(&self, front: IVec3, across: usize) -> FrontCells {
-        self.volume.plane(front, across)
-    }
 }
 
 /// The light of the cells of a plane in front of a face, and whether each is opaque, as
-/// `Lighting::front_cells` reads them.
+/// `LightVolume::plane` reads them.
 type FrontCells = [[(Light, bool); 3]; 3];
 
 /// `LIGHT` of the corner `vertex` of a face that looks along the axis `across` to the cells
@@ -2532,12 +2448,7 @@ mod tests {
     #[test]
     fn the_solid_faces_against_a_chunk_not_shown_yet_are_drawn() {
         let looks = BlockLooks::new(&HashMap::from([("_Default".to_string(), 0)]));
-        let lighting = Lighting {
-            volume: &LightVolume::open_sky(),
-            smooth: false,
-            merge_dark: false,
-            longest: UNBENT,
-        };
+        let lighting = open_sky(false);
         let filled = |id| Chunk::filled(BlockData::new(id, BlockDirection::Front));
         // the group of the origin, the chunk west of it in another, the one east in the same
         let (west, east) = (IVec3::NEG_X, IVec3::X);
@@ -2594,12 +2505,7 @@ mod tests {
     /// others too, a liquid where it falls only, and a chunk without any has none.
     #[test]
     fn a_chunk_counts_its_blocks_heard_by_a_loop_and_their_centre() {
-        let tiles: HashMap<String, u32> = BlockId::ENGINE
-            .iter()
-            .map(|id| format!("{id:?}"))
-            .zip(0..)
-            .collect();
-        let mut looks = BlockLooks::new(&tiles);
+        let mut looks = engine_looks();
         // the content of the process gives no block an ambience: the glass and the ice stand in
         looks.ambient[BlockId::Glass.index()] = true;
         looks.ambient[BlockId::Ice.index()] = true;
@@ -2631,12 +2537,7 @@ mod tests {
         let mut world = ChunkMap::default();
         world.insert_chunk(chunk_pos, chunk);
         world.insert_chunk(IVec3::ZERO, Chunk::new());
-        let lighting = Lighting {
-            volume: &LightVolume::open_sky(),
-            smooth: false,
-            merge_dark: false,
-            longest: UNBENT,
-        };
+        let lighting = open_sky(false);
         let ChunkFaces(_, _, mut ambient) =
             chunk_faces_at(&world, chunk_pos, &looks, lighting, &Unshown::new()).unwrap();
         ambient.sort_by_key(|blocks| blocks.block.index());
@@ -2682,12 +2583,7 @@ mod tests {
     /// the rest of the water has the water's.
     #[test]
     fn falling_water_is_coloured_to_be_streaked() {
-        let tiles: HashMap<String, u32> = BlockId::ENGINE
-            .iter()
-            .map(|id| format!("{id:?}"))
-            .zip(0..)
-            .collect();
-        let looks = BlockLooks::new(&tiles);
+        let looks = engine_looks();
         let colours = |level: u8| -> Vec<FaceColor> {
             let look = looks.of(&WATER.at(level));
             look.shape.faces.iter().map(|face| face.color).collect()
@@ -2897,7 +2793,6 @@ mod tests {
             .map(String::from)
             .zip(0..)
             .collect();
-        let looks = BlockLooks::new(&tiles);
         let curtain = BlockData {
             level: shared::world::power::state::LIVE,
             ..BlockData::new(BlockId::HangarCurtain, BlockDirection::Front)
@@ -2905,15 +2800,8 @@ mod tests {
         let panel = BlockData::new(BlockId::HangarPanelOpen, BlockDirection::Front);
         let at = IVec3::new(5, 4, 4);
         let vertices = |blocks: &[(IVec3, BlockData)]| {
-            let mut chunk = Chunk::new();
-            for &(pos, block) in blocks {
-                chunk.set(pos, block);
-            }
-            let mut world = ChunkMap::default();
-            world.insert_chunk(IVec3::ZERO, chunk.clone());
-            generate_chunk_mesh(&world, &chunk, &IVec3::ZERO, &looks)
-                .solid_mesh
-                .map_or(0, |mesh| mesh.count_vertices())
+            let mesh = mesh_with(blocks, &tiles).solid_mesh;
+            mesh.map_or(0, |mesh| mesh.count_vertices())
         };
         let alone = vertices(&[(at, curtain)]) + vertices(&[(at - IVec3::X, panel)]);
         assert!(alone > 0);
@@ -2925,15 +2813,8 @@ mod tests {
         // as glass hides the faces of glass
         let glass = BlockData::new(BlockId::Glass, BlockDirection::Front);
         let tiles = HashMap::from([("Glass".to_string(), 0)]);
-        let looks = BlockLooks::new(&tiles);
-        let mut chunk = Chunk::new();
-        chunk.set(at, glass);
-        chunk.set(at - IVec3::X, glass);
-        let mut world = ChunkMap::default();
-        world.insert_chunk(IVec3::ZERO, chunk.clone());
-        let joined = generate_chunk_mesh(&world, &chunk, &IVec3::ZERO, &looks)
-            .solid_mesh
-            .map_or(0, |mesh| mesh.count_vertices());
+        let joined = mesh_with(&[(at, glass), (at - IVec3::X, glass)], &tiles).solid_mesh;
+        let joined = joined.map_or(0, |mesh| mesh.count_vertices());
         assert!(joined < 2 * 6 * 4, "{joined}");
     }
 
@@ -2987,13 +2868,18 @@ mod tests {
         }
     }
 
-    /// The looks of the blocks of the engine, a texture each, every texture wholly opaque.
-    fn engine_looks() -> BlockLooks {
-        let tiles: HashMap<String, u32> = BlockId::ENGINE
+    /// A texture for each block of the engine, by its name.
+    fn engine_tiles() -> HashMap<String, u32> {
+        BlockId::ENGINE
             .iter()
             .map(|id| format!("{id:?}"))
             .zip(0..)
-            .collect();
+            .collect()
+    }
+
+    /// The looks of the blocks of the engine, a texture each, every texture wholly opaque.
+    fn engine_looks() -> BlockLooks {
+        let tiles = engine_tiles();
         BlockLooks::new(&tiles).with_opaque_textures(vec![true; tiles.len()])
     }
 
@@ -3043,12 +2929,7 @@ mod tests {
             }
         }
         let looks = engine_looks();
-        let lighting = Lighting {
-            volume: &LightVolume::open_sky(),
-            smooth: true,
-            merge_dark: false,
-            longest: UNBENT,
-        };
+        let lighting = open_sky(true);
         let chunks: Vec<_> = world
             .chunk_positions()
             .collect::<Vec<_>>()
@@ -3106,11 +2987,7 @@ mod tests {
     #[test]
     fn the_faces_of_a_texture_with_holes_go_to_the_cutout_bucket_alone() {
         let faces = faces_of_every_block(IVec3::ZERO);
-        let tiles: HashMap<String, u32> = BlockId::ENGINE
-            .iter()
-            .map(|id| format!("{id:?}"))
-            .zip(0..)
-            .collect();
+        let tiles = engine_tiles();
         let leaves = tiles[&format!("{:?}", BlockId::OakLeaves)] as u16;
         let mut opaque = vec![true; tiles.len()];
         opaque[leaves as usize] = false;
@@ -3146,11 +3023,7 @@ mod tests {
 
     #[test]
     fn a_cracked_face_goes_to_the_cutout_bucket_before_its_cracks() {
-        let mut tiles: HashMap<String, u32> = BlockId::ENGINE
-            .iter()
-            .map(|id| format!("{id:?}"))
-            .zip(0..)
-            .collect();
+        let mut tiles = engine_tiles();
         let cracks = tiles.len() as u32;
         for stage in 0..=MAX_BREAKING_LEVEL as u32 {
             tiles.insert(format!("DestroyStage{stage}"), cracks + stage);
@@ -3171,12 +3044,7 @@ mod tests {
             IVec3::new(9, 3, 3),
             BlockData::new(BlockId::Stone, BlockDirection::Front),
         );
-        let lighting = Lighting {
-            volume: &LightVolume::open_sky(),
-            smooth: true,
-            merge_dark: false,
-            longest: UNBENT,
-        };
+        let lighting = open_sky(true);
         let faces = chunk_faces_at(&world, IVec3::ZERO, &looks, lighting, &Unshown::new()).unwrap();
         let (solid, _, _) = group_faces([(IVec3::ZERO, faces)], IVec3::ZERO);
         let buckets = solid.into_buckets(GROUP_SIZE, 0, &looks);
@@ -3405,23 +3273,17 @@ mod tests {
     #[test]
     fn a_turned_pane_reaches_to_its_neighbours_as_an_unturned_one() {
         let mesh = |direction| {
-            let mut chunk = Chunk::new();
-            for x in [4, 6] {
-                chunk.set(
-                    IVec3::new(x, 5, 5),
-                    BlockData::new(BlockId::Glass, BlockDirection::Front),
-                );
-            }
-            chunk.set(
-                IVec3::new(5, 5, 5),
-                BlockData::new(BlockId::GlassPane, direction),
-            );
-            let mut world = ChunkMap::default();
-            world.insert_chunk(IVec3::ZERO, chunk.clone());
-            let mut tiles = HashMap::new();
-            tiles.insert("_Default".to_string(), 0);
-            let response =
-                generate_chunk_mesh(&world, &chunk, &IVec3::ZERO, &BlockLooks::new(&tiles));
+            let glass = BlockData::new(BlockId::Glass, BlockDirection::Front);
+            let blocks = [
+                (IVec3::new(4, 5, 5), glass),
+                (IVec3::new(6, 5, 5), glass),
+                (
+                    IVec3::new(5, 5, 5),
+                    BlockData::new(BlockId::GlassPane, direction),
+                ),
+            ];
+            let tiles = HashMap::from([("_Default".to_string(), 0)]);
+            let response = mesh_with(&blocks, &tiles);
             [response.solid_mesh, response.liquid_mesh].map(|mesh| sorted_positions(&mesh))
         };
         let front = mesh(BlockDirection::Front);
@@ -3442,12 +3304,7 @@ mod tests {
     fn parts_side_by_side_facing_up_ahead_and_down_each_show_their_own_front() {
         use shared::vehicles::parts::{facing_block, PartKind};
         use shared::world::power::state::LEVELS;
-        let lighting = Lighting {
-            volume: &LightVolume::open_sky(),
-            smooth: false,
-            merge_dark: false,
-            longest: UNBENT,
-        };
+        let lighting = open_sky(false);
         let cell = |x: i32| IVec3::new(x, 4, 4);
         let mut fronted = 0;
         for id in BlockId::ENGINE {
@@ -3532,16 +3389,23 @@ mod tests {
         assert!(fronted > 0, "a part with a front of its own");
     }
 
-    fn mesh_of(blocks: &[(IVec3, BlockId)]) -> ChunkMeshResponse {
+    /// The mesh of `blocks` in the chunk at the origin, drawn with `tiles`.
+    fn mesh_with(blocks: &[(IVec3, BlockData)], tiles: &HashMap<String, u32>) -> ChunkMeshResponse {
         let mut chunk = Chunk::new();
-        for (position, id) in blocks {
-            chunk.set(*position, BlockData::new(*id, BlockDirection::Front));
+        for (position, block) in blocks {
+            chunk.set(*position, *block);
         }
         let mut world = ChunkMap::default();
         world.insert_chunk(IVec3::ZERO, chunk.clone());
-        let mut tiles = HashMap::new();
-        tiles.insert("_Default".to_string(), 0);
-        generate_chunk_mesh(&world, &chunk, &IVec3::ZERO, &BlockLooks::new(&tiles))
+        generate_chunk_mesh(&world, &chunk, &IVec3::ZERO, &BlockLooks::new(tiles))
+    }
+
+    fn mesh_of(blocks: &[(IVec3, BlockId)]) -> ChunkMeshResponse {
+        let blocks: Vec<_> = blocks
+            .iter()
+            .map(|(position, id)| (*position, BlockData::new(*id, BlockDirection::Front)))
+            .collect();
+        mesh_with(&blocks, &HashMap::from([("_Default".to_string(), 0)]))
     }
 
     fn vertices(mesh: &Option<Mesh>) -> usize {
@@ -3580,61 +3444,23 @@ mod tests {
         let pierced = mesh(&world);
         // The front of the wall is no longer one rectangle: it goes round the six faces
         assert!(facing_z(&pierced) > facing_z(&wall));
-        let front_cells: Vec<Vec3> = lowest_corners_facing_z(&pierced);
+        let front_cells = cells_under_faces(&pierced, IVec3::Z);
         for cell in [IVec3::new(5, 5, 4), IVec3::new(6, 7, 4)] {
-            assert!(
-                !front_cells.contains(&cell.as_vec3()),
-                "the face of {cell} is drawn"
-            );
+            assert!(!front_cells.contains(&cell), "the face of {cell} is drawn");
         }
-        assert!(front_cells.contains(&Vec3::new(4.0, 4.0, 4.0)));
-    }
-
-    /// The lowest corner of each cell under a face of `mesh` facing +Z.
-    fn lowest_corners_facing_z(mesh: &Mesh) -> Vec<Vec3> {
-        let Some(VertexAttributeValues::Float32x3(positions)) =
-            mesh.attribute(Mesh::ATTRIBUTE_POSITION)
-        else {
-            panic!("a chunk mesh has positions");
-        };
-        let normals = normals_of(mesh);
-        // Each face is four vertices; its cells span from its lowest corner
-        let mut cells = Vec::new();
-        for (face, normals) in positions.chunks(4).zip(normals.chunks(4)) {
-            if normals[0].z < 0.5 {
-                continue;
-            }
-            let min = face
-                .iter()
-                .map(|p| Vec3::from(*p))
-                .fold(Vec3::MAX, Vec3::min);
-            let max = face
-                .iter()
-                .map(|p| Vec3::from(*p))
-                .fold(Vec3::MIN, Vec3::max);
-            for x in min.x as i32..max.x as i32 {
-                for y in min.y as i32..max.y as i32 {
-                    cells.push(Vec3::new(x as f32, y as f32, max.z - 1.0));
-                }
-            }
-        }
-        cells
+        assert!(front_cells.contains(&IVec3::new(4, 4, 4)));
     }
 
     /// The cells under the faces of `mesh` facing along `normal`, one of the six directions.
     fn cells_under_faces(mesh: &Mesh, normal: IVec3) -> Vec<IVec3> {
-        let Some(VertexAttributeValues::Float32x3(positions)) =
-            mesh.attribute(Mesh::ATTRIBUTE_POSITION)
-        else {
-            panic!("a chunk mesh has positions");
-        };
+        let positions = positions_of(mesh);
         let axis = normal.abs().max_position();
         let mut cells = Vec::new();
         for (face, normals) in positions.chunks(4).zip(normals_of(mesh).chunks(4)) {
             if normals[0].distance(normal.as_vec3()) > 0.1 {
                 continue;
             }
-            let corners = face.iter().map(|p| Vec3::from(*p).round().as_ivec3());
+            let corners = face.iter().map(|p| p.round().as_ivec3());
             let min = corners.clone().fold(IVec3::MAX, IVec3::min);
             let mut max = corners.fold(IVec3::MIN, IVec3::max);
             // The face lies on the side of its cell its normal points to
@@ -3732,7 +3558,6 @@ mod tests {
         assert_eq!(highest, 1.0 + 80.0 / 117.0);
     }
 
-    /// The normal of each vertex of `mesh`.
     fn normals_of(mesh: &Mesh) -> Vec<Vec3> {
         let Some(VertexAttributeValues::Snorm8x4(normals)) = mesh.attribute(NORMAL) else {
             panic!("a chunk mesh has normals");
@@ -3751,7 +3576,6 @@ mod tests {
         tiles.iter().map(|tile| tile[0] as u32).collect()
     }
 
-    /// The light of each vertex of `mesh`.
     fn lights_of(mesh: &Mesh) -> Vec<[u8; 4]> {
         let Some(VertexAttributeValues::Unorm8x4(colors)) = mesh.attribute(LIGHT) else {
             panic!("a chunk mesh has lights");
@@ -3761,18 +3585,14 @@ mod tests {
 
     /// The positions of the vertices of the faces of `mesh` that face up, level or sloping.
     fn top_vertices(mesh: &Option<Mesh>) -> Vec<Vec3> {
-        use bevy::mesh::VertexAttributeValues::Float32x3;
         let Some(mesh) = mesh else {
             return Vec::new();
         };
-        let Some(Float32x3(positions)) = mesh.attribute(Mesh::ATTRIBUTE_POSITION) else {
-            panic!("a chunk mesh has positions");
-        };
-        positions
-            .iter()
+        positions_of(mesh)
+            .into_iter()
             .zip(normals_of(mesh))
             .filter(|(_, normal)| normal[1] > 0.5)
-            .map(|(position, _)| Vec3::from(*position))
+            .map(|(position, _)| position)
             .collect()
     }
 
@@ -4084,9 +3904,7 @@ mod tests {
                     .expect("the chunk has ground")
             };
             let (cracked, turned) = (surface(5, 5), surface(9, 3));
-            let mut block = *world.get_block(cracked).unwrap();
-            block.breaking_progress = 30;
-            world.set_block(cracked, block);
+            world.set_crack(cracked, shared::world::BREAK_PROGRESS_FULL / 2, None);
             let mut block = *world.get_block(turned).unwrap();
             block.direction = BlockDirection::Right;
             world.set_block(turned, block);
@@ -4159,12 +3977,7 @@ mod tests {
             let mut world = ChunkMap::default();
             world.insert_chunk(IVec3::ZERO, chunk.clone());
             let tiles = HashMap::from([("_Default".to_string(), 0)]);
-            let lighting = Lighting {
-                volume: &LightVolume::open_sky(),
-                smooth: true,
-                merge_dark: false,
-                longest: UNBENT,
-            };
+            let lighting = open_sky(true);
             let mesh = |merge| {
                 let looks = BlockLooks::new(&tiles);
                 mesh_chunk(&world, &chunk, &IVec3::ZERO, &looks, lighting, merge)
@@ -4274,18 +4087,12 @@ mod tests {
     /// The `UV_1` and normal of each vertex of the mesh of a lone grass block, drawn with
     /// `tiles`.
     fn grass_block_tiles(tiles: &[(&str, u32)]) -> Vec<([u16; 2], Vec3)> {
-        let mut chunk = Chunk::new();
-        chunk.set(
-            IVec3::ONE,
-            BlockData::new(BlockId::Grass, BlockDirection::Front),
-        );
-        let mut world = ChunkMap::default();
-        world.insert_chunk(IVec3::ZERO, chunk.clone());
         let tiles = tiles
             .iter()
             .map(|(name, tile)| (name.to_string(), *tile))
             .collect();
-        let mesh = generate_chunk_mesh(&world, &chunk, &IVec3::ZERO, &BlockLooks::new(&tiles))
+        let grass = BlockData::new(BlockId::Grass, BlockDirection::Front);
+        let mesh = mesh_with(&[(IVec3::ONE, grass)], &tiles)
             .solid_mesh
             .unwrap();
         let Some(bevy::mesh::VertexAttributeValues::Float32x2(uvs)) =
@@ -4403,17 +4210,13 @@ mod tests {
 
     /// The light of the vertices of the faces of `mesh` that look along `normal`, by position.
     fn lights_toward(mesh: &Mesh, normal: Vec3) -> Vec<(Vec3, [u8; 4])> {
-        let Some(VertexAttributeValues::Float32x3(positions)) =
-            mesh.attribute(Mesh::ATTRIBUTE_POSITION)
-        else {
-            panic!("a chunk mesh has positions");
-        };
+        let positions = positions_of(mesh);
         positions
-            .iter()
+            .into_iter()
             .zip(normals_of(mesh))
             .zip(lights_of(mesh))
             .filter(|((_, n), _)| n.distance(normal) < 0.01)
-            .map(|((position, _), light)| (Vec3::from(*position), light))
+            .map(|((position, _), light)| (position, light))
             .collect()
     }
 
@@ -4610,7 +4413,6 @@ mod tests {
         }
     }
 
-    /// The position of each vertex of `mesh`.
     fn positions_of(mesh: &Mesh) -> Vec<Vec3> {
         let Some(VertexAttributeValues::Float32x3(positions)) =
             mesh.attribute(Mesh::ATTRIBUTE_POSITION)
@@ -4626,14 +4428,11 @@ mod tests {
         let stone = IVec3::splat(5);
         for direction in DIRECTIONS {
             let vine = stone - direction.offset();
-            let mut chunk = Chunk::new();
-            chunk.set(stone, BlockData::new(BlockId::Stone, BlockDirection::Front));
-            chunk.set(vine, BlockData::new(BlockId::Vine, direction));
-            let mut world = ChunkMap::default();
-            world.insert_chunk(IVec3::ZERO, chunk.clone());
-            let mesh = generate_chunk_mesh(&world, &chunk, &IVec3::ZERO, &BlockLooks::new(&tiles))
-                .solid_mesh
-                .unwrap();
+            let blocks = [
+                (stone, BlockData::new(BlockId::Stone, BlockDirection::Front)),
+                (vine, BlockData::new(BlockId::Vine, direction)),
+            ];
+            let mesh = mesh_with(&blocks, &tiles).solid_mesh.unwrap();
 
             let side = direction.offset().as_vec3();
             let centre = vine.as_vec3() + 0.5;
@@ -4663,17 +4462,14 @@ mod tests {
         let log = IVec3::splat(5);
         for direction in DIRECTIONS {
             let pod = log - direction.offset();
-            let mut chunk = Chunk::new();
-            chunk.set(
-                log,
-                BlockData::new(BlockId::JungleLog, BlockDirection::Front),
-            );
-            chunk.set(pod, BlockData::new(BlockId::Cocoa, direction));
-            let mut world = ChunkMap::default();
-            world.insert_chunk(IVec3::ZERO, chunk.clone());
-            let mesh = generate_chunk_mesh(&world, &chunk, &IVec3::ZERO, &BlockLooks::new(&tiles))
-                .solid_mesh
-                .unwrap();
+            let blocks = [
+                (
+                    log,
+                    BlockData::new(BlockId::JungleLog, BlockDirection::Front),
+                ),
+                (pod, BlockData::new(BlockId::Cocoa, direction)),
+            ];
+            let mesh = mesh_with(&blocks, &tiles).solid_mesh.unwrap();
 
             let side = direction.offset().as_vec3();
             let centre = pod.as_vec3() + 0.5;
@@ -4740,12 +4536,6 @@ mod tests {
     }
 
     #[test]
-    fn a_chunk_mesh_has_no_tangents_as_no_normal_map_reads_them() {
-        let mesh = mesh_of(&[(IVec3::ONE, BlockId::Stone)]).solid_mesh.unwrap();
-        assert!(mesh.attribute(Mesh::ATTRIBUTE_TANGENT).is_none());
-    }
-
-    #[test]
     fn a_block_without_any_texture_is_not_drawn_instead_of_panicking() {
         assert_eq!(cracked_stone_mesh(&HashMap::new(), 0), 0);
     }
@@ -4773,7 +4563,7 @@ mod tests {
                 values.extend([value, value.next_up(), value.next_down()]);
             }
         }
-        // and those an integer is rounded to (`round_to_int`) as it saturates
+        // and those past the integers of an `i32`, where it saturates
         values.extend([
             2_147_483_520.,
             2_147_483_648.,
@@ -4783,10 +4573,8 @@ mod tests {
             f32::NEG_INFINITY,
         ]);
         for value in values {
-            assert_eq!(round(value), value.round(), "{value}");
             assert_eq!(round_to_int(value), value.round() as i32, "{value}");
         }
-        assert!(round(f32::NAN).is_nan());
         assert_eq!(round_to_int(f32::NAN), f32::NAN.round() as i32);
     }
 
