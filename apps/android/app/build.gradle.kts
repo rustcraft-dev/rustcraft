@@ -67,7 +67,7 @@ android {
 dependencies {
     // the version whose C sources android-activity 0.6 builds into the game's library
     implementation("androidx.games:games-activity:2.0.2")
-    implementation("androidx.appcompat:appcompat:1.7.1")
+    implementation("androidx.appcompat:appcompat:1.8.0")
     // one Kotlin library: appcompat's and an older one's split jdk7 and jdk8 parts clash
-    implementation(platform("org.jetbrains.kotlin:kotlin-bom:1.8.22"))
+    implementation(platform("org.jetbrains.kotlin:kotlin-bom:1.9.25"))
 }
