@@ -1,0 +1,11 @@
+[package]
+name = "great_winch"
+version = "0.0.0"
+edition = "2021"
+
+[dependencies]
+contract.workspace = true
+rustcraft-modapi.workspace = true
+
+[dev-dependencies]
+bench.workspace = true

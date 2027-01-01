@@ -31,6 +31,7 @@ use common::life::weavers::{self, Spot, Weaver, Web};
 use common::life::wyverns::{self, State, Wyvern};
 use common::life::{self, Order, Seen, View, P3, THINK_TICKS};
 use common::{Box3, Shape, REACH};
+use contract::{saved, Life, Lives, World};
 use rustcraft_modapi::prelude::*;
 use rustcraft_modapi::{content, terrain};
 
@@ -64,7 +65,7 @@ pub struct Abyss {
     /// The shape of the shaft as its creatures see it (`Shape::for_life`): the worldgen's
     /// nests, colonies, thermals and deck, worked out in `init`, which reads the world's ground.
     /// Not saved: it is a function of the seed.
-    shape: Shape,
+    shape: &'static Shape,
     /// The kinds of the swift, the parasol, the wyvern and la Vieille, and the wyvern's egg,
     /// resolved in `init`.
     swift: MobKind,
@@ -118,8 +119,23 @@ pub struct Abyss {
     serpent_day: Option<u64>,
     falls: Vec<(PlayerId, P3, u64)>,
     catches: Vec<(PlayerId, Catch)>,
-    /// The kinds `/abyss_summon` knows, by name.
+    /// The kinds `/abyss_summon` knows, by name: the quarters' too.
     creatures: Vec<(&'static str, MobKind)>,
+    lives: Lives,
+}
+
+/// The quarters beside the abyss (docs/rfcs/abyss-quarters.md), each with its name.
+fn lives(reg: &mut Registry, world: World) -> Vec<(&'static str, Box<dyn Life>)> {
+    vec![
+        ("ropeworks", ropeworks::life(reg, world)),
+        ("great_winch", great_winch::life(reg, world)),
+        ("glass_organs", glass_organs::life(reg, world)),
+        ("rootwood", rootwood::life(reg, world)),
+        ("salamander", salamander::life(reg, world)),
+        ("hanging_orchards", hanging_orchards::life(reg, world)),
+        ("molt", molt::life(reg, world)),
+        ("waystations", waystations::life(reg, world)),
+    ]
 }
 
 /// The blocks and items of the creatures under the Veil.
@@ -343,6 +359,12 @@ impl SavedWyvern {
     }
 }
 
+/// The names of `creatures`, `between` one and the next.
+fn names(creatures: &[(&'static str, MobKind)], between: &str) -> String {
+    let names: Vec<&str> = creatures.iter().map(|&(name, _)| name).collect();
+    names.join(between)
+}
+
 /// The boxes the engine reserved, which the site keeps away from.
 fn reserved() -> Vec<Box3> {
     terrain::reserved()
@@ -395,11 +417,11 @@ impl Abyss {
         let (_, seen) = players_seen();
         let (swift, parasol) = (self.swift, self.parasol);
         let count = |kind: MobKind| move |at: P3, radius: f32| mobs::count(kind, vec3(at), radius);
-        for at in swifts::spawns(&self.shape, now, &seen, count(swift)) {
+        for at in swifts::spawns(self.shape, now, &seen, count(swift)) {
             mobs::spawn(swift, vec3(at));
         }
         let is_air = |[x, y, z]: [i32; 3]| world::get_block(BlockPos { x, y, z }) == AIR;
-        for at in parasols::spawns(&self.shape, now, &seen, count(parasol), is_air) {
+        for at in parasols::spawns(self.shape, now, &seen, count(parasol), is_air) {
             mobs::spawn(parasol, vec3(at));
         }
         let site = self.shape.site;
@@ -414,7 +436,7 @@ impl Abyss {
             ),
         ] {
             let in_shaft = mobs::count(kind, middle, REACH as f32);
-            let shape = &self.shape;
+            let shape = self.shape;
             let before = days.clone();
             for (nest, at) in wyverns::spawns(shape, now, matriarch, &seen, known, in_shaft, days) {
                 // its chunk not loaded yet (a player just came): the nest calls again at the
@@ -426,18 +448,18 @@ impl Abyss {
         }
         let (tortoise, weaver) = (self.tortoise, self.weaver);
         let deep = self.deep;
-        for at in tortoises::spawns(&self.shape, now, &seen, count(tortoise), &deep.grass()) {
+        for at in tortoises::spawns(self.shape, now, &seen, count(tortoise), &deep.grass()) {
             mobs::spawn(tortoise, vec3(at));
         }
         let (roots, webs) = (deep.roots(), &self.webs);
-        for at in weavers::spawns(&self.shape, now, &seen, count(weaver), &roots, webs) {
+        for at in weavers::spawns(self.shape, now, &seen, count(weaver), &roots, webs) {
             mobs::spawn(weaver, vec3(at));
         }
         let (prowler, snatcher) = (self.prowler, self.snatcher);
-        for at in prowlers::spawns(&self.shape, now, &seen, count(prowler), &roots) {
+        for at in prowlers::spawns(self.shape, now, &seen, count(prowler), &roots) {
             mobs::spawn(prowler, vec3(at));
         }
-        for at in snatchers::spawns(&self.shape, now, &seen, count(snatcher), is_air) {
+        for at in snatchers::spawns(self.shape, now, &seen, count(snatcher), is_air) {
             mobs::spawn(snatcher, vec3(at));
         }
         self.serpent_comes(now, &seen);
@@ -455,7 +477,7 @@ impl Abyss {
             .retain(|&(id, _)| mobs::position(mob_id(id)).is_some());
         let in_shaft = mobs::count(self.serpent, middle, REACH as f32);
         let before = self.serpent_day;
-        let (shape, ring) = (&self.shape, &self.ring);
+        let (shape, ring) = (self.shape, &self.ring);
         if let Some(feet) = serpents::spawn(
             shape,
             ring,
@@ -477,7 +499,7 @@ impl Abyss {
                 continue;
             };
             let at = [at.x, at.y, at.z];
-            let Some(feet) = serpents::relocate(&self.shape, &self.ring, now, at, seen, is_air)
+            let Some(feet) = serpents::relocate(self.shape, &self.ring, now, at, seen, is_air)
             else {
                 continue;
             };
@@ -494,7 +516,7 @@ impl Abyss {
     fn watch_falls(&mut self, now: u64) {
         let (players, seen) = players_seen();
         let probe = self.deep.ground();
-        let shape = &self.shape;
+        let shape = self.shape;
         self.catches.retain(|&(player, catch)| {
             if !players.contains(&player) {
                 return false;
@@ -527,7 +549,7 @@ impl Abyss {
             };
             if !seen.prey
                 || self.catches.iter().any(|(held, _)| *held == player)
-                || !serpents::falls_through(&self.shape, before, seen.at)
+                || !serpents::falls_through(self.shape, before, seen.at)
             {
                 continue;
             }
@@ -705,8 +727,6 @@ impl Abyss {
 impl Gameplay for Abyss {
     fn init(reg: &mut Registry) -> Self {
         reg.locate_place("abyss");
-        // the falls into the Veil are watched every think; the rest, every look
-        reg.every(THINK_TICKS as u32);
         reg.on_blocks();
         let (swift, parasol) = (mob("abyss_swift"), mob("abyss_parasol"));
         let (wyvern, matriarch) = (mob("abyss_wyvern"), mob("abyss_matriarch"));
@@ -721,18 +741,28 @@ impl Gameplay for Abyss {
         reg.on_use_mob(wyvern);
         reg.on_use_mob(tortoise);
         reg.on_use_mob(serpent);
-        // the chat suggests the creatures from it
-        let choices = CREATURES.join("|");
-        reg.command(SUMMON, &format!("/{SUMMON} <{choices}> <x> <y> <z>"));
         let site = common::site(
             terrain::seed(),
             terrain::surface_height,
             terrain::sea_level(),
             &reserved(),
         );
-        let shape = Shape::for_life(site, &terrain::surface_height);
+        let shape: &'static Shape =
+            Box::leak(Box::new(Shape::for_life(site, &terrain::surface_height)));
+        let lives = Lives(lives(reg, World::new(shape, &terrain::surface_height)));
+        // the falls into the Veil are watched every think; the rest, every look (after the
+        // quarters, whose pace it is too: the last asked for is the pack's)
+        reg.every(THINK_TICKS as u32);
+        let creatures: Vec<_> = CREATURES
+            .into_iter()
+            .chain(lives.creatures())
+            .map(|name| (name, mob(name)))
+            .collect();
+        // the chat suggests the creatures from it
+        let choices = names(&creatures, "|");
+        reg.command(SUMMON, &format!("/{SUMMON} <{choices}> <x> <y> <z>"));
         Self {
-            ring: serpents::ring(&shape),
+            ring: serpents::ring(shape),
             shape,
             swift,
             parasol,
@@ -785,7 +815,8 @@ impl Gameplay for Abyss {
                 glowcap: item("abyss_glowcap"),
                 blossom: item("abyss_blossom"),
             },
-            creatures: CREATURES.iter().map(|&name| (name, mob(name))).collect(),
+            creatures,
+            lives,
         }
     }
 
@@ -795,12 +826,16 @@ impl Gameplay for Abyss {
             self.people(now);
         }
         self.watch_falls(now);
+        self.lives.each(|life| life.tick(now));
     }
 
     /// What the swifts, the parasols, the wyverns or la Vieille do (`common::life`): a
     /// creature told `Remove` leaves the world. The hatched ones (`mobs::hatched`) are kept
     /// from the wild life's `think`s and its memories, and live by the `think_hatched`s.
     fn think(&mut self, kind: MobKind, awake: &[MobView]) -> Vec<(MobId, Intent)> {
+        if let Some(intents) = self.lives.first(|life| life.think(kind, awake)) {
+            return intents;
+        }
         let now = world::now();
         // a tamed wyvern is out of the life of the precipice: it waits for its owner
         let (tamed, awake): (Vec<&MobView>, Vec<&MobView>) = awake
@@ -818,11 +853,11 @@ impl Gameplay for Abyss {
         let (views, hatched) = life::split(&views, egg);
         let (players, seen) = players_seen();
         let orders = if kind == self.swift {
-            let mut orders = swifts::think(&self.shape, now, &mut self.swifts, &views);
+            let mut orders = swifts::think(self.shape, now, &mut self.swifts, &views);
             orders.extend(swifts::think_hatched(now, &hatched));
             orders
         } else if kind == self.parasol {
-            let mut orders = parasols::think(&self.shape, now, &mut self.parasols, &views, &seen);
+            let mut orders = parasols::think(self.shape, now, &mut self.parasols, &views, &seen);
             orders.extend(parasols::think_hatched(now, &hatched));
             orders
         } else if kind == self.wyvern || kind == self.matriarch {
@@ -833,7 +868,7 @@ impl Gameplay for Abyss {
                 (&mut self.wyverns, &mut self.hatched_wyverns)
             };
             let mut orders =
-                wyverns::think(&self.shape, now, matriarch, memory, &views, &seen, &players);
+                wyverns::think(self.shape, now, matriarch, memory, &views, &seen, &players);
             orders.extend(wyverns::think_hatched(
                 now,
                 matriarch,
@@ -863,7 +898,7 @@ impl Gameplay for Abyss {
             let deep = self.deep;
             let world = (&seen[..], &lit[..], &players[..]);
             let (orders, grabs) =
-                snatchers::think(&self.shape, now, &mut self.snatchers, &views, world, |c| {
+                snatchers::think(self.shape, now, &mut self.snatchers, &views, world, |c| {
                     deep.passed(c)
                 });
             self.hold(&grabs, &players);
@@ -872,7 +907,7 @@ impl Gameplay for Abyss {
             let catches: Vec<P3> = self.catches.iter().map(|(_, c)| c.under()).collect();
             let world = (&seen[..], &catches[..]);
             let orders = serpents::think(
-                &self.shape,
+                self.shape,
                 &self.ring,
                 now,
                 &mut self.serpents,
@@ -920,7 +955,7 @@ impl Gameplay for Abyss {
             return self.feed_serpent(event.player, event.mob);
         }
         if event.kind != self.wyvern {
-            return;
+            return self.lives.each(|life| life.use_mob(event));
         }
         let (player, mob) = (event.player, event.mob);
         if mobs::owner(mob).is_some() {
@@ -955,6 +990,7 @@ impl Gameplay for Abyss {
     /// An egg a player broke sends la Vieille, and the wyverns of the nests around, after it;
     /// a web, the weavers around.
     fn block_broken(&mut self, event: BlockEvent) {
+        self.lives.each(|life| life.block_broken(event));
         if event.block == self.deep.web {
             let BlockPos { x, y, z } = event.pos;
             weavers::web_broken(&mut self.weavers, [x, y, z], event.player, world::now());
@@ -962,7 +998,7 @@ impl Gameplay for Abyss {
         if event.block == self.egg {
             let BlockPos { x, y, z } = event.pos;
             wyverns::egg_broken(
-                &self.shape,
+                self.shape,
                 &mut self.wyverns,
                 &mut self.matriarchs,
                 [x, y, z],
@@ -974,19 +1010,18 @@ impl Gameplay for Abyss {
 
     /// `/abyss_summon <creature> <x> <y> <z>`: one of the pack's creatures, its feet at the point,
     /// each coordinate a number or `~` and an offset from the player.
-    fn command(
-        &mut self,
-        _name: &str,
-        args: &[String],
-        player: PlayerId,
-    ) -> Result<String, String> {
+    fn command(&mut self, name: &str, args: &[String], player: PlayerId) -> Result<String, String> {
+        if name != SUMMON {
+            let answer = self.lives.first(|life| life.command(name, args, player));
+            return answer.unwrap_or_else(|| Err(format!("/{name} does nothing")));
+        }
         let [name, x, y, z] = args else {
             return Err(SUMMON_USAGE.to_string());
         };
         let Some(&(name, kind)) = self.creatures.iter().find(|(known, _)| known == name) else {
             return Err(format!(
                 "{name} is no creature of the Abyss: {}",
-                CREATURES.join(", ")
+                names(&self.creatures, ", ")
             ));
         };
         let here = players::position(player);
@@ -1011,13 +1046,50 @@ impl Gameplay for Abyss {
     }
 
     /// The centre of the shaft, just over the lip.
-    fn locate(&mut self, place: &str, _from: BlockPos) -> Option<BlockPos> {
+    fn locate(&mut self, place: &str, from: BlockPos) -> Option<BlockPos> {
+        if place != "abyss" {
+            return self.lives.first(|life| life.locate(place, from));
+        }
         let site = self.shape.site;
-        (place == "abyss").then_some(BlockPos {
+        Some(BlockPos {
             x: site.x,
             y: LOCATE_Y,
             z: site.z,
         })
+    }
+
+    // what the abyss itself has no use for, and a quarter may have asked for
+
+    fn use_block(&mut self, event: UseEvent) {
+        self.lives.each(|life| life.use_block(event));
+    }
+
+    fn use_item(&mut self, event: ItemUseEvent) {
+        self.lives.each(|life| life.use_item(event));
+    }
+
+    fn random_ticks(&mut self, events: &[TickEvent]) {
+        self.lives.each(|life| life.random_ticks(events));
+    }
+
+    fn block_placed(&mut self, event: BlockEvent) {
+        self.lives.each(|life| life.block_placed(event));
+    }
+
+    fn player_joined(&mut self, player: PlayerId) {
+        self.lives.each(|life| life.player_joined(player));
+    }
+
+    fn player_left(&mut self, player: PlayerId) {
+        self.lives.each(|life| life.player_left(player));
+    }
+
+    fn player_died(&mut self, player: PlayerId, killer: Option<PlayerId>) {
+        self.lives.each(|life| life.player_died(player, killer));
+    }
+
+    fn player_respawned(&mut self, player: PlayerId) {
+        self.lives.each(|life| life.player_respawned(player));
     }
 
     fn save(&self) -> Vec<u8> {
@@ -1082,7 +1154,7 @@ impl Gameplay for Abyss {
             },
             webs,
         };
-        state::to_bytes(&SavedSerpents {
+        let abyss = state::to_bytes(&SavedSerpents {
             webs,
             serpents: self.serpents.iter().map(|&(id, _)| halves(id)).collect(),
             day: self.serpent_day,
@@ -1091,7 +1163,8 @@ impl Gameplay for Abyss {
                 .iter()
                 .map(|(&player, t)| (player, t.fed, t.caught))
                 .collect(),
-        })
+        });
+        saved::join(abyss, self.lives.save())
     }
 
     /// A state that does not decode, such as one saved before the creatures, leaves the
@@ -1100,6 +1173,9 @@ impl Gameplay for Abyss {
     /// kept in mind without the webs, one saved before the serpent without what it knows (a
     /// warning in the log for each layout tried).
     fn load(&mut self, bytes: &[u8]) {
+        let (bytes, quarters) = saved::split(bytes);
+        self.lives.load(&quarters);
+        let bytes = &bytes[..];
         let id = |(hi, lo)| id_of(MobId { hi, lo });
         let webs = match state::from_bytes::<SavedSerpents>(bytes) {
             Some(saved) => {

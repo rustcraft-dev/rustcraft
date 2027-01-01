@@ -968,6 +968,11 @@ design, with its numbers, is `docs/rfcs/abyss-rim-v2.md` for the first layer and
   under the Veil): its `init` stays far under its 2000 ms on a loaded server. A walker of the
   Green Deep finds its ground in the world itself (`common::life::deep`: the bands under and in
   the Veil, and a `Probe` of the cells a walker stands on, given by the gameplay).
+- **`contract`, `bench` and `quarters/*`** are the places beside the shaft, one crate each, made
+  to be worked on at the same time (`docs/rfcs/abyss-quarters.md`): a quarter writes in the
+  chunks (`contract::Quarter`) within its own volume only (`contract::volumes`), acts in the live
+  world (`contract::Life`) and keeps its state apart from the shaft's (`contract::saved`). Both
+  mods run them after the shaft. They are empty for now, and change nothing in a world.
 - **Native tests.** The shape is tested without the game or wasm, in seconds (`just check` runs
   them, in `--release`):
 

@@ -5,55 +5,9 @@ use std::cell::RefCell;
 use std::collections::{HashMap, VecDeque};
 
 use common::{Box3, Cell, Column, Material, Palette, Pull, Shape};
+use contract::{Quarter, Quarters, World};
 use rustcraft_modapi::prelude::*;
 use rustcraft_modapi::terrain;
-
-/// The engine's blocks that are not ground, which the faces of the wall leave as they are: its
-/// logs, leaves and plants.
-const SOFT: [&str; 30] = [
-    "oak_log",
-    "spruce_log",
-    "jungle_log",
-    "acacia_log",
-    "willow_log",
-    "oak_leaves",
-    "spruce_leaves",
-    "jungle_leaves",
-    "acacia_leaves",
-    "willow_leaves",
-    "apple_leaves",
-    "oak_sapling",
-    "spruce_sapling",
-    "jungle_sapling",
-    "acacia_sapling",
-    "willow_sapling",
-    "apple_sapling",
-    "tall_grass",
-    "fern",
-    "dandelion",
-    "poppy",
-    "heather",
-    "reed",
-    "mushroom",
-    "vine",
-    "cave_vine",
-    "cocoa",
-    "cactus",
-    "berry_bush",
-    "ripe_berry_bush",
-];
-
-/// The engine's leaves and the vines that hang from them, which the lip prunes from the kept
-/// columns near a carved one.
-const CANOPY: [&str; 7] = [
-    "oak_leaves",
-    "spruce_leaves",
-    "jungle_leaves",
-    "acacia_leaves",
-    "willow_leaves",
-    "apple_leaves",
-    "vine",
-];
 
 /// The birds that fly over the Veil.
 const FLOCK: u16 = 60;
@@ -149,104 +103,26 @@ struct Abyss {
     palette: Palette,
     grounds: Grounds,
     columns: Columns,
+    quarters: Quarters,
 }
 
-impl Worldgen for Abyss {
-    fn init() -> (Self, Vec<Region>) {
-        let site = common::site(
-            terrain::seed(),
-            terrain::surface_height,
-            terrain::sea_level(),
-            &reserved(),
-        );
-        let shape: &'static Shape = Box::leak(Box::new(Shape::new(site, &terrain::surface_height)));
-        let regions = common::regions(&site)
-            .into_iter()
-            .map(Region::from)
-            .collect();
-        let palette = Palette {
-            air: AIR,
-            water: block("water"),
-            lava: block("lava"),
-            limestone: block("limestone"),
-            stones: [
-                "limestone",
-                "white_terracotta",
-                "light_gray_terracotta",
-                "orange_terracotta",
-                "brown_terracotta",
-                "slate",
-            ]
-            .map(block),
-            moss: block("moss"),
-            grass: block("grass"),
-            dirt: block("dirt"),
-            oak_leaves: block("oak_leaves"),
-            rootstone: block("abyss_rootstone"),
-            root: block("abyss_root"),
-            leaves: block("abyss_hanging_leaves"),
-            liana: block("abyss_liana"),
-            hanging_roots: block("abyss_hanging_roots"),
-            amber: block("abyss_amber"),
-            oak_log: block("oak_log"),
-            jungle_log: block("jungle_log"),
-            jungle_leaves: block("jungle_leaves"),
-            hewn_stone: block("hewn_stone"),
-            polished_basalt: block("polished_basalt"),
-            basalt: block("basalt"),
-            lantern: block("lantern"),
-            glyph: block("abyss_glyph"),
-            chain: block("abyss_chain"),
-            bracket: block("abyss_bracket"),
-            cliff_beard: block("abyss_cliff_beard"),
-            plume: block("abyss_plume"),
-            leaning_log: block("abyss_leaning_log"),
-            leaning_leaves: block("abyss_leaning_leaves"),
-            lantern_fruit: block("abyss_lantern_fruit_pod"),
-            nest: block("abyss_nest"),
-            wyvern_egg: block("abyss_wyvern_egg"),
-            travertine: block("abyss_travertine"),
-            glowcap: block("abyss_glowcap"),
-            reed: block("reed"),
-            tall_grass: block("tall_grass"),
-            fern: block("fern"),
-            blossom: block("abyss_blossom"),
-            gloomrock: block("gloomrock"),
-            crystals: [
-                "abyss_crystal_teal",
-                "abyss_crystal_amber",
-                "abyss_crystal_violet",
-            ]
-            .map(block),
-            clusters: [
-                "abyss_cluster_teal",
-                "abyss_cluster_amber",
-                "abyss_cluster_violet",
-            ]
-            .map(block),
-            gravity_crystal: block("gravity_crystal"),
-            umbral_log: block("abyss_umbral_log"),
-            umbral_leaves: block("abyss_umbral_leaves"),
-            underturf: block("abyss_underturf"),
-            hanging_grass: block("abyss_hanging_grass"),
-            hanging_fern: block("abyss_hanging_fern"),
-            glowmoss: block("abyss_glowmoss"),
-            lake_light: block("abyss_lake_light"),
-            waymark: block("abyss_waymark"),
-            soft: common::BlockSet::of(SOFT.map(block)),
-            submerged: common::BlockSet::of(["kelp", "seagrass"].map(block)),
-            canopy: common::BlockSet::of(CANOPY.map(block)),
-        };
-        let abyss = Self {
-            shape,
-            palette,
-            grounds: Grounds::default(),
-            columns: Columns::default(),
-        };
-        (abyss, regions)
-    }
+/// The quarters beside the abyss (docs/rfcs/abyss-quarters.md), each with its name.
+fn quarters() -> Vec<(&'static str, Box<dyn Quarter>)> {
+    vec![
+        ("ropeworks", ropeworks::quarter(&block)),
+        ("great_winch", great_winch::quarter(&block)),
+        ("glass_organs", glass_organs::quarter(&block)),
+        ("rootwood", rootwood::quarter(&block)),
+        ("salamander", salamander::quarter(&block)),
+        ("hanging_orchards", hanging_orchards::quarter(&block)),
+        ("molt", molt::quarter(&block)),
+        ("waystations", waystations::quarter(&block)),
+    ]
+}
 
-    fn generate(&mut self, chunk: BlockPos, cells: &mut Cells) -> bool {
+impl Abyss {
+    /// Carves the abyss in a chunk; whether it changed a cell.
+    fn carve(&mut self, chunk: BlockPos, cells: &mut Cells) -> bool {
         let shape = self.shape;
         if !common::chunk_in_regions(shape, [chunk.x, chunk.y, chunk.z]) {
             return false;
@@ -282,10 +158,46 @@ impl Worldgen for Abyss {
         }
         changed
     }
+}
 
-    /// The surface of the column once carved: none out of the region, where the pack lowers no
-    /// column.
+impl Worldgen for Abyss {
+    fn init() -> (Self, Vec<Region>) {
+        let site = common::site(
+            terrain::seed(),
+            terrain::surface_height,
+            terrain::sea_level(),
+            &reserved(),
+        );
+        let shape: &'static Shape = Box::leak(Box::new(Shape::new(site, &terrain::surface_height)));
+        let quarters = Quarters::new(World::new(shape, &terrain::surface_height), quarters());
+        let regions = common::regions(&site)
+            .into_iter()
+            .map(Region::from)
+            .chain(quarters.regions())
+            .collect();
+        let palette = Palette::named(AIR, &block);
+        let abyss = Self {
+            shape,
+            palette,
+            grounds: Grounds::default(),
+            columns: Columns::default(),
+            quarters,
+        };
+        (abyss, regions)
+    }
+
+    fn generate(&mut self, chunk: BlockPos, cells: &mut Cells) -> bool {
+        // the quarters write over the abyss, where their gates meet it
+        let carved = self.carve(chunk, cells);
+        self.quarters.fill(chunk, cells) || carved
+    }
+
+    /// The surface of the column once carved: a quarter's where it opens the ground, else the
+    /// abyss's; none out of the region of both, where the pack lowers no column.
     fn surface(&self, x: i32, z: i32) -> Option<i32> {
+        if let Some(surface) = self.quarters.surface(x, z) {
+            return Some(surface);
+        }
         let site = &self.shape.site;
         if (x - site.x).abs() > common::REACH || (z - site.z).abs() > common::REACH {
             return None;
@@ -299,7 +211,7 @@ impl Worldgen for Abyss {
     /// lands on its side, never in the lake), then the cavern under la Dalle, where it pulls up,
     /// down to la Ligne de partage; the cavern's look and reach down to the lake, the Salle du Seuil's,
     /// between the caves' and the forest's, which reaches the forest through la Fenêtre, and the
-    /// drowned caves' look.
+    /// drowned caves' look. Those of the quarters come first.
     fn zones(&self) -> Vec<Zone> {
         // over the hall's dome, about 40 high
         const HALL_HIGH: i32 = 48;
@@ -311,7 +223,8 @@ impl Worldgen for Abyss {
             above,
             below,
         };
-        vec![
+        let mut zones = self.quarters.zones();
+        zones.extend([
             Zone {
                 x: wx,
                 z: wz,
@@ -362,7 +275,8 @@ impl Worldgen for Abyss {
                 reach: false,
                 look: Some(look(0x58B4B4, 12.0, 0x06222A, 0x06222A)),
             },
-        ]
+        ]);
+        zones
     }
 
     /// The Veil: the sea of clouds the engine draws over the void, and the birds over it.

@@ -30,6 +30,53 @@ impl std::fmt::Debug for BlockSet {
     }
 }
 
+/// The engine's blocks that are not ground, which the faces of the wall leave as they are: its
+/// logs, leaves and plants.
+const SOFT: [&str; 30] = [
+    "oak_log",
+    "spruce_log",
+    "jungle_log",
+    "acacia_log",
+    "willow_log",
+    "oak_leaves",
+    "spruce_leaves",
+    "jungle_leaves",
+    "acacia_leaves",
+    "willow_leaves",
+    "apple_leaves",
+    "oak_sapling",
+    "spruce_sapling",
+    "jungle_sapling",
+    "acacia_sapling",
+    "willow_sapling",
+    "apple_sapling",
+    "tall_grass",
+    "fern",
+    "dandelion",
+    "poppy",
+    "heather",
+    "reed",
+    "mushroom",
+    "vine",
+    "cave_vine",
+    "cocoa",
+    "cactus",
+    "berry_bush",
+    "ripe_berry_bush",
+];
+
+/// The engine's leaves and the vines that hang from them, which the lip prunes from the kept
+/// columns near a carved one.
+const CANOPY: [&str; 7] = [
+    "oak_leaves",
+    "spruce_leaves",
+    "jungle_leaves",
+    "acacia_leaves",
+    "willow_leaves",
+    "apple_leaves",
+    "vine",
+];
+
 /// The block numbers of the world.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Palette {
@@ -96,6 +143,83 @@ pub struct Palette {
 }
 
 impl Palette {
+    /// The palette of the blocks that `block` numbers by name; `air` is no block.
+    pub fn named(air: u16, block: &dyn Fn(&str) -> u16) -> Self {
+        Palette {
+            air,
+            water: block("water"),
+            lava: block("lava"),
+            limestone: block("limestone"),
+            stones: [
+                "limestone",
+                "white_terracotta",
+                "light_gray_terracotta",
+                "orange_terracotta",
+                "brown_terracotta",
+                "slate",
+            ]
+            .map(block),
+            moss: block("moss"),
+            grass: block("grass"),
+            dirt: block("dirt"),
+            oak_leaves: block("oak_leaves"),
+            rootstone: block("abyss_rootstone"),
+            root: block("abyss_root"),
+            leaves: block("abyss_hanging_leaves"),
+            liana: block("abyss_liana"),
+            hanging_roots: block("abyss_hanging_roots"),
+            amber: block("abyss_amber"),
+            oak_log: block("oak_log"),
+            jungle_log: block("jungle_log"),
+            jungle_leaves: block("jungle_leaves"),
+            hewn_stone: block("hewn_stone"),
+            polished_basalt: block("polished_basalt"),
+            basalt: block("basalt"),
+            lantern: block("lantern"),
+            glyph: block("abyss_glyph"),
+            chain: block("abyss_chain"),
+            bracket: block("abyss_bracket"),
+            cliff_beard: block("abyss_cliff_beard"),
+            plume: block("abyss_plume"),
+            leaning_log: block("abyss_leaning_log"),
+            leaning_leaves: block("abyss_leaning_leaves"),
+            lantern_fruit: block("abyss_lantern_fruit_pod"),
+            nest: block("abyss_nest"),
+            wyvern_egg: block("abyss_wyvern_egg"),
+            travertine: block("abyss_travertine"),
+            glowcap: block("abyss_glowcap"),
+            reed: block("reed"),
+            tall_grass: block("tall_grass"),
+            fern: block("fern"),
+            blossom: block("abyss_blossom"),
+            gloomrock: block("gloomrock"),
+            crystals: [
+                "abyss_crystal_teal",
+                "abyss_crystal_amber",
+                "abyss_crystal_violet",
+            ]
+            .map(block),
+            clusters: [
+                "abyss_cluster_teal",
+                "abyss_cluster_amber",
+                "abyss_cluster_violet",
+            ]
+            .map(block),
+            gravity_crystal: block("gravity_crystal"),
+            umbral_log: block("abyss_umbral_log"),
+            umbral_leaves: block("abyss_umbral_leaves"),
+            underturf: block("abyss_underturf"),
+            hanging_grass: block("abyss_hanging_grass"),
+            hanging_fern: block("abyss_hanging_fern"),
+            glowmoss: block("abyss_glowmoss"),
+            lake_light: block("abyss_lake_light"),
+            waymark: block("abyss_waymark"),
+            soft: BlockSet::of(SOFT.map(block)),
+            submerged: BlockSet::of(["kelp", "seagrass"].map(block)),
+            canopy: BlockSet::of(CANOPY.map(block)),
+        }
+    }
+
     fn of(&self, material: Material) -> u16 {
         match material {
             Material::Limestone => self.limestone,

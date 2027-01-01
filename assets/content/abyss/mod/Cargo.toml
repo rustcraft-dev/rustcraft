@@ -3,12 +3,24 @@
 # native picture tool (`--example preview`); `worldgen` carves it into the chunks as
 # `worldgen.wasm`, and `gameplay` (`gameplay.wasm`) finds it for `/locate abyss`, shows the
 # titles of its bands, and carries out what its creatures do (`common::life`).
+# `quarters/` holds the places beside the abyss, one crate each, which keep to `contract` and are
+# tested with `bench` (docs/rfcs/abyss-quarters.md).
 [workspace]
 resolver = "2"
-members = ["common", "gameplay", "worldgen"]
+members = ["common", "contract", "bench", "quarters/*", "gameplay", "worldgen"]
 
 [workspace.dependencies]
 common = { path = "common" }
+contract = { path = "contract" }
+bench = { path = "bench" }
+ropeworks = { path = "quarters/ropeworks" }
+great_winch = { path = "quarters/great_winch" }
+glass_organs = { path = "quarters/glass_organs" }
+rootwood = { path = "quarters/rootwood" }
+salamander = { path = "quarters/salamander" }
+hanging_orchards = { path = "quarters/hanging_orchards" }
+molt = { path = "quarters/molt" }
+waystations = { path = "quarters/waystations" }
 rustcraft-modapi = { path = "../../../../sdk/modapi" }
 serde = { version = "1", features = ["derive"] }
 
@@ -25,6 +37,24 @@ panic = "abort"
 opt-level = 3
 
 [profile.release.package.worldgen]
+opt-level = 3
+[profile.release.package.contract]
+opt-level = 3
+[profile.release.package.ropeworks]
+opt-level = 3
+[profile.release.package.great_winch]
+opt-level = 3
+[profile.release.package.glass_organs]
+opt-level = 3
+[profile.release.package.rootwood]
+opt-level = 3
+[profile.release.package.salamander]
+opt-level = 3
+[profile.release.package.hanging_orchards]
+opt-level = 3
+[profile.release.package.molt]
+opt-level = 3
+[profile.release.package.waystations]
 opt-level = 3
 
 # Built at each save while a mod is worked on: `tools/dev/build-mods.sh --dev`.
@@ -48,6 +78,24 @@ incremental = true
 opt-level = 3
 
 [profile.mod-play.package.worldgen]
+opt-level = 3
+[profile.mod-play.package.contract]
+opt-level = 3
+[profile.mod-play.package.ropeworks]
+opt-level = 3
+[profile.mod-play.package.great_winch]
+opt-level = 3
+[profile.mod-play.package.glass_organs]
+opt-level = 3
+[profile.mod-play.package.rootwood]
+opt-level = 3
+[profile.mod-play.package.salamander]
+opt-level = 3
+[profile.mod-play.package.hanging_orchards]
+opt-level = 3
+[profile.mod-play.package.molt]
+opt-level = 3
+[profile.mod-play.package.waystations]
 opt-level = 3
 
 # The native tests of `common` while they are iterated on: `--profile mod-test` rebuilds after an

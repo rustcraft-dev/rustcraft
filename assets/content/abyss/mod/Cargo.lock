@@ -9,6 +9,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2cb931c189b85683d69a5cfad41d4d418671e1ac413dd209f3f2fc31e3cfd902"
 
 [[package]]
+name = "bench"
+version = "0.0.0"
+dependencies = [
+ "common",
+ "contract",
+ "rustcraft-modapi",
+]
+
+[[package]]
 name = "bitflags"
 version = "2.13.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -26,6 +35,15 @@ dependencies = [
 [[package]]
 name = "common"
 version = "0.0.0"
+
+[[package]]
+name = "contract"
+version = "0.0.0"
+dependencies = [
+ "common",
+ "rustcraft-modapi",
+ "serde",
+]
 
 [[package]]
 name = "embedded-io"
@@ -56,8 +74,44 @@ name = "gameplay"
 version = "0.0.0"
 dependencies = [
  "common",
+ "contract",
+ "glass_organs",
+ "great_winch",
+ "hanging_orchards",
+ "molt",
+ "rootwood",
+ "ropeworks",
  "rustcraft-modapi",
+ "salamander",
  "serde",
+ "waystations",
+]
+
+[[package]]
+name = "glass_organs"
+version = "0.0.0"
+dependencies = [
+ "bench",
+ "contract",
+ "rustcraft-modapi",
+]
+
+[[package]]
+name = "great_winch"
+version = "0.0.0"
+dependencies = [
+ "bench",
+ "contract",
+ "rustcraft-modapi",
+]
+
+[[package]]
+name = "hanging_orchards"
+version = "0.0.0"
+dependencies = [
+ "bench",
+ "contract",
+ "rustcraft-modapi",
 ]
 
 [[package]]
@@ -129,6 +183,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4566d79b1fa17cb1520b5ec00f8d8865b2121b8e2e27a6ebbac504f45d86eb36"
 
 [[package]]
+name = "molt"
+version = "0.0.0"
+dependencies = [
+ "bench",
+ "contract",
+ "rustcraft-modapi",
+]
+
+[[package]]
 name = "postcard"
 version = "1.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -169,12 +232,39 @@ dependencies = [
 ]
 
 [[package]]
+name = "rootwood"
+version = "0.0.0"
+dependencies = [
+ "bench",
+ "contract",
+ "rustcraft-modapi",
+]
+
+[[package]]
+name = "ropeworks"
+version = "0.0.0"
+dependencies = [
+ "bench",
+ "contract",
+ "rustcraft-modapi",
+]
+
+[[package]]
 name = "rustcraft-modapi"
 version = "0.3.0"
 dependencies = [
  "postcard",
  "serde",
  "wit-bindgen",
+]
+
+[[package]]
+name = "salamander"
+version = "0.0.0"
+dependencies = [
+ "bench",
+ "contract",
+ "rustcraft-modapi",
 ]
 
 [[package]]
@@ -298,6 +388,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "waystations"
+version = "0.0.0"
+dependencies = [
+ "bench",
+ "contract",
+ "rustcraft-modapi",
+]
+
+[[package]]
 name = "wit-bindgen"
 version = "0.63.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -393,7 +492,16 @@ name = "worldgen"
 version = "0.0.0"
 dependencies = [
  "common",
+ "contract",
+ "glass_organs",
+ "great_winch",
+ "hanging_orchards",
+ "molt",
+ "rootwood",
+ "ropeworks",
  "rustcraft-modapi",
+ "salamander",
+ "waystations",
 ]
 
 [[package]]

@@ -20,7 +20,12 @@ for manifest in assets/content/*/mod/Cargo.toml games/*/mod/Cargo.toml \
         games/*) target="target/mods/network-$pack" ;;
         *) target="target/mods/$pack" ;;
     esac
-    native+=("$target $manifest -p common")
+    args="-p common"
+    # the Abyss's quarters, with their contract and their bench: every crate but the components
+    if [ -d "${manifest%/Cargo.toml}/quarters" ]; then
+        args="--workspace --exclude gameplay --exclude worldgen"
+    fi
+    native+=("$target $manifest $args")
 done
 native+=(
     # ...the kit of the network's mini-games, its rounds played against a fake host

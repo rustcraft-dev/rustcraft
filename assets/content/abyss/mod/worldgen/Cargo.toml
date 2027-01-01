@@ -8,4 +8,13 @@ crate-type = ["cdylib"]
 
 [dependencies]
 common.workspace = true
+contract.workspace = true
 rustcraft-modapi.workspace = true
+ropeworks.workspace = true
+great_winch.workspace = true
+glass_organs.workspace = true
+rootwood.workspace = true
+salamander.workspace = true
+hanging_orchards.workspace = true
+molt.workspace = true
+waystations.workspace = true
